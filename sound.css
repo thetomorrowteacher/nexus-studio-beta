@@ -1,0 +1,214 @@
+/* Nexus Studio — Sound studio, laid out like a professional DAW. Loaded by sound.js. Uses the PFLX skin tokens from style.css
+   (--skin, --circuit-faint, --grad-fill, --rail…), so a token change there restyles this studio too. Dark only. */
+#sound.studio{background:var(--skin);background-attachment:fixed;padding:10px 12px 0;gap:8px;color:var(--tx)}
+#sound .lx-ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#sound .lx-ic.fill{fill:currentColor;stroke-width:1.2}
+#sound :is(.lx-ctrl,.lx-tools,.lx-panel,.lx-tracks,.lx-bottom){background:var(--circuit-faint),linear-gradient(160deg,rgba(0,212,255,.06),rgba(124,58,237,.08)),color-mix(in srgb,var(--rail) 92%,transparent);background-size:520px,auto,auto;border:1px solid color-mix(in srgb,var(--pflx-c) 16%,var(--rail-line));border-radius:14px;box-shadow:var(--rail-shadow)}
+
+/* brand bar: Nexus mark + studio tabs + project actions */
+#sound>.lx-brand{width:100%;align-self:stretch!important;max-width:none!important}
+#sound .lx-logo{display:flex;align-items:center;justify-content:center;width:40px;height:34px;color:var(--rail-tx);margin:0 2px 0 4px}
+#sound .lx-logo .nx-icon{width:30px;height:23px;background:linear-gradient(135deg,var(--pflx-c),var(--pflx-v))}
+#sound .lx-proj{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--rail2)}
+
+/* icon buttons */
+#sound .lx-ib{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:34px;height:32px;padding:0 8px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--rail-tx);cursor:pointer;line-height:1}
+#sound .lx-ib:hover:not(:disabled){background:var(--rail-hover)}
+#sound .lx-ib:disabled{opacity:.35;cursor:default}
+#sound .lx-ib.on{background:var(--grad-fill);color:#fff}
+#sound .lx-ib.sm{min-width:26px;height:26px;padding:0 5px;border-radius:7px}
+#sound .lx-ib.sm .lx-ic{width:15px;height:15px}
+#sound .lx-ib.ai{color:var(--ai)}
+#sound .lx-seg{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:var(--rail2);border:1px solid var(--rail-line)}
+
+/* control bar: view buttons | transport + display | panel buttons */
+#sound .lx-ctrl{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:6px 8px;flex:none}
+#sound .lx-grp{display:flex;align-items:center;gap:8px;min-width:0}
+#sound .lx-ctrl>.lx-grp:last-child{justify-content:flex-end}
+#sound .lx-ctrl>.lx-transport{justify-self:center}
+#sound .lx-transport .lx-ib{min-width:36px}
+#sound .lx-transport .lx-ib.play.on{background:transparent;color:var(--go);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--go) 60%,transparent)}
+#sound .lx-transport .lx-ib.play:not(.on){color:var(--rail-tx)}
+#sound .lx-ib.rec{color:#ff4d5e}
+#sound .lx-ib.rec.on{background:#ff4d5e;color:#fff;animation:lx-blink 1s steps(2) infinite}
+@keyframes lx-blink{50%{background:#a3202e}}
+#sound .lx-transport .lx-ib.cyc.on{background:linear-gradient(135deg,#e5b454,#d38b1c);color:#1b1200}
+#sound .lx-lcd{height:42px;border-radius:11px;background:linear-gradient(180deg,#05070f,#0b1020);border-color:color-mix(in srgb,var(--pflx-c) 30%,var(--rail-line));box-shadow:inset 0 0 18px rgba(0,212,255,.08)}
+#sound .lx-lcd b,#sound .lx-lcd input,#sound .lx-lcd select{color:#bff4ff;text-shadow:0 0 10px rgba(0,212,255,.35)}
+#sound .lx-lcd .pos{font-size:18px;min-width:96px;letter-spacing:.06em;white-space:pre}
+#sound .lx-lcd .tm{min-width:58px}
+#sound .lx-lcd small{color:#7f8fb0}
+#sound .lx-key>span{display:flex;gap:2px}
+#sound .lx-lcd select{background:transparent;border:0;font:600 13px/1.15 var(--f-mono);padding:0 2px;min-height:0;-webkit-appearance:none;appearance:none;cursor:pointer;text-align:center}
+#sound .lx-lcd select option{background:var(--s1);color:var(--tx)}
+
+/* toolbar */
+#sound .lx-tools{display:flex;align-items:center;gap:10px;padding:5px 8px;flex:none;overflow-x:auto;scrollbar-width:thin}
+#sound .lx-tools[hidden]{display:none}
+#sound .lx-field{display:inline-flex;align-items:center;gap:6px;font:500 12px var(--f-body);color:var(--rail-dim);white-space:nowrap}
+#sound .lx-field select{height:28px;padding:0 8px;border-radius:8px;background:var(--rail2);border:1px solid var(--rail-line);color:var(--rail-tx);font-size:12px}
+#sound .lx-zoom input{width:110px}
+#sound .lx-toolbtn{display:inline-flex;align-items:center;gap:2px;height:30px;padding:0 4px 0 8px;border-radius:9px;background:var(--rail);border:1px solid var(--rail-line);color:var(--rail-tx);cursor:pointer}
+#sound .lx-toolbtn:hover{background:var(--rail-hover)}
+#sound .lx-toolbtn .lx-ic:last-child{width:13px;height:13px;opacity:.7}
+#sound .lx-letter{display:inline-flex;width:18px;justify-content:center;font:800 14px/1 var(--f-mono)}
+
+/* tool menu */
+#sound .lx-menu{position:fixed;z-index:200;min-width:248px;padding:6px;border-radius:12px;background:var(--circuit-faint),var(--glass);background-size:420px,auto;border:1px solid var(--glass-line,var(--line2));box-shadow:0 18px 50px rgba(0,0,0,.55);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);display:flex;flex-direction:column}
+#sound .lx-menu button{display:grid;grid-template-columns:16px 22px 1fr auto;align-items:center;gap:8px;height:30px;padding:0 10px;border:0;border-radius:7px;background:transparent;color:var(--tx);font:500 13px var(--f-body);text-align:left;cursor:pointer}
+#sound .lx-menu button:is(:hover,:focus-visible){background:var(--grad-fill);color:#fff;outline:none}
+#sound .lx-menu .lx-check{font-style:normal;font-size:12px;text-align:center}
+#sound .lx-menu kbd{font:600 11px var(--f-mono);color:var(--dim);background:rgba(255,255,255,.06);border-radius:4px;padding:1px 5px}
+#sound .lx-menu button:is(:hover,:focus-visible) kbd{color:#fff;background:rgba(0,0,0,.25)}
+
+/* work area: left panels, centre (tracks + lower pane), right panel */
+#sound .lx-work{flex:1;min-height:0;display:flex;gap:8px}
+#sound .lx-center{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+#sound .lx-panel{flex:none;width:248px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#sound .lx-right{width:290px}
+#sound .lx-ph-head{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--rail-line);font:700 13px var(--f-display)}
+#sound .lx-scrolly{overflow:auto;min-height:0;flex:1;padding:8px 10px 12px;scrollbar-width:thin}
+#sound .lx-panel h5{margin:12px 0 6px;font:700 11px var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--rail-dim)}
+#sound .lx-panel h5:first-child{margin-top:4px}
+#sound .lx-for{margin:8px 12px 0;font:500 12px var(--f-body);color:var(--dim)}
+#sound .lx-li{display:block;width:100%;text-align:left;padding:6px 10px;margin:1px 0;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--rail-tx);font:500 13px var(--f-body);cursor:pointer}
+#sound .lx-li:hover{background:var(--rail-hover)}
+#sound .lx-li.on{background:var(--grad-fill);color:#fff}
+#sound .lx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#sound .lx-chips button{padding:4px 10px;font-size:12px;border-radius:8px}
+#sound .lx-chips button.on{background:var(--grad-fill);color:#fff;border-color:transparent}
+#sound .lx-sec{padding:2px 0 10px;border-bottom:1px solid var(--rail-line)}
+#sound .lx-sec:last-child{border-bottom:0}
+#sound .lx-row2{display:grid;grid-template-columns:70px 1fr;align-items:center;gap:8px;margin:5px 0;font:500 12px var(--f-body);color:var(--rail-dim)}
+#sound .lx-row2 :is(input,select){height:28px;min-width:0;padding:0 8px;border-radius:8px;background:var(--rail2);border:1px solid var(--rail-line);color:var(--rail-tx);font-size:12px}
+#sound .lx-row2.chk input{justify-self:start;height:16px;width:16px}
+#sound .lx-strip{display:flex;align-items:center;gap:6px;margin:8px 0;font:600 13px var(--f-body)}
+#sound .lx-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;flex:none;vertical-align:middle}
+#sound .lx-knobs{display:flex;flex-wrap:wrap;gap:6px 10px;margin:6px 0}
+#sound .lx-fxsum{font:500 12px var(--f-body);color:var(--dim);margin:6px 0}
+#sound .lx-ms{width:24px;height:22px;padding:0;border-radius:6px;font:800 11px var(--f-mono);background:var(--rail2);border:1px solid var(--rail-line);color:var(--rail-dim);cursor:pointer}
+#sound .lx-ms.on.m{background:#2b8cff;border-color:#2b8cff;color:#fff}
+#sound .lx-ms.on.s{background:#e5b454;border-color:#e5b454;color:#1b1200}
+#sound .lx-tabs{display:flex;gap:2px;padding:3px;margin:8px 10px 0;border-radius:10px;background:var(--rail2)}
+#sound .lx-bhead .lx-tabs{margin:0}
+#sound .lx-tabs button{flex:none;padding:4px 12px;border-radius:7px;border:0;background:transparent;color:var(--rail-dim);font:600 12px var(--f-body);cursor:pointer}
+#sound .lx-tabs button.on{background:var(--grad-fill);color:#fff}
+#sound .lx-search{margin:8px 10px 0;height:30px;padding:0 10px;border-radius:8px;background:var(--rail2);border:1px solid var(--rail-line);color:var(--rail-tx)}
+#sound .lx-right>.lx-chips{padding:0 10px}
+#sound .lx-right>.hint,#sound .lx-panel>.hint{margin:6px 12px 10px;font-size:12px}
+#sound .lx-loops{display:flex;flex-direction:column;gap:4px;padding:0}
+#sound .lx-right .lx-loops.lx-scrolly{padding:4px 10px}
+#sound .lx-loop{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:9px;background:var(--rail2);border:1px solid var(--rail-line);cursor:grab}
+#sound .lx-loop>span{flex:1;min-width:0;display:flex;flex-direction:column}
+#sound .lx-loop b{font:600 13px var(--f-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sound .lx-loop small{font:500 11px var(--f-body);color:var(--rail-dim)}
+#sound .lx-pad{flex:1;margin:10px;min-height:200px;resize:none;padding:12px;border-radius:10px;background:var(--rail2);border:1px solid var(--rail-line);color:var(--tx);font:400 14px/1.5 var(--f-body)}
+#sound .lx-table{width:100%;border-collapse:collapse;font:500 12px var(--f-body)}
+#sound .lx-table th{position:sticky;top:-8px;background:var(--rail);text-align:left;font:700 10px var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--rail-dim);padding:6px 4px;border-bottom:1px solid var(--rail-line)}
+#sound .lx-table td{padding:4px;border-bottom:1px solid color-mix(in srgb,var(--rail-line) 60%,transparent);white-space:nowrap}
+#sound .lx-table tbody tr{cursor:pointer}
+#sound .lx-table tbody tr:hover{background:var(--rail-hover)}
+#sound .lx-table tr.sel{background:color-mix(in srgb,var(--pflx-v) 30%,transparent)}
+#sound .lx-table td:first-child{font-family:var(--f-mono)}
+#sound .lx-table input{width:52px;height:24px;padding:0 4px;border-radius:6px;background:var(--rail2);border:1px solid var(--rail-line);color:var(--tx);font:500 12px var(--f-mono)}
+#sound .lx-note{display:inline-block;width:30px;font-family:var(--f-mono);color:var(--ac-hi)}
+
+/* Tracks area */
+#sound .lx-tracks{flex:1;min-height:120px;display:flex;overflow:hidden}
+#sound .lx-scroll{flex:1;overflow:auto;scrollbar-width:thin;border-radius:14px}
+#sound .lx-grid{display:grid;position:relative}
+#sound .lx-corner{position:sticky;left:0;top:0;z-index:6;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--rail);border-right:1px solid var(--rail-line);border-bottom:1px solid var(--rail-line);font:700 12px var(--f-display);color:var(--rail-dim)}
+#sound .lx-ruler{position:sticky;top:0;z-index:5;background:linear-gradient(180deg,#0d1122,#0a0d1a);border-bottom:1px solid var(--rail-line);cursor:pointer;touch-action:none;user-select:none}
+#sound .lx-ruler small{position:absolute;top:15px;padding-left:4px;border-left:1px solid var(--line2);height:19px;font:600 10px/19px var(--f-mono);color:var(--rail-dim);pointer-events:none}
+#sound .lx-ruler u{position:absolute;top:27px;height:7px;border-left:1px solid var(--line);pointer-events:none}
+#sound .lx-cyc-strip{position:absolute;left:0;right:0;top:0;height:14px;background:rgba(255,255,255,.02)}
+#sound .lx-cyc{position:absolute;top:2px;height:10px;border-radius:3px;background:rgba(229,180,84,.25);border:1px solid rgba(229,180,84,.4)}
+#sound .lx-cyc.on{background:linear-gradient(180deg,#f0c56a,#d38b1c);border-color:#f0c56a}
+#sound .lx-cyc-shade{position:absolute;top:0;bottom:0;background:rgba(229,180,84,.05);pointer-events:none}
+#sound .lx-heads{position:sticky;left:0;z-index:4;background:var(--rail);border-right:1px solid var(--rail-line)}
+#sound .lx-th{height:52px;display:flex;align-items:center;gap:5px;padding:0 8px 0 10px;border-bottom:1px solid var(--rail-line);box-shadow:inset 4px 0 0 var(--hue);cursor:pointer}
+#sound .lx-th.sel{background:color-mix(in srgb,var(--hue) 14%,var(--rail))}
+#sound .lx-th.off .lx-tn{color:var(--rail-dim)}
+#sound .lx-tnum{font:600 10px var(--f-mono);color:var(--rail-dim);width:16px;text-align:right;font-style:normal}
+#sound .lx-tn{flex:1;min-width:0;text-align:left;padding:3px 5px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--rail-tx);font:600 13px var(--f-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:text}
+#sound .lx-tn:hover{border-color:var(--rail-line)}
+#sound .lx-lane{position:relative;touch-action:none;background-image:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px var(--bw));background-color:rgba(6,8,16,.7)}
+#sound .lx-lane.tool-pencil{cursor:crosshair}#sound .lx-lane.tool-eraser{cursor:not-allowed}#sound .lx-lane.tool-text{cursor:text}#sound .lx-lane.tool-scissors{cursor:col-resize}#sound .lx-lane.tool-zoom{cursor:zoom-in}#sound .lx-lane.tool-marquee{cursor:crosshair}#sound .lx-lane.tool-gain{cursor:ns-resize}#sound .lx-lane.tool-glue,#sound .lx-lane.tool-solo,#sound .lx-lane.tool-mute,#sound .lx-lane.tool-fade{cursor:pointer}
+#sound .lx-row{position:absolute;left:0;right:0;height:52px;border-bottom:1px solid var(--line);pointer-events:none}
+#sound .lx-row.sel{background:rgba(0,212,255,.035)}
+#sound .lx-rg{position:absolute;border-radius:6px;overflow:hidden;display:flex;flex-direction:column;color:#fff;background:color-mix(in srgb,var(--hue) 55%,#06080f);border:1px solid color-mix(in srgb,var(--hue) 75%,#fff 10%);cursor:default;user-select:none}
+#sound .lx-lane.tool-pointer .lx-rg{cursor:grab}
+#sound .lx-rg>span{flex:none;font:700 10px/18px var(--f-body);padding:0 6px;background:color-mix(in srgb,var(--hue) 75%,#000);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+#sound .lx-rg>span em{font-style:normal;opacity:.8}
+#sound .lx-rg>canvas{display:block;width:100%;flex:1;min-height:0;pointer-events:none}
+#sound .lx-rg::after{content:"";position:absolute;right:0;top:0;bottom:0;width:7px;cursor:ew-resize}
+#sound .lx-rg.sel{box-shadow:0 0 0 2px #fff,0 0 14px color-mix(in srgb,var(--hue) 70%,transparent);z-index:2}
+#sound .lx-rg.muted{filter:grayscale(1) brightness(.6)}
+#sound .lx-rg.soloing{box-shadow:0 0 0 2px #e5b454}
+#sound .lx-fi,#sound .lx-fo{position:absolute;top:18px;bottom:0;pointer-events:none}
+#sound .lx-fi{left:0;background:linear-gradient(to top right,transparent 49%,rgba(0,0,0,.55) 51%)}
+#sound .lx-fo{right:0;background:linear-gradient(to top left,transparent 49%,rgba(0,0,0,.55) 51%)}
+#sound .lx-band{position:absolute;z-index:3;border:1px dashed var(--ac-hi);background:rgba(0,212,255,.12);pointer-events:none}
+#sound .lx-ph{position:absolute;top:0;bottom:0;width:1.5px;margin-left:-.75px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.6);z-index:3;pointer-events:none}
+#sound .lx-ph-top::before{content:"";position:absolute;top:14px;left:-6px;border:6px solid transparent;border-top:8px solid #fff;border-bottom:0}
+
+/* lower pane: Editors, Mixer, Smart Controls */
+#sound .lx-split{flex:none;height:8px;margin:0 30%;cursor:ns-resize;position:relative;touch-action:none}
+#sound .lx-split::after{content:"";position:absolute;left:50%;top:2px;width:44px;height:4px;margin-left:-22px;border-radius:3px;background:var(--rail-line)}
+#sound .lx-split:is(:hover,:focus-visible)::after{background:var(--ac)}
+#sound .lx-bottom{flex:none;height:min(42vh,420px);min-height:140px;display:flex;flex-direction:column;overflow:hidden}
+#sound .lx-bhead{display:flex;align-items:center;gap:10px;padding:6px 8px;border-bottom:1px solid var(--rail-line);overflow-x:auto;flex:none;scrollbar-width:thin}
+#sound .lx-bhead>*{flex:none}
+#sound .lx-bhead .sd-pats{margin:0;display:flex;align-items:center;gap:4px}
+#sound .lx-bhead .sd-pats button{padding:3px 9px;font-size:12px}
+#sound .lx-btitle{font:700 13px var(--f-display);padding:0 6px}
+#sound .lx-bbody{flex:1;min-height:0;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin}
+#sound .lx-bbody .sd-card{background:rgba(4,6,14,.45);border:1px solid var(--rail-line);border-radius:12px}
+#sound .lx-bottom[data-view=roll] .pr-scroll{height:auto;flex:1;min-height:160px}
+#sound .lx-bottom[data-view=roll] .lx-bbody>.sd-card.pr{flex:1;min-height:0;display:flex}
+#sound .lx-bottom[data-view=roll] .pr-main{min-height:0}
+#sound .lx-smart{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:flex-start}
+#sound .lx-kgroup{display:flex;flex-direction:column;gap:4px;padding:0 18px 0 0;border-right:1px solid var(--rail-line)}
+#sound .lx-kgroup:last-child{border-right:0}
+#sound .lx-kgroup h5{margin:0 0 2px;font:700 11px var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--rail-dim)}
+#sound .lx-wavebox{overflow-x:auto;border-radius:10px;background:color-mix(in srgb,var(--hue) 22%,#05070f);padding:8px}
+#sound .lx-wave{display:block;height:120px}
+
+/* footer: status on the left, The Tomorrow Teacher | Prototype credit centred */
+#sound .lx-foot{flex:none;height:30px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:0 6px;font:500 11px var(--f-body);color:var(--rail-dim)}
+#sound .lx-status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sound .lx-credit{height:22px;margin:0;opacity:.75}
+
+/* hover labels and Quick Help */
+#sound .lx-tip{position:fixed;z-index:300;padding:5px 9px;border-radius:7px;background:#05070f;border:1px solid color-mix(in srgb,var(--pflx-c) 30%,var(--rail-line));color:#e0e6ff;font:600 12px var(--f-body);white-space:pre;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+#sound .lx-qh{position:fixed;z-index:150;left:24px;bottom:48px;width:260px;padding:10px 12px;border-radius:12px;background:var(--circuit-faint),linear-gradient(160deg,rgba(0,212,255,.10),rgba(124,58,237,.14)),var(--rail);border:1px solid color-mix(in srgb,var(--pflx-c) 35%,var(--rail-line));box-shadow:0 14px 40px rgba(0,0,0,.5);pointer-events:none}
+#sound .lx-qh b{display:block;font:700 13px var(--f-display);margin-bottom:4px}
+#sound .lx-qh p{margin:0;font:400 12px/1.45 var(--f-body);color:var(--dim)}
+#sound .lx-tip[hidden],#sound .lx-qh[hidden]{display:none}
+
+/* smaller screens: side panels float over the tracks; floating window: tracks and lower pane only */
+@media (max-width:1440px){#sound .lx-lcd>*:nth-child(4){display:none}}
+@media (max-width:1320px){#sound .lx-lcd>*:nth-child(2){display:none}#sound .lx-ctrl{gap:6px}#sound .lx-grp{gap:5px}}
+@media (max-width:1180px){#sound .lx-lcd>*:nth-child(n+4){display:none}#sound .lx-transport .lx-seg:last-child{display:none}}
+@media (max-width:980px){
+  #sound .lx-work{position:relative}
+  #sound .lx-panel{position:absolute;top:0;bottom:0;z-index:20;box-shadow:0 18px 50px rgba(0,0,0,.6);background:var(--circuit-faint),linear-gradient(160deg,rgba(0,212,255,.06),rgba(124,58,237,.08)),var(--rail)}
+  #sound .lx-lcd{max-width:100%;overflow:hidden}
+  #sound .lx-lib,#sound .lx-insp{left:0}#sound .lx-lib+.lx-insp{left:256px}#sound .lx-right{right:0}
+  #sound .lx-ctrl{display:flex;flex-wrap:wrap;justify-content:center}
+}
+body.phone #sound.studio{padding:6px 6px 0;gap:6px}
+body.phone #sound .lx-ctrl>.lx-grp:first-child .lx-seg:nth-child(2),body.phone #sound .lx-lcd>*:nth-child(n+2){display:none}
+body.phone #sound .lx-foot{grid-template-columns:1fr}body.phone #sound .lx-status,body.phone #sound .lx-foot-r{display:none}
+#sound.studio.float{padding:6px;gap:6px}
+#sound.studio.float :is(.lx-panel,.lx-foot,.lx-proj,.lx-ctrl>.lx-grp:not(.lx-transport)){display:none}
+#sound.studio.float .lx-ctrl{grid-template-columns:1fr}
+@media (prefers-reduced-motion:reduce){#sound .lx-ib.rec.on{animation:none}}
+/* editors inside the lower pane: one compact tool line, the grid takes the rest */
+#sound .lx-bbody>.sd-card{padding:8px 10px}
+#sound .lx-bottom[data-view=roll] .lx-bbody>.sd-card:first-child .sd-line{flex-wrap:nowrap}
+#sound .lx-bottom[data-view=roll] .lx-bbody>.sd-card:first-child .hint{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sound .lx-bottom[data-view=roll] .pr-velrow{flex:none}
+#sound .lx-bottom[data-view=roll] .pr-vel{height:40px}
+#sound .lx-bottom[data-view=roll] .lx-bbody>.sd-card.pr{padding:6px}
+#sound.studio.float .lx-bottom{height:48%}

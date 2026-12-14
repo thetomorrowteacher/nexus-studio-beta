@@ -1,0 +1,104 @@
+/* Nexus Studio — the plus pack (physics, Live Play, AI characters, shots, Class Hub). PFLX dark skin: it only uses the
+   skin tokens from style.css (navy surfaces, the cyan-to-violet gradient, glass panels), so a skin change carries over. */
+
+/* shared: floating glass panels and chips */
+.plus-panel{position:fixed;z-index:95;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--line2);border-radius:var(--r3);box-shadow:var(--rail-shadow,var(--shadow));color:var(--tx);
+  font:var(--t-md)/1.45 var(--f-body);padding:var(--sp3);background-image:var(--circuit-faint,none);background-size:420px}
+.plus-panel[hidden]{display:none}
+.plus-panel .btns{display:flex;gap:var(--sp2);flex-wrap:wrap;margin-top:var(--sp2)}
+.plus-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:var(--pill);border:1px solid var(--line2);
+  background:var(--s2);color:var(--tx);font:600 var(--t-sm) var(--f-body);cursor:pointer}
+.plus-chip:hover{border-color:var(--ac);background:var(--ac-soft)}
+.plus-chip:focus-visible,.pg-plus:focus-visible,.lp-btn:focus-visible{outline:2px solid var(--focus,var(--ac));outline-offset:2px}
+
+/* buttons added to every studio's tab bar (Class, Interview…) */
+.plus-btns{display:inline-flex;gap:var(--sp1);margin-left:auto;align-items:center;padding-left:var(--sp2)}
+.pg-plus{height:28px;padding:0 12px;border-radius:var(--pill);border:1px solid var(--line2);background:var(--s2);color:var(--tx);
+  font:600 var(--t-sm) var(--f-body);cursor:pointer;white-space:nowrap}
+.pg-plus:hover{border-color:var(--ac)}
+.pg-plus.on,.pg-plus.ai{background:var(--grad-fill,var(--ac));border-color:transparent;color:#fff}
+
+/* inspector rows (Physics, Talks) */
+.px-switch{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--dim);font-size:var(--t-sm)}
+.px-switch input{accent-color:var(--ac)}
+.px-val{min-width:44px;text-align:right;font:600 var(--t-sm) var(--f-mono);color:var(--ac-hi)}
+.px-sec h4,.ai-sec h4{background:var(--grad-line,var(--ac));-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* AI characters: chat panel + "press T" hint */
+#ai-talk{right:16px;bottom:60px;width:min(380px,calc(100vw - 32px));max-height:min(560px,70vh);display:flex;flex-direction:column;gap:var(--sp2);padding:0}
+#ai-talk[hidden]{display:none}
+#ai-talk .ai-head{display:flex;align-items:center;gap:var(--sp2);padding:var(--sp3) var(--sp3) 0;font-weight:700}
+#ai-talk .ai-dot{width:10px;height:10px;border-radius:50%;background:var(--grad,var(--ai));box-shadow:0 0 10px var(--pflx-c,var(--ai))}
+#ai-talk .ai-x{margin-left:auto;background:none;border:0;color:var(--dim);font-size:18px;cursor:pointer}
+#ai-talk .ai-msgs{flex:1;overflow:auto;padding:0 var(--sp3);display:flex;flex-direction:column;gap:var(--sp2);min-height:120px}
+#ai-talk .ai-msgs p{margin:0;padding:8px 12px;border-radius:var(--r3);max-width:88%}
+#ai-talk .ai-msgs p b{display:block;font-size:var(--t-xs);color:var(--dim);margin-bottom:2px}
+#ai-talk .ai-msgs p.me{align-self:flex-end;background:var(--grad-fill,var(--ac));color:#fff}
+#ai-talk .ai-msgs p.me b{color:rgba(255,255,255,.8)}
+#ai-talk .ai-msgs p.them{align-self:flex-start;background:var(--s3);border:1px solid var(--line2)}
+#ai-talk .ai-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 var(--sp3)}
+#ai-talk .ai-chips button{padding:4px 12px;border-radius:var(--pill);border:1px solid var(--line2);background:var(--s2);color:var(--tx);font:600 var(--t-sm) var(--f-body);cursor:pointer}
+#ai-talk .ai-chips button:hover{border-color:var(--ac);background:var(--ac-soft)}
+#ai-talk .ai-row{display:flex;gap:var(--sp2);padding:0 var(--sp3)}
+#ai-talk .ai-row input{flex:1}
+#ai-talk .ai-foot{padding:0 var(--sp3) var(--sp3);margin:0;font-size:var(--t-xs);color:var(--mute)}
+#ai-near{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:94;background:var(--glass);border-color:var(--pflx-c,var(--ac));box-shadow:0 0 14px rgba(0,212,255,.35)}
+#ai-near[hidden]{display:none}
+
+/* Shots */
+#shots{right:16px;top:70px;width:min(360px,calc(100vw - 32px));max-height:calc(100vh - 140px);overflow:auto}
+.sh-tabs{display:flex;gap:var(--sp1);flex-wrap:wrap;margin-bottom:var(--sp2)}
+.sh-tabs button{padding:4px 12px;border-radius:var(--pill);border:1px solid var(--line2);background:var(--s2);color:var(--tx);cursor:pointer;font:600 var(--t-sm) var(--f-body)}
+.sh-tabs button.on,.sh-tabs button[aria-selected="true"]{background:var(--grad-fill,var(--ac));color:#fff;border-color:transparent}
+.sh-keys{list-style:none;margin:0 0 var(--sp2);padding:0;display:flex;flex-direction:column;gap:var(--sp1)}
+.sh-keys li{display:flex;align-items:center;gap:var(--sp1);padding:var(--sp1);border-radius:var(--r2);background:var(--s2);border:1px solid var(--line)}
+.sh-keys li select{flex:1;min-width:0}.sh-keys li input[type=number]{width:56px}
+
+/* Live Play */
+.lp-btn.on{background:var(--grad-fill,var(--go));color:#fff;border-color:transparent}
+.lp-btn.off{opacity:.75}
+#lp-panel{left:16px;top:70px;width:240px}
+.lp-head{display:flex;align-items:center;gap:var(--sp2);margin-bottom:var(--sp2);flex-wrap:wrap}
+.lp-dot{width:8px;height:8px;border-radius:50%;background:var(--go);box-shadow:0 0 8px var(--go)}
+.lp-host{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:var(--t-xs);color:var(--dim)}
+.lp-host[hidden]{display:none}
+.lp-board{display:flex;flex-direction:column;gap:2px;margin-bottom:var(--sp2)}
+.lp-row{display:flex;align-items:center;gap:var(--sp2);padding:3px 6px;border-radius:var(--r1)}
+.lp-row.me{background:var(--ac-soft)}
+.lp-row i{width:10px;height:10px;border-radius:50%;flex:none}
+.lp-row span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lp-row b{font-family:var(--f-mono)}
+.lp-chips{display:flex;flex-wrap:wrap;gap:4px}
+.lp-feed p{margin:6px 0 0;font-size:var(--t-sm)}
+.lp-invite{left:50%;top:80px;transform:translateX(-50%);width:min(340px,calc(100vw - 32px));border-color:var(--pflx-c,var(--ac))}
+.lp-invite p{margin:0}
+
+/* Class Hub (inside the app's modal) */
+.ch h5{margin:var(--sp4) 0 var(--sp1)}
+.ch-top{display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap;margin-bottom:var(--sp2)}
+.ch-top .mp-code{flex:none}
+.ch-pane{display:flex;flex-direction:column;gap:var(--sp2);max-height:56vh;overflow:auto;padding-right:2px}
+.ch-card{border:1px solid var(--line2);border-radius:var(--r3);padding:var(--sp3);background:var(--s2);display:flex;flex-direction:column;gap:var(--sp2);margin-bottom:var(--sp2)}
+.ch-card p{margin:0}
+.ch-row{display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap}
+.ch-row>b{flex:1;min-width:120px}
+.ch-row textarea{flex:1;min-width:180px}
+.ch-tag{padding:2px 8px;border-radius:var(--pill);background:var(--grad-tint,var(--ac-soft));border:1px solid var(--line2);font-size:var(--t-xs)}
+.ch-st{font-size:var(--t-xs);font-weight:700;color:var(--dim)}
+.ch-st.submitted{color:var(--go)}.ch-st.returned{color:var(--ac-hi)}.ch-st.working{color:var(--warn)}
+.ch-flag{font-size:var(--t-xs);font-weight:700;color:var(--warn)}
+.ch-fb{padding:8px 10px;border-left:3px solid var(--ac);background:var(--ac-soft);border-radius:var(--r1)}
+.ch-bar{height:6px;border-radius:3px;background:var(--s4);overflow:hidden}
+.ch-bar i{display:block;height:100%;background:var(--grad,var(--ac))}
+.ch-sub{border-top:1px solid var(--line);padding-top:var(--sp2);display:flex;flex-direction:column;gap:var(--sp1)}
+.ch-form{display:flex;flex-direction:column;gap:var(--sp2)}
+.ch-form label{display:flex;flex-direction:column;gap:4px;font-size:var(--t-sm);color:var(--dim)}
+.ch-live{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--sp2)}
+.ch-kid{border:1px solid var(--line2);border-radius:var(--r2);padding:6px;display:flex;flex-direction:column;gap:2px;background:var(--s2);opacity:.7}
+.ch-kid.on{opacity:1;border-color:var(--pflx-c,var(--ac))}
+.ch-kid img,.ch-blank{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:var(--r1);background:var(--s4)}
+.ch-kid span{font-size:var(--t-xs);color:var(--dim)}
+.ch-talks{max-height:50vh;overflow:auto}
+.ch-talk{padding:6px 8px;margin-bottom:6px;border-radius:var(--r1);background:var(--s2)}.ch-talk p{margin:2px 0}
+.ch-talk.flag{background:rgba(229,180,84,.14);border-left:3px solid var(--warn)}

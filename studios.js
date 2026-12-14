@@ -1,0 +1,47 @@
+// Nexus Media Production Studio — the page switcher and the plugin registry. One click moves between the studios, the way
+// pages work in DaVinci Resolve, in production order: Pre-Production (whiteboard, storyboard, story & world, script), Design,
+// Art (paint, vector, animate), Sound (music), Video (edit and deliver), then 3D & Games (build and play) and the Arcade.
+import { h } from './ui.js';
+export const PAGES = [['plan', 'Pre-Production', 'Pre-Production Workspace: whiteboard, storyboard, story and world builder, character design and script'], ['design', 'Design', 'Lay out posters, posts, slides and cards'], ['art', 'Art', 'Paint, draw vector shapes, trace and animate', 'da'], ['sound', 'Sound', 'Make beats and music', 'sd'], ['video', 'Video', 'Edit clips, titles and music into a video', 'cc'], ['world', '3D & Games', 'Build, model and play 2D and 3D worlds and games', 'gd'], ['arcade', 'Arcade', 'Play and remix games made by your class']];
+export const PLAN = [['board', 'Whiteboard', 'Brainstorm, map and design on an endless canvas'], ['storyboard', 'Storyboard', 'Plan shot by shot, then play it as an animatic'], ['story', 'Story & World', 'Build your story and world: characters, places, lore and chapters'], ['chars', 'Character Design', 'Design your characters: turnaround sketch, palette, personality, arc and storyline'], ['script', 'Script', 'Write it as a screenplay: scenes, action and dialogue']];
+const isPlan = id => PLAN.some(p => p[0] === id);
+export function initStudios(ctx) {
+  const openers = { world: () => {}, storyboard: () => ctx.openStoryboard(), script: () => ctx.openScript(), chars: () => ctx.openCharacters(), board: () => ctx.openBoard(), story: () => ctx.openStory(), art: () => ctx.openArt(), design: () => ctx.openDesign(), sound: () => ctx.openSound(), video: () => ctx.openVideo(), arcade: () => ctx.openArcade() };
+  const closers = { storyboard: () => ctx.closeStoryboard && ctx.closeStoryboard(), script: () => ctx.closeScript && ctx.closeScript(), chars: () => ctx.closeCharacters && ctx.closeCharacters(), board: () => ctx.closeBoard && ctx.closeBoard(), story: () => ctx.closeStory && ctx.closeStory(), art: () => ctx.closeArt && ctx.closeArt(), design: () => ctx.closeDesign && ctx.closeDesign(), sound: () => ctx.closeSound && ctx.closeSound(), video: () => ctx.closeVideo && ctx.closeVideo(), arcade: () => ctx.closeArcade && ctx.closeArcade() };
+
+  // Plugins: small add-ons each studio lists in its Plugins control. A plugin is { id, name, ... } registered for one studio.
+  //   art:   run(ctx2d, sourceCanvas, w, h) draws a changed copy of the painting
+  //   sound: build(audioContext, input, output, params, info) wires an effect between input and output; it goes on any mixer strip
+  //   video: filter is a CSS filter string applied to a clip
+  ctx.plugins = { art: [], sound: [], video: [], register(studio, p) { if (Array.isArray(this[studio]) && p && p.id && !this[studio].some(q => q.id === p.id)) this[studio].push(p); } };
+  const cssFx = (id, name, f) => ctx.plugins.register('art', { id, name, run: (x, src) => { x.filter = f; x.drawImage(src, 0, 0); x.filter = 'none'; } });
+  cssFx('soft', 'Soft blur', 'blur(3px)'); cssFx('gray', 'Black and white', 'grayscale(1)'); cssFx('vivid', 'Vivid colours', 'saturate(1.9) contrast(1.1)'); cssFx('invert', 'Invert', 'invert(1)'); cssFx('warm', 'Warm tint', 'sepia(.6) saturate(1.4)');
+  ctx.plugins.register('art', { id: 'pixel', name: 'Pixel art', run: (x, src, w, hh) => { const c = document.createElement('canvas'), k = 10; c.width = Math.ceil(w / k); c.height = Math.ceil(hh / k); const y = c.getContext('2d'); y.imageSmoothingEnabled = false; y.drawImage(src, 0, 0, c.width, c.height); x.imageSmoothingEnabled = false; x.drawImage(c, 0, 0, w, hh); x.imageSmoothingEnabled = true; } });
+  ctx.plugins.register('art', { id: 'glow', name: 'Glow', run: (x, src) => { x.filter = 'blur(8px) brightness(1.3)'; x.drawImage(src, 0, 0); x.filter = 'none'; x.drawImage(src, 0, 0); } });
+  [['bw', 'Black and white', 'grayscale(1)'], ['old', 'Old film', 'sepia(.8) contrast(1.1)'], ['pop', 'Vivid', 'saturate(1.8) contrast(1.1)'], ['dream', 'Dreamy', 'blur(2px) brightness(1.15)'], ['night', 'Night', 'brightness(.6) hue-rotate(200deg) saturate(1.3)']].forEach(([id, name, filter]) => ctx.plugins.register('video', { id, name, filter }));
+
+  let cur = 'world';
+  ctx.goStudio = id => { if (id === 'plan') { let last = null; try { last = localStorage.getItem('nexus.plan'); } catch (e) { /* private mode */ } id = isPlan(last) ? last : 'board'; } if (isPlan(id)) { try { localStorage.setItem('nexus.plan', id); } catch (e) { /* fine */ } } document.querySelectorAll('.studio.float').forEach(unfloat); if (id === cur) return; Object.keys(closers).forEach(k => { if (k !== id) closers[k](); }); cur = id; openers[id](); document.body.dataset.page = id; };
+  ctx.studioClosed = id => { if (cur === id) { cur = 'world'; document.body.dataset.page = 'world'; } };   // a studio closed itself (for example, after sending something to the world)
+  // Float: the studio becomes a window you can drag and resize over the world. Pop out: where the browser allows it, the studio moves into its own always-on-top window.
+  const studioEl = id => document.getElementById(id);
+  const unfloat = el => { el.classList.remove('float'); el.style.left = el.style.top = el.style.width = el.style.height = ''; };
+  function float(id) { const el = studioEl(id); if (!el) return; if (el.classList.contains('float')) { unfloat(el); return; } el.classList.add('float'); el.style.left = Math.max(8, innerWidth - 780) + 'px'; el.style.top = '64px';
+    if (!el._drag) { el._drag = true; let d = null; el.addEventListener('pointerdown', e => { if (!el.classList.contains('float') || !e.target.closest('.st-top') || e.target.closest('button,input,select,textarea,a,label')) return; const r = el.getBoundingClientRect(); d = { x: e.clientX - r.left, y: e.clientY - r.top }; el.setPointerCapture(e.pointerId); });
+      el.addEventListener('pointermove', e => { if (!d) return; el.style.left = Math.min(innerWidth - 80, Math.max(-el.offsetWidth + 120, e.clientX - d.x)) + 'px'; el.style.top = Math.min(innerHeight - 48, Math.max(0, e.clientY - d.y)) + 'px'; }); const end = () => d = null; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); }
+    ctx.toast('This studio now floats over your world. Drag its top bar to move it and its corner to resize it.'); }
+  const canPop = () => { try { return 'documentPictureInPicture' in window && window.top === window.self; } catch (e) { return false; } };
+  async function popOut(id) { const el = studioEl(id); if (!el) return;
+    try { const w = await window.documentPictureInPicture.requestWindow({ width: 980, height: 680 }); unfloat(el);
+      document.querySelectorAll('link[rel=stylesheet],style').forEach(n => w.document.head.append(n.cloneNode(true))); w.document.documentElement.dataset.theme = document.documentElement.dataset.theme || ''; w.document.body.className = document.body.className; w.document.title = 'Nexus Studio'; { const fav = w.document.createElement('link'); fav.rel = 'icon'; fav.type = 'image/png'; fav.href = new URL('nexus-favicon.png', location.href).href; w.document.head.append(fav); } w.document.body.append(el); el.classList.add('popped');
+      w.addEventListener('pagehide', () => { el.classList.remove('popped'); document.body.append(el); });
+    } catch (e) { ctx.toast('This browser will not open a separate window here. Use Float instead.'); float(id); } }
+  ctx.floatStudio = float; ctx.popOutStudio = popOut;
+  ctx.pageTabs = (here, idFor = {}) => { const page = isPlan(here) ? 'plan' : here, win = here !== 'world' && here !== 'arcade' && here !== 'board';
+    const nav = h('nav', { class: 'pages', 'aria-label': 'Studios' }, h('button', { class: 'pg-home pg-brand', title: 'Nexus Studio: back to Home', 'aria-label': 'Nexus Studio, Home', onclick: () => ctx.homePage() }, h('i', { class: 'nx-icon', 'aria-hidden': 'true' }), h('i', { class: 'nx-word', 'aria-hidden': 'true' })), PAGES.map(([id, label, tip, pw]) => h('button', { id: idFor[id] || null, class: id === page ? 'on' : '', 'aria-current': id === page ? 'page' : null, title: tip, onclick: () => { if (id !== page) ctx.goStudio(id); } }, pw ? h('img', { src: 'pathways/' + pw + '.png', alt: '' }) : null, label)),
+      win ? h('button', { class: 'pg-win', title: 'Float this studio as a window over your world', 'aria-label': 'Float this studio as a window', onclick: () => float(here) }, '⧉') : null,
+      win && canPop() ? h('button', { class: 'pg-win', title: 'Pop this studio out into its own window', 'aria-label': 'Pop out into its own window', onclick: () => popOut(here) }, '↗') : null);
+    if (!isPlan(here)) return nav; const f = document.createDocumentFragment();
+    f.append(nav, h('nav', { class: 'plan-tabs', 'aria-label': 'Pre-Production Workspace' }, h('span', { class: 'plan-name' }, 'Pre-Production Workspace'), PLAN.map(([id, label, tip]) => h('button', { class: id === here ? 'on' : '', 'aria-current': id === here ? 'page' : null, title: tip, onclick: () => ctx.goStudio(id) }, label)))); return f; };
+  const slot = ctx.$('pages'); if (slot) slot.replaceWith(Object.assign(ctx.pageTabs('world', { plan: 'btn-plan', art: 'btn-art', design: 'btn-design', sound: 'btn-sound', video: 'btn-video', arcade: 'btn-arcade' }), { id: 'pages' }));
+}

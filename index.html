@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexus Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;600&display=swap">
+<link rel="icon" type="image/png" href="nexus-favicon.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="engine.css">
+<meta name="nexus-build" content="20261214.1706">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script src="ttt-bridge.js?b=20261214.1706"></script>
+<script src="ttt-cloudsave.js?b=20261214.1706"></script>
+<script src="ttt-suite.js?b=20261214.1706" defer></script>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/jsm/",
+  "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js",
+  "three-bvh-csg": "./vendor/three-bvh-csg/index.module.js"
+} }
+</script>
+<script src="./vendor/blockly/blockly_compressed.js"></script>
+<script src="./vendor/blockly/blocks_compressed.js"></script>
+<script src="./vendor/blockly/javascript_compressed.js"></script>
+<script src="./vendor/blockly/msg/en.js"></script>
+</head>
+<body>
+<header id="top">
+  <div id="titlebar">
+    <div class="brand"><i class="logo nx-icon" aria-hidden="true"></i><span class="nx-word" role="img" aria-label="Nexus Studio"></span></div>
+    <input id="proj-name" value="My Space Story" spellcheck="false" aria-label="Project name" title="Rename your project">
+    <div class="menu">
+      <button id="btn-file" class="menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="file-pop"><span>File</span></button>
+      <div class="menu-pop" id="file-pop" role="menu" hidden>
+        <button id="btn-new" role="menuitem" data-icon="filePlus"><span>New project</span></button>
+        <button id="btn-import" role="menuitem" data-icon="upload" title="3D models, images or a saved project"><span>Import files…</span></button>
+        <button id="btn-save" role="menuitem" data-icon="save"><span>Save project file</span></button>
+        <button id="btn-export" role="menuitem" data-icon="download" title="One .glb of the whole world; opens in AR viewers"><span>Export world as GLB</span></button>
+        <button id="btn-stl" role="menuitem" data-icon="print" title="An .stl file for 3D printers and slicers"><span>Export for 3D printing (STL)</span></button>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div id="runbox">
+      <button id="btn-run" class="run" data-icon="play" title="Play your world"><span>Run</span></button>
+      <button id="btn-stop" class="danger" data-icon="stop" title="Stop and put everything back (Esc)" hidden><span>Stop</span></button>
+    </div>
+    <div class="spacer"></div>
+    <button id="btn-vr" data-icon="headset" title="Enter VR (needs a WebXR headset browser)" hidden><span>VR</span></button>
+    <button id="btn-ar" data-icon="phone" title="Enter AR (needs a WebXR AR device)" hidden><span>AR</span></button>
+    <span id="pages"></span>
+    <button id="btn-learn" data-icon="book" title="Lessons, story worlds and scenes"><span>Learn</span></button>
+    <button id="btn-present" data-icon="expand" title="Fill the screen and play your world"><span>Present</span></button>
+    <button id="btn-share" data-icon="share" title="Share your world"><span>Share</span></button>
+    <button id="btn-collab" class="chip">Multiplayer</button>
+    <button id="btn-theme" data-icon="moon" class="icon-only" title="Switch between light and dark" aria-label="Switch between light and dark"></button>
+    <button id="btn-help" data-icon="help" class="icon-only" title="Help and shortcuts" aria-label="Help"></button>
+    <input type="file" id="file-in" multiple hidden>
+  </div>
+  <div id="ribbon" role="toolbar" aria-label="Build tools">
+    <div id="vp-tools">
+      <div class="rgroup" data-label="Transform">
+        <button class="tool on" data-tool="translate" data-icon="move" title="Move the selected object (W)"><span>Move</span></button>
+        <button class="tool" data-tool="rotate" data-icon="rotate" title="Rotate the selected object (E)"><span>Rotate</span></button>
+        <button class="tool" data-tool="scale" data-icon="scale" title="Resize the selected object (R)"><span>Scale</span></button>
+      </div>
+      <div class="rgroup" data-label="Place">
+        <button class="tool" id="t-snap" data-icon="magnet" title="Snap to the grid while moving"><span>Snap</span></button>
+        <button class="tool" id="t-space" data-icon="axes" title="Switch the handles between world and object directions"><span>Local</span></button>
+        <label class="tool snapsel" title="Grid step used when Snap is on"><select id="t-snapsize" aria-label="Snap grid size"><option value="off">Off</option><option value="0.1">0.1</option><option value="0.25">0.25</option><option value="0.5" selected>0.5</option><option value="1">1.0</option><option value="2">2.0</option></select><span>Grid step</span></label>
+        <button class="tool" id="t-focus" data-icon="target" title="Zoom to the selected object (F)"><span>Focus</span></button>
+      </div>
+      <div class="rgroup" data-label="Edit">
+        <button class="tool" id="t-undo" data-icon="undo" title="Undo (Ctrl+Z)"><span>Undo</span></button>
+        <button class="tool" id="t-redo" data-icon="redo" title="Redo (Ctrl+Shift+Z)"><span>Redo</span></button>
+        <button class="tool needs-sel" id="t-dup" data-icon="copy" title="Duplicate the selected object (Ctrl+D)"><span>Duplicate</span></button>
+        <button class="tool needs-sel" id="t-del" data-icon="trash" title="Delete the selected object (Del)"><span>Delete</span></button>
+      </div>
+      <div class="rgroup" data-label="Shape">
+        <button class="tool" id="t-hole" data-icon="hole" title="Turn the selection into a hole (H) or back into a solid (S). Group a hole with a solid to cut it."><span>Hole</span></button>
+        <button class="tool" id="t-group" data-icon="group" title="Group the selected shapes into one. Holes are cut out (Ctrl+G). Shift+click selects several."><span>Group</span></button>
+        <button class="tool" id="t-ungroup" data-icon="ungroup" title="Split a grouped shape back into its parts (Ctrl+Shift+G)"><span>Ungroup</span></button>
+        <button class="tool" id="t-align" data-icon="align" aria-haspopup="true" aria-expanded="false" aria-controls="align-pop" title="Line up the selected shapes (L)"><span>Align</span></button>
+        <button class="tool" id="t-flip" data-icon="flip" aria-haspopup="true" aria-expanded="false" aria-controls="flip-pop" title="Mirror the selected shape"><span>Flip</span></button>
+        <button class="tool" id="t-lock" data-icon="lock" title="Lock the selected shape so it cannot be moved (Ctrl+L)"><span>Lock</span></button>
+      </div>
+      <div class="rgroup" data-label="Quick add">
+        <button class="tool" data-add="cube" data-icon="cube" title="Add a cube"><span>Cube</span></button>
+        <button class="tool" data-add="sphere" data-icon="sphere" title="Add a sphere"><span>Sphere</span></button>
+        <button class="tool" data-add="cylinder" data-icon="cylinder" title="Add a cylinder"><span>Cylinder</span></button>
+        <button class="tool" data-add="sign" data-icon="text" title="Add a sign you can type on"><span>Sign</span></button>
+        <button class="tool" data-add="pointlight" data-icon="bulb" title="Add a light"><span>Light</span></button>
+        <button class="tool" data-add="player" data-icon="person" title="Add the player, the character you control when you press Run"><span>Player</span></button>
+      </div>
+      <div class="rgroup" data-label="View">
+        <button class="tool" id="t-mode" data-icon="layers" title="Switch between 2D and 3D"><span>3D</span></button><button class="tool" id="t-scene" data-icon="scene" title="Change the whole scene: sky, ground and scenery"><span>Scene</span></button><button class="tool" id="t-grid" data-icon="grid" title="Show or hide the floor grid"><span>Grid</span></button>
+        <button class="tool" id="v-home" data-icon="home" title="Back to the starting camera angle"><span>Home</span></button>
+        <button class="tool" id="v-top" data-icon="topview" title="Look straight down, like a map"><span>Top</span></button>
+      </div>
+    </div>
+    <div id="ribbon-play"><b>Playing.</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · drag to look · <kbd>Esc</kbd> stop and edit</div>
+  </div>
+</header>
+
+<main id="app">
+  <aside id="left" class="panel">
+    <nav class="tabs" data-group="left">
+      <button class="on" data-tab="assets">Assets</button><button data-tab="materials">Materials</button><button data-tab="outliner">Scene</button>
+    </nav>
+    <section data-pane="assets" class="pane on"><input id="asset-search" aria-label="Search assets" placeholder="Search assets…" spellcheck="false"><div id="asset-cats"></div><div id="asset-grid"></div></section>
+    <section data-pane="materials" class="pane"><div class="hint" id="mat-hint">Select an object, then click a material to apply it to the whole object (or the part chosen in the Inspector).</div><div id="mat-grid"></div></section>
+    <section data-pane="outliner" class="pane"><input id="out-search" aria-label="Filter objects" placeholder="Filter objects…" spellcheck="false"><div id="outliner"></div></section>
+  </aside>
+
+  <div id="center">
+    <div id="viewport">
+      <canvas id="gl"></canvas>
+      <div id="vp-badge">BUILD MODE</div>
+      <div id="coach" hidden><b>Start here</b><ol><li><i>1</i>Click an asset on the left to add it to your world.</li><li><i>2</i>Give it a job with Blocks, Vibe or JavaScript below.</li><li><i>3</i>Press Run to play. Press Stop to keep building.</li></ol><button id="coach-ok" class="primary">Got it</button></div>
+      <div id="drop-hint"><div>Drop 3D files here<small>glb · gltf · obj · fbx · stl · ply · dae · 3ds · 3mf · amf · usdz · wrl · vtk · pcd · xyz · lwo · vox · svg · kmz · png/jpg</small></div></div>
+      <div id="hud"><span id="hud-score" class="chip"></span><span id="hud-items" class="chip"></span><span id="hud-timer" class="chip"></span></div>
+      <div id="hud-msg"></div>
+      <div id="bubbles"></div>
+      <div id="dialog"><div id="dlg-who"></div><div id="dlg-txt"></div><div id="dlg-btns"></div></div>
+      <div id="endcard"><div><h2 id="end-title"></h2><p id="end-text"></p><button id="end-again" class="primary">Play again</button> <button id="end-back">Back to editor</button></div></div>
+      <div id="toast"></div>
+    </div>
+    <div id="splitter" title="Drag to resize"></div>
+    <div id="bottom" class="panel">
+      <nav class="tabs" data-group="bottom">
+        <button class="on" data-tab="blocks" data-icon="blocks"><span>Blocks</span></button><button data-tab="js" data-icon="code"><span>JavaScript</span></button><button data-tab="vibe" data-icon="wave"><span>Vibe</span></button><button data-tab="story" data-icon="book"><span>Story</span></button><button data-tab="console" data-icon="terminal"><span>Console <span id="log-count"></span></span></button>
+        <button id="bottom-toggle" class="icon-only" data-icon="chevDown" title="Hide or show the code panel" aria-label="Hide or show the code panel"></button>
+      </nav>
+      <section data-pane="blocks" class="pane on"><div id="blockly"></div><button id="show-js" title="Show the JavaScript your blocks make">View code</button><pre id="blocks-js" hidden></pre></section>
+      <section data-pane="js" class="pane"><div id="js-wrap"><textarea id="js-code" aria-label="JavaScript code" spellcheck="false" placeholder="// Write JavaScript here. Runs together with your blocks when you press Run."></textarea><div id="js-help"></div></div></section>
+      <section data-pane="vibe" class="pane"></section>
+      <section data-pane="story" class="pane"><div id="story-ui"></div></section>
+      <section data-pane="console" class="pane"><div id="console"></div><button id="console-clear">Clear</button></section>
+    </div>
+  </div>
+
+  <aside id="right" class="panel">
+    <nav class="tabs" data-group="right">
+      <button class="on" data-tab="inspect">Inspector</button><button data-tab="animate">Animate</button><button data-tab="world">World</button><button data-tab="map">Build Map</button>
+    </nav>
+    <section data-pane="inspect" class="pane on"><div id="inspector"></div></section>
+    <section data-pane="animate" class="pane"><div id="animate"></div></section>
+    <section data-pane="world" class="pane"><div id="worldtab"></div></section>
+    <section data-pane="map" class="pane"><div id="buildmap"></div></section>
+  </aside>
+</main>
+<div class="pop menu-pop" id="align-pop" hidden>
+  <div class="poprow"><b>Left to right</b><button data-align="x:min">Left</button><button data-align="x:mid">Centre</button><button data-align="x:max">Right</button></div>
+  <div class="poprow"><b>Up and down</b><button data-align="y:min">Bottom</button><button data-align="y:mid">Middle</button><button data-align="y:max">Top</button></div>
+  <div class="poprow"><b>Front to back</b><button data-align="z:max">Front</button><button data-align="z:mid">Centre</button><button data-align="z:min">Back</button></div>
+</div>
+<div class="pop menu-pop" id="flip-pop" hidden>
+  <button data-flip="x">Flip left and right</button><button data-flip="y">Flip upside down</button><button data-flip="z">Flip front and back</button>
+</div>
+<footer id="status">
+  <div id="st-tip"></div>
+  <div class="tt-prototype" aria-hidden="true"></div>
+  <div id="st-info"><span id="st-sel"></span><span id="st-count"></span></div>
+</footer>
+<div id="modal" hidden><div id="modal-card"></div></div>
+<script type="module" src="main.js"></script>
+<script type="module" src="engine.js"></script>
+<script type="module" src="plus.js"></script>
+</body>
+</html>
