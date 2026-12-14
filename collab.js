@@ -269,17 +269,16 @@ export function initCollab(ctx) {
   /* ---------- the button and the dialog ---------- */
   /* ---------- a Live pill in every studio that has none of its own ---------- */
   const PILL_PAGES = new Set(['storyboard', 'script', 'chars', 'story', 'design', 'art', 'sound', 'video']);
-  const pill = h('div', { class: 'nx-live', hidden: true });
-  document.head.append(h('style', { id: 'nx-live-css' }, `
-    .nx-live { position: fixed; right: 16px; bottom: 12px; z-index: 90; display: flex; }
-    body[data-page=video] .nx-live { bottom: auto; top: 22px; }
-    .nx-live[hidden], body:has(#home-page:not([hidden])) .nx-live, body:has(#modal:not([hidden])) .nx-live { display: none; }
-    .nx-live button { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 10px; border-radius: 17px; font-family: inherit; font-size: 13px; font-weight: 600; color: #fff;
+  const pill = h('div', { class: 'cb-live', hidden: true });
+  document.head.append(h('style', { id: 'cb-live-css' }, `
+    :where(.cb-live) { position: fixed; right: 16px; bottom: 12px; z-index: 90; display: flex; }
+    :where(.cb-live[hidden], body:has(#home-page:not([hidden])) .cb-live, body:has(#modal:not([hidden])) .cb-live) { display: none; }
+    :where(.cb-live button) { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 10px; border-radius: 17px; font-family: inherit; font-size: 13px; font-weight: 600; color: #fff;
       background: linear-gradient(90deg, #0E7490, #7C3AED); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 4px 16px rgba(0,0,0,.35); cursor: pointer; }
-    .nx-live button.on { background: rgba(10,16,32,.88); border-color: rgba(0,212,255,.45); }
-    .nx-live .nx-livedot { width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 8px #3ddc84; }
-    .nx-live .nx-dots { display: inline-flex; margin-left: 2px; }
-    .nx-live .nx-dot { width: 22px; height: 22px; border-radius: 50%; margin-left: -6px; border: 2px solid rgba(10,16,32,.9); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; font-style: normal; }
+    :where(.cb-live button.on) { background: rgba(10,16,32,.88); border-color: rgba(0,212,255,.45); }
+    :where(.cb-live .cb-livedot) { width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 8px #3ddc84; }
+    :where(.cb-live .nx-dots) { display: inline-flex; margin-left: 2px; }
+    :where(.cb-live .nx-dot) { width: 22px; height: 22px; border-radius: 50%; margin-left: -6px; border: 2px solid rgba(10,16,32,.9); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; font-style: normal; }
   `));
   document.body.append(pill);
   function drawPill() {

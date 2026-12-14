@@ -34,6 +34,12 @@ import { initScript } from './script.js';
 import { initCharacter } from './character.js';
 import { initArcade } from './arcade.js';
 import { initDesign } from './design.js';
+import { initCommands } from './commands.js';
+import { initLibrary } from './library.js';
+import { initTools } from './tools.js';
+import { initPreProd } from './preprod.js';
+import { initPostProd } from './postprod.js';
+import { initGame2d } from './game2d.js';
 
 const $ = id => document.getElementById(id);
 const bus = (() => { const m = {}; return { on: (e, f) => (m[e] ||= []).push(f), emit: (e, ...a) => (m[e] || []).slice().forEach(f => { try { f(...a); } catch (x) { console.error(e, x); } }) }; })();
@@ -47,7 +53,7 @@ const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.xr.enabled = true;
-const scene = new THREE.Scene(); scene.background = new THREE.Color('#1a171d');
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#0a1024');
 const rig = new THREE.Group(); scene.add(rig);
 const camera = new THREE.PerspectiveCamera(55, 1, .05, 600); camera.position.set(9, 7, 11); rig.add(camera);
 const controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.dampingFactor = .12; controls.target.set(0, 1, 0); controls.maxPolarAngle = Math.PI * .97;
@@ -55,8 +61,8 @@ const pmrem = new THREE.PMREMGenerator(renderer); scene.environment = pmrem.from
 const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x1b2236, .7); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.radius = 5; sun.shadow.blurSamples = 16; sun.shadow.normalBias = .03;
 Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 120 }); scene.add(sun, sun.target);
-const grid = new THREE.GridHelper(60, 60, 0xff7a3d, 0x4a4152); grid.material.transparent = true; grid.material.opacity = .5; scene.add(grid);
-const grid2 = new THREE.GridHelper(60, 60, 0xff7a3d, 0x4a4152); grid2.material.transparent = true; grid2.material.opacity = .35; grid2.rotation.x = Math.PI / 2; grid2.position.z = -.35; grid2.visible = false; scene.add(grid2);
+const grid = new THREE.GridHelper(60, 60, 0x40e0ff, 0x2a3a5c); grid.material.transparent = true; grid.material.opacity = .5; scene.add(grid);
+const grid2 = new THREE.GridHelper(60, 60, 0x40e0ff, 0x2a3a5c); grid2.material.transparent = true; grid2.material.opacity = .35; grid2.rotation.x = Math.PI / 2; grid2.position.z = -.35; grid2.visible = false; scene.add(grid2);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: .28 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.userData.ground = true; scene.add(ground);
 const starGeo = new THREE.BufferGeometry(); { const p = new Float32Array(2400 * 3); for (let i = 0; i < 2400; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(250 + Math.random() * 50); p.set([v.x, v.y, v.z], i * 3); } starGeo.setAttribute('position', new THREE.BufferAttribute(p, 3)); }
 const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.3, sizeAttenuation: false, fog: false })); stars.visible = false; scene.add(stars);
@@ -78,7 +84,7 @@ function apply2d() {
 }
 ctx.setMode2d = on => { ctx.settings.mode2d = !!on; ctx.applySettings(); };
 const SKY = {
-  lab: { bg: '#1a171d', fog: 0, hemi: .55, sun: 1.8, sunColor: '#ffffff', stars: false, env: .4 }, space: { bg: '#02030a', fog: 0, hemi: .25, sun: 1.6, sunColor: '#cfe0ff', stars: true, env: .25 },
+  lab: { bg: '#0a1024', fog: 0, hemi: .55, sun: 1.8, sunColor: '#ffffff', stars: false, env: .4 }, space: { bg: '#02030a', fog: 0, hemi: .25, sun: 1.6, sunColor: '#cfe0ff', stars: true, env: .25 },
   day: { bg: '#8fd0ff', fog: .008, hemi: 1, sun: 3, sunColor: '#fff4dd', stars: false, env: 1 }, sunset: { bg: '#ff9a6b', fog: .012, hemi: .7, sun: 2.2, sunColor: '#ffb27a', stars: false, env: .7 },
   neon: { bg: '#12002a', fog: .015, hemi: .35, sun: 1, sunColor: '#ff6cf0', stars: true, env: .4 },
 };
@@ -121,10 +127,11 @@ window.addEventListener('unhandledrejection', e => ctx.log('error', String(e.rea
 
 /* ---------- undo / redo ---------- */
 const hist = { u: [], r: [] };
-ctx.pushCmd = c => { hist.u.push(c); if (hist.u.length > 200) hist.u.shift(); hist.r.length = 0; };
+ctx.pushCmd = c => { hist.u.push(c); if (hist.u.length > 200) hist.u.shift(); hist.r.length = 0; ctx.history && ctx.history.changed('world'); };
 ctx.undo = () => { const c = hist.u.pop(); if (!c) return; c.undo(); hist.r.push(c); bus.emit('changed'); };
 ctx.redo = () => { const c = hist.r.pop(); if (!c) return; c.redo(); hist.u.push(c); bus.emit('changed'); };
-ctx.clearHistory = () => { hist.u.length = hist.r.length = 0; };
+ctx.clearHistory = () => { hist.u.length = hist.r.length = 0; ctx.history && ctx.history.changed('world'); };
+ctx.canUndo = () => hist.u.length > 0; ctx.canRedo = () => hist.r.length > 0;
 const xform = o => ({ p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() });
 const setX = (o, x) => { o.position.copy(x.p); o.quaternion.copy(x.q); o.scale.copy(x.s); bus.emit('transform', o); };
 ctx.recordTransform = (o, before) => { const after = xform(o); if (before.p.equals(after.p) && before.q.equals(after.q) && before.s.equals(after.s)) return;
@@ -144,7 +151,7 @@ ctx.stopClips = (o) => { (o ? [[o, mixers.get(o)]] : [...mixers]).forEach(([root
 
 /* ---------- selection ---------- */
 const tc = new TransformControls(camera, canvas); scene.add(tc.getHelper()); tc.setSize(.85);
-const selBox = new THREE.Box3Helper(new THREE.Box3(), 0xff7a3d); selBox.visible = false; scene.add(selBox);
+const selBox = new THREE.Box3Helper(new THREE.Box3(), 0x40e0ff); selBox.visible = false; scene.add(selBox);
 let selected = null; ctx.getSelected = () => selected; ctx.tc = tc;
 let before = null;
 tc.addEventListener('dragging-changed', e => { controls.enabled = !e.value && !ctx.playing; });
@@ -305,6 +312,9 @@ renderer.setAnimationLoop(() => {
 });
 
 /* ---------- boot ---------- */
+initCommands(ctx);   // ctx.cmd, ctx.history, ctx.summary: studios register with these as they start
+initLibrary(ctx);    // ctx.library: the asset tray and every "Send to" menu
+initTools(ctx);      // ctx.tools: one tool set every studio adapts (floating toolbars read it)
 initProject(ctx);
 buildUI(ctx);
 initVibe(ctx);
@@ -332,5 +342,19 @@ initMobile(ctx);
 initDock(ctx);
 initHome(ctx);
 initXR(ctx);
+/* ---------- Pre-Production start screen and Post-Production: two areas that sit beside the studios ---------- */
+initPreProd(ctx); initPostProd(ctx);
+// 3D & Games in the shared tool registry: the same Select, Move, Duplicate and Delete as every other studio
+ctx.tools.adapt('world', { selection: () => { const o = ctx.getSelected(); return o ? { kind: 'object', id: o.userData.nid, name: o.name } : null; }, current: () => 'select',
+  tools: { select: { apply: () => ctx.setTool('translate'), noSelection: true }, move: { apply: () => ctx.setTool('translate') }, transform: { apply: () => ctx.setTool('scale') },
+    duplicate: { apply: () => ctx.duplicate(), ownKey: true }, delete: { apply: () => ctx.deleteSelected(), ownKey: true }, fit: { apply: () => { const o = ctx.getSelected(); if (o) ctx.focus(o); else document.getElementById('v-home')?.click(); }, noSelection: true, ownKey: true },
+    send: { apply: () => ctx.library.sendMenu(document.querySelector('#viewport') || document.body, 'world'), noSelection: true } } });
+bus.on('select', () => ctx.tools.changed('world'));
+{ // what the AI code helper reads: the student's code in each form, and the last error the game reported
+  let lastErr = null; const log0 = ctx.log; if (typeof log0 === 'function') ctx.log = (kind, ...a) => { if (kind === 'error') lastErr = { message: a.map(String).join(' ').slice(0, 400), at: Date.now() }; return log0(kind, ...a); };
+  bus.on('mode', m => { if (m === 'play') lastErr = null; });
+  ctx.code = { source: kind => { try { if (kind === 'js') return $('js-code').value || ''; if (kind === 'blocks') return ctx.blocks && ctx.blocks.code ? ctx.blocks.code() : (ctx.getCode ? ctx.getCode() : ''); if (kind === 'graph') return ctx.graph && ctx.graph.describe ? ctx.graph.describe() : ''; if (kind === 'vibe') return ctx.vibe ? ctx.vibe.source || '' : ''; return ctx.getCode ? ctx.getCode() : ''; } catch (e) { return ''; } }, lastError: () => (lastErr ? { ...lastErr } : null) };
+}
+{ const g2 = () => (ctx.plus && ctx.plus.objKeys ? initGame2d(ctx) : setTimeout(g2, 30)); g2(); } // plus.js (which owns the saved per-object keys) loads after this file
 ctx.applySettings('lab'); ctx.setTool('translate'); resize();
 ctx.boot();

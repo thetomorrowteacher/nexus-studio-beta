@@ -17,7 +17,7 @@ import { initClassHub } from './classhub.js';
 
 const ctx = window.nexus;
 const { bus, $ } = ctx;
-document.head.append(h('link', { rel: 'stylesheet', href: 'plus.css' }));
+document.head.append(h('style', { id: 'plus-css' }, '@import url("plus.css") layer(base);')); // in the same layer as the other legacy sheets, so hud.css wins
 
 /* ---------- saving ---------- */
 const plus = ctx.plus = { data: {}, objKeys: [], studioButtons: [] };
@@ -85,7 +85,7 @@ function refreshToolbox() { clearTimeout(tbTimer); tbTimer = setTimeout(() => {
 const pt = ctx.pageTabs;
 const addButtons = (nav, here) => { if (!nav || nav.querySelector('.plus-btns')) return; const wrap = h('span', { class: 'plus-btns' });
   for (const b of plus.studioButtons) if (!b.show || b.show(here)) { const el = h('button', { class: 'pg-plus' + (b.cls ? ' ' + b.cls : ''), 'data-plus': b.id, title: b.title || b.label, 'aria-label': b.title || b.label, onclick: e => b.onclick(e, here) }, b.label); if (b.render) b.render(el); wrap.append(el); }
-  nav.append(wrap); };
+  const g = nav.querySelector('.nx-global'); if (g) g.before(wrap); else nav.append(wrap); };
 ctx.pageTabs = (here, idFor) => { const r = pt(here, idFor); const nav = r.nodeType === 11 ? r.querySelector('nav.pages') : r; addButtons(nav, here); return r; };
 plus.addStudioButton = b => { plus.studioButtons.push(b); document.querySelectorAll('nav.pages').forEach(nav => { nav.querySelector('.plus-btns')?.remove(); const here = nav.closest('.studio,#chardesign,#board')?.id || 'world'; addButtons(nav, here); }); bus.emit('plus-buttons'); };
 plus.refreshButtons = () => document.querySelectorAll('.pg-plus').forEach(el => { const b = plus.studioButtons.find(x => x.id === el.dataset.plus); if (b && b.render) b.render(el); });

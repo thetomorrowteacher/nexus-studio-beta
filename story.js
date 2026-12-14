@@ -1,6 +1,8 @@
 // Nexus Studio — Story & World, part of the Pre-Production Workspace. A world bible and a writing desk in one: entries for characters, places, items, groups, events and lore,
 // linked with [[double brackets]]; a corkboard, a link map, a timeline, and a manuscript made of chapters.
 import { h } from './ui.js';
+import { askConfirm, snapStack, toolTail } from './commands.js';
+import { preStyle, dictBtn, ttsBtn } from './storyboard.js';
 const uid = () => Math.random().toString(36).slice(2, 9);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TYPES = {
@@ -18,45 +20,51 @@ const words = s => (String(s || '').match(/\S+/g) || []).length;
 export function initStory(ctx) {
   const { bus } = ctx;
   const root = h('div', { id: 'story', class: 'studio', hidden: true, role: 'dialog', 'aria-label': 'Story & World' }); document.body.append(root);
-  const top = h('div', { class: 'st-top' }), body = h('div', { class: 'sy-body' }); root.append(top, body);
-  let L, open = false, view = 'write', cur = null, q = '', busy = false;
-  const save = () => { ctx.project.lore = L; bus.emit('changed'); };
+  const top = h('div', { class: 'st-top' }), body = h('div', { class: 'sy-body' }), statusEl = h('div', { class: 'nx-status' }); root.append(top, body, statusEl); preStyle();
+  let L, open = false, view = 'write', cur = null, q = '', seen = -1;
+  // Undo: one step per change. Story & World and Character Design edit the same entries, so each resets its stack when the other has changed them.
+  const stack = snapStack(ctx, 'story', { get: () => L, set: s => { L = s; ctx.project.lore = L; seen = ctx._loreTick = (ctx._loreTick || 0) + 1; if (!L.entries.some(e => e.id === cur)) cur = L.entries[0] ? L.entries[0].id : null; if (open) draw(); } });
+  const save = () => { ctx.project.lore = L; bus.emit('changed'); stack.commit(); seen = ctx._loreTick = (ctx._loreTick || 0) + 1; };
+  const fresh = () => { const was = L; load(); if (L !== was || seen !== (ctx._loreTick || 0)) { stack.reset(); seen = ctx._loreTick = ctx._loreTick || 0; } };
   const load = () => { L = ctx.project.lore && ctx.project.lore.entries ? ctx.project.lore : { entries: [] }; ctx.project.lore = L; if (!L.entries.some(e => e.id === cur)) cur = L.entries[0] ? L.entries[0].id : null; };
-  bus.on('project-loaded', () => { if (open) { load(); draw(); } });
-  bus.on('shared-part', p => { if (p === 'lore' && open) { load(); draw(); } });
+  bus.on('project-loaded', () => { L = null; if (open) { fresh(); draw(); } });
+  bus.on('shared-part', p => { if (p === 'lore') { L = null; if (open) { fresh(); draw(); } } });
   const E = id => L.entries.find(e => e.id === id), byName = n => L.entries.find(e => e.name.trim().toLowerCase() === String(n).trim().toLowerCase());
   const linksOf = e => [...new Set([...String(e.body || '').matchAll(/\[\[([^\]\n]+)\]\]/g)].map(m => m[1].trim()))];
   const backlinks = e => L.entries.filter(x => x !== e && linksOf(x).some(n => n.toLowerCase() === e.name.trim().toLowerCase()));
   const add = (type, name, extra) => { const e = { id: uid(), type, name: name || 'New ' + TYPES[type].name.toLowerCase(), fields: {}, body: '', ...extra }; L.entries.push(e); cur = e.id; save(); return e; };
-  const go = n => { let e = byName(n); if (!e) { if (!confirm('There is no entry called "' + n + '" yet. Make it?')) return; e = add('lore', n); } cur = e.id; view = 'write'; draw(); };
+  const go = async n => { let e = byName(n); if (!e) { if (!await askConfirm(ctx, 'There is no entry called "' + n + '" yet. Make it?', { title: 'Make a new entry?', ok: 'Make it' })) return; e = byName(n) || add('lore', String(n).slice(0, 80)); } cur = e.id; view = 'write'; draw(); };
   const btn = (label, fn, title, cls) => h('button', { class: cls || '', title: title || null, onclick: fn }, label);
 
   function bar() {
     const total = L.entries.filter(e => e.type === 'chapter').reduce((n, e) => n + words(e.body), 0);
-    top.replaceChildren(ctx.pageTabs('story'), h('div', { class: 'sd-views', role: 'tablist', 'aria-label': 'Story views' }, VIEWS.map(([k, l]) => h('button', { class: view === k ? 'on' : '', role: 'tab', 'aria-selected': String(view === k), onclick: () => { view = k; draw(); } }, l))),
-      h('span', { class: 'st-spacer' }), h('span', { class: 'hint' }, L.entries.length + ' entries · ' + total + ' words'),
-      btn(busy ? 'Thinking…' : 'AI world starter', aiStart, 'Describe an idea and get characters, places and a first chapter to edit', 'ai'), btn('Save as text', exportBook, 'Download the whole story bible and manuscript', 'primary'));
+    top.replaceChildren(ctx.pageTabs('story'), h('div', { class: 'nx-toolbar' }, h('div', { class: 'sd-views', role: 'tablist', 'aria-label': 'Story views' }, VIEWS.map(([k, l]) => h('button', { class: view === k ? 'on' : '', role: 'tab', 'aria-selected': String(view === k), onclick: () => { view = k; draw(); } }, l))),
+        h('span', { class: 'st-spacer' }), h('span', { class: 'hint' }, L.entries.length + ' entries · ' + total + ' words'),
+        h('button', { class: 'ai', 'data-ai': 'story.starter', title: 'Describe an idea and get characters, places and a first chapter to edit' }, 'AI world starter'),
+        toolTail(ctx, 'story', { onExport: exportBook, exportLabel: 'Save as text', exportTitle: 'Save the whole story bible and manuscript as a text file', sendItem: () => { const e = E(cur); return e && e.type === 'chapter' ? 'story:chapter:' + e.id : 'story:book'; } })));
+    const cur_ = E(cur), n = t => L.entries.filter(e => e.type === t).length;
+    ctx.status && ctx.status('story', [{ k: 'ENTRIES', v: L.entries.length }, { k: 'CHARACTERS', v: n('char') }, { k: 'PLACES', v: n('place') }, { k: 'CHAPTERS', v: n('chapter') }, { k: 'WORDS', v: total }, cur_ && view === 'write' ? { k: 'OPEN', v: TYPES[cur_.type].name + ': ' + String(cur_.name).slice(0, 30) } : null, { k: 'HINT', v: 'Link entries with [[double brackets]]' }].filter(Boolean));
   }
   function binder() {
     const hit = e => !q || (e.name + ' ' + e.body + ' ' + Object.values(e.fields || {}).join(' ')).toLowerCase().includes(q);
-    return h('aside', { class: 'sy-binder' }, h('input', { type: 'search', placeholder: 'Search the story…', 'aria-label': 'Search the story', value: q, oninput: e => { q = e.target.value.trim().toLowerCase(); const old = body.querySelector('.sy-binder'); const n = binder(); old.replaceWith(n); n.querySelector('input').focus(); } }),
+    return h('aside', { class: 'sy-binder nx-side nx-panel' }, h('input', { type: 'search', placeholder: 'Search the story…', 'aria-label': 'Search the story', value: q, oninput: e => { q = e.target.value.trim().toLowerCase(); const old = body.querySelector('.sy-binder'); const n = binder(); old.replaceWith(n); n.querySelector('input').focus(); } }),
       Object.entries(TYPES).map(([k, t]) => { const list = L.entries.filter(e => e.type === k && hit(e)); return h('section', null, h('div', { class: 'sy-group' }, h('b', { style: 'border-left:4px solid ' + t.hue }, t.many + ' (' + list.length + ')'), h('button', { title: 'New ' + t.name.toLowerCase(), 'aria-label': 'New ' + t.name.toLowerCase(), onclick: () => { add(k); view = 'write'; draw(); } }, '+')),
         list.map(e => h('button', { class: 'sy-item' + (e.id === cur ? ' on' : ''), 'aria-current': e.id === cur ? 'true' : null, onclick: () => { cur = e.id; view = 'write'; draw(); } }, e.name || 'Untitled'))); }));
   }
   // The body with [[links]] turned into buttons, shown under the editor.
   function rendered(e) { const out = []; String(e.body || '').split(/(\[\[[^\]\n]+\]\])/).forEach(part => { const m = part.match(/^\[\[(.+)\]\]$/); if (m) out.push(h('button', { class: 'sy-link' + (byName(m[1]) ? '' : ' new'), title: byName(m[1]) ? 'Open ' + m[1] : 'Not written yet. Click to make it.', onclick: () => go(m[1]) }, m[1])); else out.push(part); }); return out; }
   function writeView() {
-    const e = E(cur); if (!e) return h('div', { class: 'sy-main' }, h('div', { class: 'sd-card sy-empty' }, h('h4', null, 'Start your world'), h('p', null, 'A story bible keeps everything about your world in one place: who lives there, where things happen, and the rules. Add an entry on the left, or let the AI starter draft a few for you to change.'), h('div', { class: 'btns' }, btn('New character', () => { add('char'); draw(); }, null, 'primary'), btn('New place', () => { add('place'); draw(); }), btn('New chapter', () => { add('chapter'); draw(); }))));
+    const e = E(cur); if (!e) return h('div', { class: 'sy-main' }, h('div', { class: 'sd-card sy-empty nx-empty' }, h('h4', null, 'Start your world'), h('p', null, 'A story bible keeps everything about your world in one place: who lives there, where things happen, and the rules. Add an entry on the left, or let the AI starter draft a few for you to change.'), h('div', { class: 'btns' }, btn('New character', () => { add('char'); draw(); }, null, 'primary'), btn('New place', () => { add('place'); draw(); }), btn('New chapter', () => { add('chapter'); draw(); }), h('button', { class: 'ai', 'data-ai': 'story.starter' }, 'AI world starter'))));
     const t = TYPES[e.type], back = backlinks(e), prev = h('div', { class: 'sy-prev' }, rendered(e)), cnt = h('em', null, words(e.body) + ' words');
     const ta = h('textarea', { class: 'sy-text', rows: e.type === 'chapter' ? 18 : 9, 'aria-label': 'Notes', placeholder: e.type === 'chapter' ? 'Write the chapter here. Put [[double brackets]] around a name to link it to its entry.' : 'Notes. Put [[double brackets]] around a name to link it to another entry.', value: e.body,
       oninput: ev => { e.body = ev.target.value; prev.replaceChildren(...rendered(e)); cnt.textContent = words(e.body) + ' words'; }, onchange: () => { save(); bar(); } });
     return h('div', { class: 'sy-main' }, h('section', { class: 'sd-card' },
       h('div', { class: 'sd-line' }, h('span', { class: 'sy-chip', style: 'background:' + t.hue }, t.name), h('input', { class: 'sy-name', 'aria-label': 'Name', value: e.name, onchange: ev => { const old = e.name, nu = ev.target.value.trim() || 'Untitled'; if (old !== nu) { const re = new RegExp('\\[\\[' + old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\]\\]', 'gi'); L.entries.forEach(x => x.body = String(x.body || '').replace(re, '[[' + nu + ']]')); } e.name = nu; save(); draw(); } }),
         h('label', null, 'Type', h('select', { onchange: ev => { e.type = ev.target.value; save(); draw(); } }, Object.entries(TYPES).map(([k, x]) => h('option', { value: k, selected: k === e.type }, x.name)))),
-        btn(busy ? 'Thinking…' : 'AI: add ideas', () => aiExpand(e), 'The AI suggests details that fit the rest of your world. You decide what to keep.', 'ai'),
-        btn('Delete', () => { if (!confirm('Delete "' + e.name + '"?')) return; L.entries.splice(L.entries.indexOf(e), 1); cur = L.entries[0] ? L.entries[0].id : null; save(); draw(); })),
+        h('button', { class: 'ai', 'data-ai': 'story.expand', 'data-ai-arg': e.id, title: 'Claude suggests details that fit the rest of your world. You decide what to keep.' }, 'AI: add ideas'),
+        btn('Delete', async () => { if (!await askConfirm(ctx, 'Delete "' + e.name + '"? You can undo this.', { title: 'Delete this entry?', ok: 'Delete', danger: true })) return; const i = L.entries.indexOf(e); if (i < 0) return; L.entries.splice(i, 1); cur = L.entries[0] ? L.entries[0].id : null; save(); draw(); }, null, 'danger')),
       h('div', { class: 'sy-fields' }, t.fields.map(([k, l]) => h('label', null, l, h('input', { value: e.fields[k] || '', onchange: ev => { e.fields[k] = ev.target.value; save(); } })))),
-      ta, h('div', { class: 'sd-line' }, cnt, h('span', { class: 'st-spacer' }),
+      ta, h('div', { class: 'sd-line' }, cnt, ttsBtn('.sy-text', 'Read this aloud'), dictBtn('.sy-text'), h('span', { class: 'st-spacer' }),
         e.type === 'chapter' ? btn('Title card in Video', () => { ctx.goStudio('video'); const c = ctx.video.addTitle(false); const v = ctx.video.state.clips[ctx.video.state.clips.length - 1]; if (v) { v.text = e.name; } ctx.toast('A title card for "' + e.name + '" is on the video timeline.'); }, 'Make a full-screen title for this chapter in the Video Studio') : null,
         ctx.board && ctx.board.addNote ? btn('Note on Whiteboard', () => { ctx.board.addNote(e.name + '\n' + (e.body || '').slice(0, 160)); ctx.toast('Added to the whiteboard.'); }) : null)),
       h('section', { class: 'sd-card' }, h('h4', null, 'Linked view'), prev.childNodes.length ? prev : h('p', { class: 'hint' }, 'Nothing written yet.'),
@@ -90,37 +98,52 @@ export function initStory(ctx) {
       sorted.length ? h('ol', { class: 'sy-time' }, sorted.map(e => h('li', null, h('span', { class: 'sy-when' }, e.fields.when || '?'), h('div', null, h('button', { class: 'sy-link', onclick: () => { cur = e.id; view = 'write'; draw(); } }, e.name), e.fields.where ? h('small', null, ' at ' + e.fields.where) : null, h('p', null, e.fields.result || (e.body || '').slice(0, 140) || 'No notes yet.'))))) : h('p', { class: 'hint' }, 'No events yet. Add the big moments of your world: a war, a discovery, the day the hero left home.')));
   }
   const bookText = () => { const ch = L.entries.filter(e => e.type === 'chapter'), strip = s => String(s || '').replace(/\[\[([^\]\n]+)\]\]/g, '$1'); let out = (ctx.$('proj-name') ? ctx.$('proj-name').value : 'My story') + '\n\n'; ch.forEach((e, i) => out += 'CHAPTER ' + (i + 1) + ': ' + e.name.toUpperCase() + '\n\n' + strip(e.body) + '\n\n'); out += '\n--- STORY BIBLE ---\n\n'; Object.entries(TYPES).forEach(([k, t]) => { if (k === 'chapter') return; const list = L.entries.filter(e => e.type === k); if (!list.length) return; out += t.many.toUpperCase() + '\n'; list.forEach(e => { out += '\n' + e.name + '\n'; t.fields.forEach(([f, l]) => { if (e.fields[f]) out += '  ' + l + ': ' + e.fields[f] + '\n'; }); if (e.body) out += '  ' + strip(e.body).replace(/\n/g, '\n  ') + '\n'; }); out += '\n'; }); return out; };
-  function exportBook() { if (!L.entries.length) return ctx.toast('Write something first.'); const a = h('a', { href: URL.createObjectURL(new Blob([bookText()], { type: 'text/plain' })), download: 'story.txt' }); document.body.append(a); a.click(); a.remove(); ctx.toast('Saved your story as a text file.'); }
+  async function exportBook() { if (!L.entries.length) return ctx.toast('Write something first.'); const base = ((ctx.$('proj-name') && ctx.$('proj-name').value) || 'story').replace(/[^\w -]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'story'; if (await ctx.download(base + '-story.txt', new Blob([bookText()], { type: 'text/plain' }))) ctx.toast('Saved your story as a text file.'); }
   function bookView() {
     const ch = L.entries.filter(e => e.type === 'chapter');
     return h('div', { class: 'sy-main' }, h('section', { class: 'sd-card sy-book' }, h('div', { class: 'sd-line' }, h('h4', null, 'Manuscript'), h('span', { class: 'hint' }, 'All your chapters in order, as a reader would see them.'), h('span', { class: 'st-spacer' }), btn('Save as text', exportBook, null, 'primary')),
-      ch.length ? ch.map((e, i) => h('article', null, h('h3', null, 'Chapter ' + (i + 1) + ': ' + e.name), h('div', { class: 'sy-prev' }, e.body ? rendered(e) : h('p', { class: 'hint' }, 'Not written yet.')))) : h('p', { class: 'hint' }, 'No chapters yet. Add a chapter from the list on the left.')));
+      ch.length ? ch.map((e, i) => h('article', null, h('h3', null, 'Chapter ' + (i + 1) + ': ' + e.name, e.body ? ttsBtn('.sy-prev', 'Read this chapter aloud') : null), h('div', { class: 'sy-prev' }, e.body ? rendered(e) : h('p', { class: 'hint' }, 'Not written yet.')))) : h('p', { class: 'hint' }, 'No chapters yet. Add a chapter from the list on the left.')));
   }
-  function draw() { if (!open) return; bar(); body.replaceChildren(binder(), view === 'board' ? boardView() : view === 'map' ? mapView() : view === 'time' ? timeView() : view === 'book' ? bookView() : writeView()); }
+  function draw() { if (!open) return; bar(); const mainEl = view === 'board' ? boardView() : view === 'map' ? mapView() : view === 'time' ? timeView() : view === 'book' ? bookView() : writeView(); mainEl.classList.add('nx-stage'); mainEl.setAttribute('data-hud', ''); body.replaceChildren(binder(), mainEl); }
 
-  /* ---------- AI: drafts to edit, never finished work ---------- */
-  async function ask(prompt) { const s = await window.claude.use('sample'); return (await s(prompt, { modelTier: 'fast', cache: false })).text; }
-  const json = t => { const m = String(t).match(/[\[{][\s\S]*[\]}]/); return m ? JSON.parse(m[0]) : null; };
-  async function aiExpand(e) {
-    if (busy) return; busy = true; bar(); const t = TYPES[e.type], others = L.entries.filter(x => x !== e).slice(0, 30).map(x => TYPES[x.type].name + ': ' + x.name).join('; ');
-    try { const r = json(await ask(`You help a school student build a story world. Suggest details for this ${t.name.toLowerCase()} named "${e.name}". Other entries in the world: ${others || 'none yet'}. What the student wrote so far: ${JSON.stringify(e.fields)} ${e.body.slice(0, 600)}\nReturn only JSON: {"fields": {${t.fields.map(([k]) => '"' + k + '": "short text"').join(', ')}}, "ideas": ["three short what-if ideas, each one sentence, that mention other entries by exact name where it fits"]}. Keep it suitable for school. Do not replace what the student already wrote.`));
-      if (!r) throw new Error('no answer'); const fill = Object.entries(r.fields || {}).filter(([k, v]) => v && !e.fields[k] && t.fields.some(f => f[0] === k));
-      ctx.modal(h('div', null, h('h3', null, 'Ideas for ' + e.name), h('p', { class: 'hint' }, 'These are suggestions. Keep what fits your story and change the rest.'), fill.length ? h('ul', null, fill.map(([k, v]) => h('li', null, h('b', null, t.fields.find(f => f[0] === k)[1] + ': '), String(v)))) : null, h('ul', null, (r.ideas || []).map(i => h('li', null, String(i)))),
-        h('div', { class: 'btns' }, h('button', { onclick: ctx.closeModal }, 'No thanks'), h('button', { class: 'primary', onclick: () => { fill.forEach(([k, v]) => e.fields[k] = String(v)); if ((r.ideas || []).length) e.body = (e.body ? e.body + '\n\n' : '') + 'Ideas to try:\n' + r.ideas.map(i => '- ' + i).join('\n'); save(); ctx.closeModal(); draw(); } }, 'Add to my entry'))));
-    } catch (err) { ctx.toast('The AI could not answer just now. Try again in a moment.'); } busy = false; bar();
+  /* ---------- AI and other studios add to the world through these (ai.js owns the prompts; the buttons carry data-ai) ---------- */
+  const txt = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
+  const cleanFields = (type, f) => { const out = {}; if (f && typeof f === 'object') TYPES[type].fields.forEach(([k]) => { const v = txt(f[k], 300); if (v) out[k] = v; }); return out; };
+  function addMany(list) {            // [{ type, name, fields, body }] → one undo step; names already in the world are skipped
+    fresh(); let count = 0, first = null; (Array.isArray(list) ? list : []).slice(0, 24).forEach(x => { if (!x || !TYPES[x.type]) return; const name = txt(x.name, 80); if (!name || byName(name)) return;
+      const e = { id: uid(), type: x.type, name, fields: cleanFields(x.type, x.fields), body: txt(x.body, 4000) }; L.entries.push(e); first = first || e; count++; });
+    if (!count) return { ok: false, count: 0, note: 'Nothing new to add.' }; cur = first.id; view = 'write'; save(); if (open) draw(); return { ok: true, count, note: count + (count === 1 ? ' entry' : ' entries') + ' added to Story & World.' };
   }
-  function aiStart() {
-    if (busy) return; const inp = h('textarea', { rows: 3, 'aria-label': 'Your idea', placeholder: 'For example: a floating city where music is used as money' });
-    ctx.modal(h('div', null, h('h3', null, 'AI world starter'), h('p', { class: 'hint' }, 'Describe your idea in a sentence or two. You get a few characters, places and a first chapter outline to rewrite in your own words.'), inp,
-      h('div', { class: 'btns' }, h('button', { onclick: ctx.closeModal }, 'Cancel'), h('button', { class: 'primary', onclick: async () => { const idea = inp.value.trim(); if (!idea) return; ctx.closeModal(); busy = true; bar();
-        try { const r = json(await ask(`A school student wants to build a story world from this idea: "${idea}". Return only a JSON array of 7 to 9 entries: {"type": one of char, place, item, group, event, lore, chapter; "name": short name; "fields": object using these keys per type ${JSON.stringify(Object.fromEntries(Object.entries(TYPES).map(([k, t]) => [k, t.fields.map(f => f[0])])))}; "body": two or three sentences that mention other entries by exact name inside [[double brackets]]}. Include at least two characters, two places, one event with a numeric "when", and one chapter. Keep it suitable for school and leave room for the student's own ideas.`));
-          if (!Array.isArray(r)) throw new Error('bad'); r.forEach(x => { if (TYPES[x.type] && x.name && !byName(x.name)) L.entries.push({ id: uid(), type: x.type, name: String(x.name), fields: Object.fromEntries(Object.entries(x.fields || {}).map(([k, v]) => [k, String(v)])), body: String(x.body || '') }); }); cur = L.entries[0] && L.entries[0].id; save(); ctx.toast('Your world starter is ready. Change anything you like.');
-        } catch (err) { ctx.toast('The AI could not answer just now. Try again in a moment.'); } busy = false; draw(); } }, 'Build a starter'))));
+  function update(id, f = {}) {       // { name, fields, body, appendBody }: fields only fill the entry's own field keys; one undo step
+    fresh(); const e = E(id); if (!e || !f || typeof f !== 'object') return { ok: false, count: 0, note: 'That entry is not in the world.' }; let count = 0; e.fields = e.fields || {};
+    if (f.name != null && txt(f.name, 80) && !byName(txt(f.name, 80))) { e.name = txt(f.name, 80); count++; }
+    Object.entries(cleanFields(e.type, f.fields)).forEach(([k, v]) => { if (f.overwrite || !e.fields[k]) { e.fields[k] = v; count++; } });
+    if (f.body != null) { e.body = txt(f.body, 20000); count++; } if (f.appendBody) { const more = txt(f.appendBody, 2000); if (more) { e.body = (e.body ? e.body + '\n\n' : '') + more; count++; } }
+    if (!count) return { ok: false, count: 0, note: 'Nothing changed.' }; save(); if (open) draw(); return { ok: true, count, note: 'Updated “' + e.name + '”.' };
+  }
+  if (ctx.library) {
+    const strip = t => String(t || '').replace(/\[\[([^\]\n]+)\]\]/g, '$1');
+    ctx.library.provide('story', () => { const es = (ctx.project.lore && ctx.project.lore.entries) || []; if (!es.length) return []; const ch = es.filter(e => e.type === 'chapter' && (e.body || (e.fields && e.fields.goal)));
+      return [{ id: 'story:book', kind: 'text', name: 'Story bible and manuscript', main: !(open && E(cur) && E(cur).type === 'chapter'), get: async () => { fresh(); return { text: bookText() }; } },
+        ...ch.slice(0, 30).map((e, i) => ({ id: 'story:chapter:' + e.id, kind: 'text', name: 'Chapter: ' + String(e.name).slice(0, 40), main: open && e.id === cur, get: async () => ({ text: String(e.name).toUpperCase() + '\n\n' + (strip(e.body) || (e.fields && e.fields.goal) || '') }) })),
+        ...(es.some(e => e.type === 'char') ? [{ id: 'story:cast', kind: 'text', name: 'Character names', get: async () => ({ text: es.filter(e => e.type === 'char').map(e => e.name).join('\n') }) }] : [])]; });
+    ctx.library.accept('story', { kinds: ['text'], label: 'Story & World chapter', async take(item) { fresh(); const t = txt(await ctx.library.toText(item), 20000); if (!t) return { ok: false, note: 'There are no words to add.' }; let name = txt(item.name, 70) || 'Chapter', k = 2; const base = name; while (byName(name)) name = base + ' ' + k++; L.entries.push({ id: uid(), type: 'chapter', name, fields: {}, body: t }); cur = L.entries[L.entries.length - 1].id; view = 'write'; save(); if (open) draw(); return { ok: true, note: '“' + item.name + '” is a new chapter in Story & World.' }; } });
   }
 
   const storyWorld = ctx.openStory;   // stories.js loads a Nexus Narratives story world by id; with no id this opens the Story & World studio
-  ctx.openStory = id => { if (typeof id === 'string' && storyWorld) { if (ctx.goStudio) ctx.goStudio('world'); return storyWorld(id); } if (ctx.playing) ctx.stopPlay(); open = true; root.hidden = false; load(); draw(); };
+  ctx.openStory = id => { if (typeof id === 'string' && storyWorld) { if (ctx.goStudio) ctx.goStudio('world'); return storyWorld(id); } if (ctx.playing) ctx.stopPlay(); open = true; root.hidden = false; fresh(); draw(); };
   ctx.closeStory = () => { open = false; root.hidden = true; };
-  ctx.storyShow = id => { load(); if (L.entries.some(e => e.id === id)) { cur = id; view = 'write'; } };   // open on one entry, for example from Character Design
-  ctx.storyStudio = { get state() { return L; }, add: (t, n, x) => { load(); const e = add(t, n, x); if (open) draw(); return e; }, text: () => { load(); return bookText(); } };
+  ctx.storyShow = id => { fresh(); if (L.entries.some(e => e.id === id)) { cur = id; view = 'write'; } };   // open on one entry, for example from Character Design
+  ctx.storyStudio = Object.assign(ctx.storyStudio || {}, { add: (t, n, x) => { fresh(); if (!TYPES[t]) t = 'lore'; const e = add(t, n, x); if (open) draw(); return e; }, addMany, update, text: () => { fresh(); return bookText(); },
+    current: () => { fresh(); const e = E(cur); return e ? { id: e.id, type: e.type, name: e.name, fields: { ...e.fields }, body: e.body || '' } : null; }, types: Object.fromEntries(Object.entries(TYPES).map(([k, t]) => [k, t.fields.map(f => f[0])])), undo: () => stack.undo(), redo: () => stack.redo() });
+  Object.defineProperty(ctx.storyStudio, 'state', { configurable: true, get() { fresh(); return L; } });
+  if (ctx.addCommand) VIEWS.forEach(([k, l]) => ctx.addCommand({ id: 'story:view:' + k, label: 'Story & World: ' + l, studio: 'story', run: () => { ctx.goStudio('story'); view = k; draw(); } }));
+  /* shared tool registry */
+  if (ctx.tools && ctx.tools.adapt) { const press = label => { const b = [...root.querySelectorAll('button')].find(x => x.textContent.trim() === label); if (b) b.click(); return !!b; };
+    ctx.tools.adapt('story', {
+      selection: () => { if (!open) return null; const e = E(cur); return e ? { kind: 'entry', id: e.id, name: (e.name || 'Entry').slice(0, 30), rect: body.getBoundingClientRect() } : null; },
+      current: () => 'text',
+      tools: { text: { ownKey: true, noSelection: true, apply: () => { if (!open) ctx.goStudio('story'); const t = body.querySelector('textarea.sy-text') || body.querySelector('textarea'); if (t) t.focus(); } },
+        delete: { ownKey: true, enabled: () => !!E(cur), apply: () => { press('Delete'); } },
+        send: { noSelection: true, apply: () => { const b = root.querySelector('.nx-send'); if (b) b.click(); } } } }); }
 }

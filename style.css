@@ -1,43 +1,7 @@
 /* Nexus Studio design system. Neutral graphite surfaces, one blue accent, green means run, violet marks AI.
    Layout: title bar + tool ribbon on top, three working columns, a status bar underneath.
    Panels are opaque; only layers that float over the work (menus, dialogs, floating windows, viewport notes) are frosted. */
-:root{
-  color-scheme:light;
-  --bg:#ececee;--s1:#ffffff;--s2:#f6f6f7;--s3:#ebebee;--s4:#dcdde1;--line:#e1e1e5;--line2:#c3c5cb;
-  --tx:#17181b;--dim:#575b65;--mute:#858993;
-  --ac:#2563eb;--ac-hi:#1d4fc4;--ac-ink:#fff;--ac-soft:rgba(37,99,235,.1);--sun:#a86a00;
-  --go:#168a5c;--go-ink:#fff;--bad:#cf3046;--bad-ink:#fff;--warn:#a86a00;--ai:#6d4fd8;--ai-soft:rgba(109,79,216,.1);--mag:#d6336c;--cy:#2563eb;
-  --void:#000;--glass:rgba(255,255,255,.95);--scrim:rgba(20,21,24,.4);--code:#f4f4f6;
-  --shadow:0 6px 20px rgba(20,21,24,.14);
-  --sp1:4px;--sp2:8px;--sp3:12px;--sp4:16px;--sp5:24px;
-  --r1:4px;--r2:6px;--r3:10px;--pill:99px;
-  --f-display:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --f-body:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --f-mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace;
-  --t-xs:11px;--t-sm:12px;--t-md:13px;--t-lg:15px;--t-xl:20px;
-  --bh:300px;
-  /* old token names still used by inline styles in the scripts */
-  --p1:var(--s1);--p2:var(--s2);--p3:var(--s3);--ac2:var(--sun);--ok:var(--go);--r:var(--r2);
-  font-family:var(--f-body);font-size:var(--t-md);color:var(--tx);
-}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  color-scheme:dark;
-  --bg:#0d0e10;--s1:#16171a;--s2:#1c1e22;--s3:#25272c;--s4:#32353c;--line:#26282d;--line2:#3a3e46;
-  --tx:#e9eaed;--dim:#a2a6af;--mute:#6f747e;
-  --ac:#5b93ff;--ac-hi:#8db4ff;--ac-ink:#06122b;--ac-soft:rgba(91,147,255,.16);--sun:#e5b454;
-  --go:#3ecf8e;--go-ink:#03170e;--bad:#f2596b;--bad-ink:#2a0308;--warn:#e5b454;--ai:#a995ff;--ai-soft:rgba(169,149,255,.16);--mag:#f0668a;--cy:#5b93ff;
-  --glass:rgba(22,23,26,.95);--scrim:rgba(0,0,0,.55);--code:#121316;
-  --shadow:0 8px 24px rgba(0,0,0,.5);
-}}
-:root[data-theme="dark"]{
-  color-scheme:dark;
-  --bg:#0d0e10;--s1:#16171a;--s2:#1c1e22;--s3:#25272c;--s4:#32353c;--line:#26282d;--line2:#3a3e46;
-  --tx:#e9eaed;--dim:#a2a6af;--mute:#6f747e;
-  --ac:#5b93ff;--ac-hi:#8db4ff;--ac-ink:#06122b;--ac-soft:rgba(91,147,255,.16);--sun:#e5b454;
-  --go:#3ecf8e;--go-ink:#03170e;--bad:#f2596b;--bad-ink:#2a0308;--warn:#e5b454;--ai:#a995ff;--ai-soft:rgba(169,149,255,.16);--mag:#f0668a;--cy:#5b93ff;
-  --glass:rgba(22,23,26,.95);--scrim:rgba(0,0,0,.55);--code:#121316;
-  --shadow:0 8px 24px rgba(0,0,0,.5);
-}
+/* Tokens, themes and the HUD language live in hud.css, which imports this file into the "base" cascade layer. */
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;background:var(--bg);overflow:hidden}
 body{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
@@ -275,12 +239,12 @@ body.code-min #bottom{height:auto;min-height:0}body.code-min #bottom .pane{displ
 .home-card .sw{display:flex;align-items:flex-end;width:100%;height:64px;border-radius:var(--r1);margin-bottom:var(--sp1);padding:6px 8px}.home-card .sw small{font:700 var(--t-xs) var(--f-body);color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 #tutor{position:fixed;left:300px;bottom:44px;z-index:90;width:min(380px,calc(100vw - 32px));background:var(--s1);border:1px solid var(--line2);border-left:4px solid var(--ac);border-radius:var(--r3);box-shadow:var(--shadow);padding:var(--sp3) var(--sp4);display:flex;flex-direction:column;gap:var(--sp2)}
 #tutor[hidden]{display:none}.tutor-head{display:flex;align-items:center;gap:var(--sp2)}.tutor-head b{font:700 var(--t-md) var(--f-display);flex:1}.tutor-head span{color:var(--dim);font-size:var(--t-xs)}
-.tutor-bar{height:4px;border-radius:var(--pill);background:var(--s3);overflow:hidden}.tutor-bar i{display:block;height:100%;background:var(--go);transition:width .3s}
+.tutor-bar{height:4px;border-radius:var(--pill);background:var(--s3);overflow:hidden}.tutor-bar i{display:block;height:100%;background:var(--go)}
 .tutor-text{font-size:var(--t-lg);line-height:1.45}.tutor-ok{display:flex;align-items:center;gap:6px;color:var(--go);font-weight:700}.tutor-ok svg{width:18px;height:18px}
 .tutor-foot{display:flex;align-items:center;gap:var(--sp2)}.tutor-foot .spacer{flex:1}
 #tutor-spot{position:fixed;z-index:89;pointer-events:none;border:3px solid var(--ac);border-radius:var(--r2);box-shadow:0 0 0 4px var(--ac-soft);animation:spot 1.2s ease-in-out infinite}
 #tutor-spot.soft{border-style:dashed;border-width:2px;animation:none;box-shadow:none}#tutor-spot[hidden]{display:none}
-@keyframes spot{50%{box-shadow:0 0 0 10px transparent}}
+@keyframes spot{50%{opacity:.45}}
 @media (prefers-reduced-motion:reduce){#tutor-spot{animation:none}}
 @media (max-width:1100px){#tutor{left:16px}}
 /* present */
@@ -336,7 +300,7 @@ body.present #app{grid-template-columns:minmax(0,1fr)}body.present{grid-template
 /* touch play controls */
 #pad{position:absolute;inset:auto 0 0 0;height:150px;z-index:6;pointer-events:none}
 #pad[hidden]{display:none}
-.pad-stick,.pad-jump{position:absolute;bottom:22px;pointer-events:auto;touch-action:none;border-radius:50%;background:color-mix(in srgb,var(--s1) 70%,transparent);border:2px solid var(--line2);backdrop-filter:blur(4px)}
+.pad-stick,.pad-jump{position:absolute;bottom:22px;pointer-events:auto;touch-action:none;border-radius:50%;background:color-mix(in srgb,var(--s1) 70%,transparent);border:2px solid var(--line2);}
 .pad-stick{left:22px;width:112px;height:112px;display:grid;place-items:center}
 .pad-stick i{width:46px;height:46px;border-radius:50%;background:var(--ac)}
 .pad-jump{right:22px;width:84px;height:84px;font-weight:700;color:var(--tx)}
@@ -637,21 +601,13 @@ body.phone .fxb-body{grid-template-columns:1fr;height:60vh}body.phone .fxb-cats{
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 body.phone .sy-body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}body.phone .sy-binder{max-height:170px;border-right:0;border-bottom:1px solid var(--line)}
 
-/* ---------- Glass: only for layers that float above the work. Panels stay opaque. Solid fallback where blur is unsupported. ---------- */
-:root{--glass2:var(--s2);--glass-line:var(--line2);--glass-hi:none;--wash:var(--bg)}
-@supports ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){
-  :root{--glass:color-mix(in srgb,var(--s1) 72%,transparent);--glass2:color-mix(in srgb,var(--s2) 72%,transparent);--glass-line:color-mix(in srgb,var(--tx) 22%,transparent)}
-  .menu-pop,#modal-card,#coach,#vp-badge,.sk-pill,.ac-pill,.studio.float>.st-top{background:var(--glass);-webkit-backdrop-filter:blur(20px) saturate(1.2);backdrop-filter:blur(20px) saturate(1.2);border-color:var(--glass-line)}
-  #modal{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
-}
-@media (prefers-reduced-transparency:reduce){:root{--glass:var(--s1);--glass2:var(--s2)}}
 
 /* ---------- Arcade: a shelf of class-made games to play and remix ---------- */
 .ac-body{flex:1 1 auto;min-height:0;overflow:auto;padding:var(--sp4)}
 .ac-head h2{font:800 var(--t-xl) var(--f-display);margin:0}.ac-head p{color:var(--dim);max-width:70ch;margin:var(--sp1) 0 var(--sp4)}
 .ac-search{width:220px}
 .ac-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--sp4)}
-.ac-card{display:flex;flex-direction:column;border:1px solid var(--glass-line,var(--line));border-radius:16px;overflow:hidden;background:var(--glass,var(--s2));-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:0 8px 28px rgba(0,0,0,.14)}
+.ac-card{display:flex;flex-direction:column;border:1px solid var(--glass-line,var(--line));border-radius:16px;overflow:hidden;background:var(--glass,var(--s2));box-shadow:0 8px 28px rgba(0,0,0,.14)}
 .ac-card img,.ac-nothumb{width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--s3);display:grid;place-items:center;font-size:40px;color:var(--dim)}
 .ac-info{padding:var(--sp3);display:flex;flex-direction:column;gap:var(--sp1);flex:1}
 .ac-info h4{margin:0;font:800 var(--t-md) var(--f-display)}.ac-info p{margin:0;font-size:var(--t-sm)}
@@ -660,7 +616,7 @@ body.phone .sy-body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1
 .ac-info .btns{margin-top:var(--sp2)}
 .ac-empty{max-width:520px}
 .ac-field{display:flex;flex-direction:column;gap:2px;margin:var(--sp2) 0;font-size:var(--t-sm)}
-.ac-pill{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:var(--sp2);padding:6px 10px;border-radius:99px;background:var(--glass,var(--s1));border:1px solid var(--glass-line,var(--line2));-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 8px 28px rgba(0,0,0,.3);font-size:var(--t-sm);max-width:94vw}
+.ac-pill{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:var(--sp2);padding:6px 10px;border-radius:99px;background:var(--glass,var(--s1));border:1px solid var(--glass-line,var(--line2));box-shadow:0 8px 28px rgba(0,0,0,.3);font-size:var(--t-sm);max-width:94vw}
 .ac-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sq-step[data-mark]::after{content:attr(data-mark);font:700 9px var(--f-mono);color:var(--s1);pointer-events:none}
 .sq-step{display:grid;place-items:center}
@@ -681,7 +637,7 @@ body.phone .dz-body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1
 
 /* ---------- floating and popped-out studio windows ---------- */
 .pages .pg-win{padding:4px 8px;font-size:var(--t-md)}
-.studio.float{inset:auto;width:760px;height:540px;min-width:420px;min-height:300px;max-width:98vw;max-height:92vh;resize:both;overflow:hidden;border:1px solid var(--glass-line,var(--line2));border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.5);background:var(--glass,var(--s1));-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5)}
+.studio.float{inset:auto;width:760px;height:540px;min-width:420px;min-height:300px;max-width:98vw;max-height:92vh;resize:both;overflow:hidden;border:1px solid var(--glass-line,var(--line2));border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.5);background:var(--glass,var(--s1));}
 .studio.float .st-top{cursor:move}
 .studio.float .pages button:not(.on):not(.pg-win){display:none}
 .studio.popped{position:fixed;inset:0}
@@ -693,7 +649,6 @@ body.phone .dz-body{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1
 .sk-pill button{min-height:32px;padding:4px 10px;border-radius:8px}
 .sk-pill button.on{background:var(--ac-soft);border-color:var(--ac);color:var(--ac-hi)}
 .sk-say{font-size:13px;color:var(--tx);padding:0 6px;max-width:46ch}
-@supports (backdrop-filter:blur(2px)){.sk-pill{background:var(--glass2);backdrop-filter:blur(16px) saturate(1.3);border-color:var(--glass-line)}}
 
 /* ---------- Pro pass: flat, dense, neutral. One accent, borders only where they separate something. ---------- */
 :root{font-feature-settings:"ss01","cv11";-webkit-font-smoothing:antialiased}
@@ -728,12 +683,12 @@ button.run,button.danger{border-radius:var(--r1);padding:6px 16px;font-size:var(
 .fxr-pow.on{box-shadow:none;background:var(--go);border-color:var(--go)}
 .mx-fx button,.bm-pack button{border-radius:var(--r1)}
 .sd-card,.fxr-slot,.sy-card,.ac-card,.studio.float{border-radius:var(--r3)}
-.ac-card{background:var(--s1);border-color:var(--line);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+.ac-card{background:var(--s1);border-color:var(--line);box-shadow:none}
 .ac-pill,.sk-pill{border-radius:var(--r2)}
 .blocklySvg{background-color:var(--code)!important}.blocklyMainBackground{fill:var(--code)!important;stroke:var(--line)!important}
 .blocklyFlyoutBackground{fill:var(--s2)!important;fill-opacity:1!important}.blocklyTreeLabel{color:var(--tx)!important}
 .blocklyScrollbarHandle{fill:var(--s4)!important}.blocklyFlyoutLabelText{fill:var(--tx)!important}
-#modal{-webkit-backdrop-filter:none;backdrop-filter:none}
+#modal{}
 .sq-row>input[type=range]{flex:0 0 84px;width:84px}
 #titlebar{gap:4px}#titlebar .menu>button,#titlebar>button{padding:5px 8px}#titlebar .pages button{padding:5px 7px;gap:5px}#proj-name{width:160px}
 @media (max-width:1560px){#titlebar .pages button img{display:none}}
@@ -742,12 +697,11 @@ button.run,button.danger{border-radius:var(--r1);padding:6px 16px;font-size:var(
 
 /* ---------- Floating shell: the world fills the window. A tool rail on the left, a panel rail on the right, one bar on top.
    Rails are always dark so they read the same over any scene; panels follow the theme. Phones and tablets keep their own layout. ---------- */
-:root{--rail:#202124;--rail2:#111214;--rail-tx:#ecedf0;--rail-dim:#a4a7ae;--rail-line:#34363b;--rail-hover:rgba(255,255,255,.09);--rail-r:18px;--rail-shadow:0 10px 30px rgba(0,0,0,.35)}
 #btn-menu,#dock-rail,.dock-x{display:none}#menus{display:contents}
 body.dock:not(.phone):not(.tablet):not(.present){display:block}
 body.dock:not(.phone):not(.tablet):not(.present) #app,body.dock:not(.phone):not(.tablet):not(.present) #center,body.dock:not(.phone):not(.tablet):not(.present) #viewport{position:absolute;inset:0;display:block}
 body.dock:not(.phone):not(.tablet):not(.present) #splitter,body.dock:not(.phone):not(.tablet):not(.present) #bottom-toggle,body.dock:not(.phone):not(.tablet):not(.present) #st-tip,body.dock:not(.phone):not(.tablet):not(.present) #st-info,body.dock:not(.phone):not(.tablet):not(.present) #titlebar>.spacer{display:none}
-body.dock:not(.phone):not(.tablet):not(.present) #top{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.dock:not(.phone):not(.tablet):not(.present) #top{background:none;border:0;box-shadow:none;}
 body.dock:not(.phone):not(.tablet):not(.present) #titlebar{position:fixed;z-index:40;top:12px;left:112px;height:52px;width:fit-content;max-width:calc(100vw - 204px);padding:0 8px;gap:2px;background:var(--rail);color:var(--rail-tx);border:0;border-radius:var(--rail-r);box-shadow:var(--rail-shadow)}
 body.dock:not(.phone):not(.tablet):not(.present) #titlebar button{color:var(--rail-tx);background:transparent;border-color:transparent;border-radius:10px;min-height:36px}
 body.dock:not(.phone):not(.tablet):not(.present) #titlebar button:hover{background:var(--rail-hover);border-color:transparent}
@@ -789,9 +743,6 @@ body.dock:not(.phone):not(.tablet):not(.present) #status{position:fixed;left:0;r
 body.dk-code:not(.phone):not(.tablet):not(.present).dock #status{display:none}
 body.dock:not(.phone):not(.tablet):not(.present) #vp-badge{display:none}body.dock:not(.phone):not(.tablet):not(.present) #vp-badge.play{display:block;top:76px;right:92px}
 body.dock:not(.phone):not(.tablet):not(.present) #coach{left:auto;right:92px;top:76px}body.dock:not(.phone):not(.tablet):not(.present) #hud{top:76px}
-@supports ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){
-  body.dock:not(.phone):not(.tablet):not(.present) #left,body.dock:not(.phone):not(.tablet):not(.present) #right,body.dock:not(.phone):not(.tablet):not(.present) #bottom{background:color-mix(in srgb,var(--s1) 86%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.2);backdrop-filter:blur(24px) saturate(1.2);border-color:var(--glass-line)}
-}
 @media (max-height:760px){body.dock:not(.phone):not(.tablet):not(.present) #ribbon{width:124px}body.dock:not(.phone):not(.tablet):not(.present) .rgroup{grid-template-columns:repeat(3,36px)}body.dock:not(.phone):not(.tablet):not(.present) .tool.snapsel{grid-column:span 3}}
 @media (max-width:1500px){body.dock:not(.phone):not(.tablet):not(.present) #titlebar .brand span{display:none}}@media (max-width:1320px){body.dock:not(.phone):not(.tablet):not(.present) #proj-name{width:110px}}
 body.playing.dock:not(.phone):not(.tablet):not(.present) #ribbon{display:none}
@@ -1143,7 +1094,7 @@ body.phone .sc-nav{display:none}body.phone .sc-page{padding:24px 16px 80px}
 .ar-canvas.px{image-rendering:pixelated}
 .ar-cursor{position:absolute;pointer-events:none;border-radius:50%;border:1px solid rgba(255,255,255,.9);box-shadow:0 0 0 1px rgba(0,0,0,.55);z-index:4}
 .ar-cursor[hidden]{display:none}
-.fp{position:absolute;z-index:6;min-width:44px;background:rgba(14,16,30,.86);backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%);border:1px solid var(--line2,rgba(255,255,255,.12));border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.45),0 0 0 1px rgba(0,212,255,.06);color:var(--tx);display:flex;flex-direction:column;max-height:calc(100% - 8px)}
+.fp{position:absolute;z-index:6;min-width:44px;background:rgba(14,16,30,.86);border:1px solid var(--line2,rgba(255,255,255,.12));border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.45),0 0 0 1px rgba(0,212,255,.06);color:var(--tx);display:flex;flex-direction:column;max-height:calc(100% - 8px)}
 .fp[hidden]{display:none}
 .fp-head{display:flex;align-items:center;gap:4px;padding:4px 4px 4px 6px;cursor:grab;user-select:none;touch-action:none;border-bottom:1px solid var(--line);font-size:var(--t-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
 .fp-head b{flex:1;font-weight:600}
@@ -1268,7 +1219,7 @@ body.phone .tp-tools [data-tip]::after{display:none}
 /* tool slots in two columns; a corner mark means the slot holds more tools (hold, right-click or press → to open) */
 .tp-tools .tp-grid{display:grid;grid-template-columns:repeat(2,36px);gap:2px}
 .tp-tools button.more::before{content:"";position:absolute;right:3px;bottom:3px;border:3px solid transparent;border-right-color:currentColor;border-bottom-color:currentColor;opacity:.75}
-.tp-fly{position:absolute;z-index:30;display:flex;flex-direction:column;min-width:210px;padding:5px;background:rgba(10,12,24,.96);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(0,212,255,.3);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.55)}
+.tp-fly{position:absolute;z-index:30;display:flex;flex-direction:column;min-width:210px;padding:5px;background:rgba(10,12,24,.96);border:1px solid rgba(0,212,255,.3);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.55)}
 .tp-fly button{display:grid;grid-template-columns:14px 20px 1fr auto;align-items:center;gap:10px;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:var(--tx);text-align:left;font-size:var(--t-md)}
 .tp-fly button:hover,.tp-fly button:focus-visible{background:var(--grad-fill,#0e7490);color:#fff}
 .tp-fly .ic{width:18px;height:18px}
@@ -1285,62 +1236,10 @@ body.phone .tp-tools [data-tip]::after{display:none}
 .ar-opts{overflow-x:hidden}
 .ar-main{position:relative}
 .ar-more{flex:none;margin-left:auto;width:32px;height:30px;padding:0;font-size:18px;line-height:1}
-.ar-more-pop{position:absolute;right:10px;top:48px;z-index:25;display:flex;flex-direction:column;align-items:flex-start;gap:8px;max-width:min(560px,92%);padding:10px 12px;background:rgba(10,12,24,.96);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(0,212,255,.3);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.55)}
+.ar-more-pop{position:absolute;right:10px;top:48px;z-index:25;display:flex;flex-direction:column;align-items:flex-start;gap:8px;max-width:min(560px,92%);padding:10px 12px;background:rgba(10,12,24,.96);border:1px solid rgba(0,212,255,.3);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.55)}
 .ar-more-pop[hidden]{display:none}
 .ar-more-pop>*{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 
-/* ==== PFLX gradient skin (Ennis, 2026-12-08). Colours come from the PFLX platform: cyan #00D4FF to violet #7C3AED on deep navy, with a circuit-trace texture (circuit.svg, circuit-faint.svg).
-   Tokens only change here; components keep reading the same variables. The Run button keeps --go (green) on purpose. ==== */
-:root{
-  --pflx-c:#00d4ff;--pflx-v:#7c3aed;
-  --grad:linear-gradient(135deg,var(--pflx-c),var(--pflx-v));
-  --grad-line:linear-gradient(90deg,var(--pflx-c),var(--pflx-v));
-  --grad-fill:linear-gradient(135deg,#0e7490,#7c3aed); /* darker start so white labels pass 4.5:1 */
-  --grad-tint:linear-gradient(135deg,rgba(0,212,255,.14),rgba(124,58,237,.18));
-  --circuit:url("circuit.svg");--circuit-faint:url("circuit-faint.svg");
-  --rail:#11131f;--rail2:#0a0b14;--rail-tx:#e0e6ff;--rail-dim:#9aa2c2;--rail-line:#262a44;--rail-hover:rgba(0,212,255,.12);
-  --rail-shadow:0 0 0 1px rgba(125,233,255,.14),0 10px 30px rgba(4,6,20,.45);
-}
-/* Nexus Studio is dark only (Ennis, 2026-12-08): the same tokens apply whatever data-theme says */
-:root,:root[data-theme]{
-  color-scheme:dark;
-  --bg:#0a0a14;--s1:#121420;--s2:#171a2a;--s3:#1e2236;--s4:#2a2f48;--line:#232741;--line2:#343a5c;
-  --tx:#e0e6ff;--dim:#9aa2c2;--mute:#7f88a8;
-  --ac:#00d4ff;--ac-hi:#7de9ff;--ac-ink:#04121c;--ac-soft:rgba(0,212,255,.15);--cy:#00d4ff;--ai:#a78bfa;--ai-soft:rgba(167,139,250,.16);
-  --go:#3ecf8e;--go-ink:#03170e;--bad:#f2596b;--bad-ink:#2a0308;--warn:#e5b454;--sun:#e5b454;--mag:#f0668a;
-  --glass:rgba(18,20,32,.95);--scrim:rgba(0,0,0,.55);--code:#0c0e18;--focus:#00d4ff;
-  --shadow:0 8px 24px rgba(0,0,0,.5);
-  --skin:var(--circuit),radial-gradient(1100px 700px at 0% 0%,rgba(0,212,255,.22),transparent 62%),radial-gradient(1100px 760px at 100% 100%,rgba(124,58,237,.30),transparent 62%),#0a0a14;
-}
-#btn-theme{display:none!important}
-body,#home-page{background:var(--skin);background-attachment:fixed}
-/* floating rails and the Home bar: navy glass with the PFLX tint */
-body.dock:not(.phone):not(.tablet):not(.present) #titlebar,body.dock:not(.phone):not(.tablet):not(.present) #ribbon,.hp-bar{background:var(--circuit-faint),var(--grad-tint),var(--rail)}
-/* panels and dialogs pick up the same tint over their surface */
-body.dock:not(.phone):not(.tablet):not(.present) #left,body.dock:not(.phone):not(.tablet):not(.present) #right,body.dock:not(.phone):not(.tablet):not(.present) #bottom{background:var(--circuit-faint),linear-gradient(160deg,rgba(0,212,255,.07),rgba(124,58,237,.09)),color-mix(in srgb,var(--s1) 86%,transparent);border-color:color-mix(in srgb,var(--pflx-c) 18%,var(--line2))}
-#modal-card{background:var(--circuit-faint),linear-gradient(160deg,rgba(0,212,255,.06),rgba(124,58,237,.08)),var(--s1)}
-/* Home cards: a quiet trace so the page reads as one surface */
-.hp-resume,.hp-learn,.hp-sec{background-image:var(--circuit-faint);background-size:480px}
-/* the brand gradient marks "this is selected" and "this is the main action" */
-button.primary{background:var(--grad-fill);border-color:transparent;color:#fff}
-button.primary:hover:not(:disabled){filter:brightness(1.1)}
-button.primary:disabled{filter:saturate(.3);opacity:.6}
-body.dock:not(.phone):not(.tablet):not(.present) #titlebar .pages button.on,body.dock:not(.phone):not(.tablet):not(.present) .tool.on,body.dock.tablet:not(.present):not(.playing) .tool.on{background:var(--grad-fill);color:#fff}
-.tabs button.on{border-bottom-color:transparent;border-image:var(--grad-line) 0 0 1 0}
-#modal-card{border-top:0;box-shadow:inset 0 3px 0 0 var(--pflx-c),var(--shadow)}
-/* one consistent keyboard focus ring wherever a component has not set its own */
-:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-/* every "selected" button in the studios uses the brand gradient, not flat cyan (Art, Design, Video, board tools, dock rail, asset tabs) */
-:is(#asset-cats,.bd-tools,.fxb-cats,.pages,.vd-rail,#dock-rail) :is(button.on,button[aria-pressed=true],.vd-ib.on):not(.run):not(.danger){background:var(--grad-fill)!important;color:#fff!important;border-color:transparent!important}
-/* one look on every page (Ennis, 2026-12-08): studios share Home's circuit background, glass panels and the Nexus logo */
-.studio:not(.float):not(.popped){background:var(--skin);background-attachment:fixed}
-.studio .st-top{background:var(--circuit-faint),var(--grad-tint),var(--rail);border-bottom-color:color-mix(in srgb,var(--pflx-c) 22%,var(--line2))}
-body:not(.phone):not(.tablet) :is(.studio:not(.float):not(.popped),#board) :is(.bd-stage,.ar-main,.vd-stage,.dz-stage,.vd-media,.vd-props,.sy-binder,.vd-tl,.ac-body){background:var(--circuit-faint),linear-gradient(160deg,rgba(0,212,255,.05),rgba(124,58,237,.08)),color-mix(in srgb,var(--s1) 84%,transparent);border-color:color-mix(in srgb,var(--pflx-c) 18%,var(--line2))}
-.ar-stage,.dz-stage,.vd-stage{background:var(--circuit-faint),radial-gradient(900px 520px at 50% 40%,rgba(0,212,255,.07),transparent 70%),color-mix(in srgb,#070814 70%,transparent)}
-.pages .pg-brand{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 6px;margin-right:4px;color:var(--tx);background:transparent;border-color:transparent}
-.pages .pg-brand:hover{color:#fff;background:var(--grad-tint)}
-.pages .pg-brand .nx-icon{width:26px;height:20px}.pages .pg-brand .nx-word{height:12px}
-body.phone .pages .pg-brand .nx-word{display:none}
 /* Character Design (Pre-Production) */
 .cd-body{flex:1;min-height:0;display:flex;gap:var(--sp3);padding:var(--sp3)}
 .cd-cast{width:230px;flex:none;overflow:auto;display:flex;flex-direction:column;gap:8px;background:var(--s2);border:1px solid var(--line);border-radius:var(--r2);padding:var(--sp3)}

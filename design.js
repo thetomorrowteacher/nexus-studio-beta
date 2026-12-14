@@ -1,9 +1,17 @@
 // Nexus Studio — Design Studio. Page layout for posters, social posts, slides and cards: text, shapes and pictures on pages,
 // with templates, a brand kit, alignment and layer order. Everything is drawn on a canvas, so what you see is what exports.
 import { h } from './ui.js';
+import { askConfirm, askPrompt, toolTail, popMenu } from './commands.js';
+import { initProto } from './proto.js';
 const uid = () => Math.random().toString(36).slice(2, 9);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const SIZES = { post: ['Square post', 1080, 1080], poster: ['Poster', 1080, 1350], story: ['Tall story', 1080, 1920], slide: ['Slide (wide)', 1920, 1080], flyer: ['Flyer (A4)', 1240, 1754], card: ['Card', 1050, 600], thumb: ['Video thumbnail', 1280, 720] };
+const HEXRE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+const hexOk = (c, d) => { c = typeof c === 'string' ? c.trim() : ''; if (!HEXRE.test(c)) return d; return (c.length === 4 ? '#' + c[1] + c[1] + c[2] + c[2] + c[3] + c[3] : c).toLowerCase(); };
+const lum = c => { const n = parseInt(hexOk(c, '#000000').slice(1), 16), f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(n >> 16 & 255) + .7152 * f(n >> 8 & 255) + .0722 * f(n & 255); };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const num = (v, d, a, b) => { v = typeof v === 'number' ? v : parseFloat(v); return Number.isFinite(v) ? clamp(v, a, b) : d; };
+const cut = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, n);
+const SIZES = { post: ['Square post', 1080, 1080], poster: ['Poster', 1080, 1350], story: ['Tall story', 1080, 1920], slide: ['Slide (wide)', 1920, 1080], flyer: ['Flyer (A4)', 1240, 1754], card: ['Card', 1050, 600], thumb: ['Video thumbnail', 1280, 720], desktop: ['Web page (desktop)', 1440, 900], tablet: ['Tablet screen', 834, 1112], phone: ['Phone screen', 390, 844] };
 const FONTS = { display: ['Display', 'Geist, sans-serif'], clean: ['Clean', 'Geist, system-ui, sans-serif'], serif: ['Serif', 'Georgia, "Times New Roman", serif'], mono: ['Mono', 'ui-monospace, Menlo, Consolas, monospace'], hand: ['Handwritten', '"Comic Sans MS", "Segoe Print", cursive'] };
 const KITS = { Nexus: ['#16171a', '#5b93ff', '#f0668a', '#3ecf8e', '#ffffff'], Sunrise: ['#2a2024', '#ff6b5e', '#f2a516', '#0a7f8f', '#fff8ee'], Forest: ['#10261c', '#2bb673', '#c7e36b', '#f5f1e3', '#ffffff'], Mono: ['#111111', '#555555', '#bbbbbb', '#eeeeee', '#ffffff'] };
 const T = (text, x, y, w, size, o) => ({ id: uid(), t: 'text', x, y, w, h: size * 1.3, text, size, font: 'display', weight: 800, align: 'center', color: '#ffffff', lh: 1.15, ...o });
@@ -20,16 +28,21 @@ export function initDesign(ctx) {
   const root = h('div', { id: 'design', class: 'studio', hidden: true, role: 'dialog', 'aria-label': 'Design Studio' }); document.body.append(root);
   const top = h('div', { class: 'st-top' }), side = h('div', { class: 'vd-media dz-add' }), stage = h('div', { class: 'dz-stage' }), props = h('div', { class: 'vd-props' }), strip = h('div', { class: 'dz-pages' });
   const cv = h('canvas', { class: 'dz-canvas', 'aria-label': 'Design page', tabindex: 0 }), g = cv.getContext('2d'); stage.append(cv);
-  root.append(top, h('div', { class: 'dz-body' }, side, stage, props), strip);
-  let D, open = false, pg = 0, sel = null, undo = [], redo = [], last = '', guides = [];
+  side.classList.add('nx-side', 'nx-panel'); stage.classList.add('nx-stage', 'nx-scan'); stage.setAttribute('data-hud', ''); props.classList.add('nx-inspector', 'nx-panel'); strip.classList.add('nx-dock'); strip.setAttribute('aria-label', 'Pages');
+  root.append(top, h('div', { class: 'dz-body' }, side, stage, props), strip, h('div', { class: 'nx-status', role: 'status', 'aria-label': 'Design status' }));
+  let proto = null, D, open = false, pg = 0, sel = null, undo = [], redo = [], last = '', guides = [], zoom = 0, spaceDown = false, pickMode = false;
+  const tell = () => { ctx.history && ctx.history.changed('design'); }, toolsTell = () => { ctx.tools && ctx.tools.changed('design'); };
   const imgs = new Map(), img = src => { let i = imgs.get(src); if (!i) { i = new Image(); i.onload = () => open && render(); i.src = src; imgs.set(src, i); } return i; };
   const fresh = () => { const [, w, hh] = SIZES.poster; return { size: 'poster', w, h: hh, kit: 'Nexus', pages: [TEMPLATES['Event poster'](w, hh, KITS.Nexus)] }; };
-  const load = () => { D = ctx.project.design && ctx.project.design.pages ? ctx.project.design : fresh(); ctx.project.design = D; pg = clamp(pg, 0, D.pages.length - 1); sel = null; last = JSON.stringify(D); undo = []; redo = []; };
+  const load = () => { D = ctx.project.design && ctx.project.design.pages ? ctx.project.design : fresh(); ctx.project.design = D; pg = clamp(pg, 0, D.pages.length - 1); sel = null; last = JSON.stringify(D); undo = []; redo = []; tell(); };
+  const ensure = () => { if (!D || ctx.project.design !== D) load(); return D; };   // the apply functions and the library work while the studio is closed
   bus.on('project-loaded', () => { if (open) { load(); draw(); } });
   bus.on('shared-part', p => { if (p === 'design' && open) { load(); draw(); } });   // someone else changed the shared design
-  const P = () => D.pages[pg], I = () => P().items.find(i => i.id === sel), kit = () => KITS[D.kit] || KITS.Nexus;
-  function commit() { const now = JSON.stringify(D); if (now !== last) { undo.push(last); if (undo.length > 60) undo.shift(); redo = []; last = now; } ctx.project.design = D; bus.emit('changed'); draw(); }
-  const restore = s => { last = s; D = JSON.parse(s); ctx.project.design = D; pg = clamp(pg, 0, D.pages.length - 1); if (!I()) sel = null; bus.emit('changed'); draw(); };
+  const P = () => D.pages[pg], I = () => P().items.find(i => i.id === sel), kits = () => ({ ...KITS, ...(D && D.kits && typeof D.kits === 'object' && !Array.isArray(D.kits) ? D.kits : {}) }), kit = () => { const k = kits()[D.kit]; return Array.isArray(k) && k.length >= 5 ? k : KITS.Nexus; };
+  function commit() { const now = JSON.stringify(D); if (now !== last) { undo.push(last); if (undo.length > 60) undo.shift(); redo = []; last = now; } ctx.project.design = D; bus.emit('changed'); tell(); draw(); toolsTell(); }
+  const restore = s => { last = s; D = JSON.parse(s); ctx.project.design = D; pg = clamp(pg, 0, D.pages.length - 1); if (!I()) sel = null; bus.emit('changed'); tell(); draw(); };
+  const doUndo = () => { if (!undo.length) return false; redo.push(last); restore(undo.pop()); return true; }, doRedo = () => { if (!redo.length) return false; undo.push(last); restore(redo.pop()); return true; };
+  if (ctx.history) ctx.history.register('design', { undo: doUndo, redo: doRedo, canUndo: () => undo.length > 0, canRedo: () => redo.length > 0, ownKeys: false });
   const btn = (label, fn, title, cls) => h('button', { class: cls || '', title: title || null, onclick: fn }, label);
 
   /* ---------- typing straight onto the page ---------- */
@@ -44,6 +57,7 @@ export function initDesign(ctx) {
   /* ---------- drawing ---------- */
   function lines(c, it) { c.font = `${it.weight || 700} ${it.size}px ${FONTS[it.font || 'display'][1]}`; const out = []; String(it.text || '').split('\n').forEach(par => { let line = ''; par.split(' ').forEach(w => { const x = line ? line + ' ' + w : w; if (c.measureText(x).width > it.w && line) { out.push(line); line = w; } else line = x; }); out.push(line); }); return out; }
   function paintItem(c, it) {
+    if (it.hide) return;
     c.save(); c.globalAlpha = it.op ?? 1; c.translate(it.x + it.w / 2, it.y + it.h / 2); c.rotate((it.rot || 0) * Math.PI / 180); c.translate(-it.w / 2, -it.h / 2);
     if (it.t === 'text') { const ls = lines(c, it), lh = it.size * (it.lh || 1.15); it.h = Math.max(lh, ls.length * lh); c.fillStyle = it.color; c.textBaseline = 'top'; c.textAlign = it.align || 'left'; const x = it.align === 'center' ? it.w / 2 : it.align === 'right' ? it.w : 0; if (it.shadow) { c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = it.size * .15; c.shadowOffsetY = it.size * .05; } if (it.id !== editId) ls.forEach((l, i) => c.fillText(it.caps ? l.toUpperCase() : l, x, i * lh + (lh - it.size) / 2)); }
     else if (it.t === 'img') { const im = img(it.src); if (im.complete && im.naturalWidth) { const k = Math.max(it.w / im.naturalWidth, it.h / im.naturalHeight) * (it.pz || 1), dw = im.naturalWidth * k, dh = im.naturalHeight * k, dx = (it.w - dw) * (.5 + (it.px || 0) / 2), dy = (it.h - dh) * (.5 + (it.py || 0) / 2); if (it.id === cropId) { c.save(); c.globalAlpha *= .3; c.drawImage(im, dx, dy, dw, dh); c.restore(); } c.beginPath(); if (it.radius) c.roundRect(0, 0, it.w, it.h, Math.min(it.radius, it.w / 2, it.h / 2)); else c.rect(0, 0, it.w, it.h); c.clip(); c.drawImage(im, dx, dy, dw, dh); } else { c.fillStyle = '#8884'; c.fillRect(0, 0, it.w, it.h); } }
@@ -51,11 +65,12 @@ export function initDesign(ctx) {
       if (it.t === 'line') { c.strokeStyle = it.fill || '#fff'; c.lineWidth = it.sw || 8; c.lineCap = 'round'; c.stroke(); } else { if (it.fill) { c.fillStyle = it.fill; c.fill(); } if (it.stroke && it.sw) { c.strokeStyle = it.stroke; c.lineWidth = it.sw; c.stroke(); } } }
     c.restore();
   }
-  function paintPage(c, page, W, H) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = page.bg || '#fff'; c.fillRect(0, 0, W, H); page.items.forEach(it => paintItem(c, it)); }
+  function paintPage(c, page, W, H, k = 1) { c.setTransform(k, 0, 0, k, 0, 0); c.globalAlpha = 1; c.fillStyle = page.bg || '#fff'; c.fillRect(0, 0, W, H); page.items.forEach(it => paintItem(c, it)); }
   function render() {
-    if (cv.width !== D.w || cv.height !== D.h) { cv.width = D.w; cv.height = D.h; } paintPage(g, P(), D.w, D.h); const it = I(), u = D.w / 500;
+    if (cv.width !== D.w || cv.height !== D.h) { cv.width = D.w; cv.height = D.h; } paintPage(g, P(), D.w, D.h); const it = I(), u = D.w / 500; if (proto) proto.marks(g, P(), u);
     g.save(); g.strokeStyle = '#f04be0'; g.lineWidth = u; g.setLineDash([u * 4, u * 4]); guides.forEach(([o, v]) => { g.beginPath(); if (o === 'v') { g.moveTo(v, 0); g.lineTo(v, D.h); } else { g.moveTo(0, v); g.lineTo(D.w, v); } g.stroke(); }); g.restore();
     if (it) { g.save(); g.translate(it.x + it.w / 2, it.y + it.h / 2); g.rotate((it.rot || 0) * Math.PI / 180); g.strokeStyle = '#22e3f2'; g.lineWidth = u * 1.5; g.strokeRect(-it.w / 2, -it.h / 2, it.w, it.h); g.fillStyle = '#fff'; [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(([sx, sy]) => { g.beginPath(); g.rect(sx * it.w / 2 - u * 4, sy * it.h / 2 - u * 4, u * 8, u * 8); g.fill(); g.stroke(); }); g.restore(); }
+    status();
   }
   const pageCanvas = i => { const c = document.createElement('canvas'); c.width = D.w; c.height = D.h; paintPage(c.getContext('2d'), D.pages[i], D.w, D.h); return c; };
 
@@ -63,11 +78,15 @@ export function initDesign(ctx) {
   { let drag = null;
     const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * D.w, (e.clientY - r.top) / r.height * D.h]; };
     const local = (it, x, y) => { const a = -(it.rot || 0) * Math.PI / 180, dx = x - (it.x + it.w / 2), dy = y - (it.y + it.h / 2); return [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)]; };
-    const hit = (x, y) => [...P().items].reverse().find(it => { const [lx, ly] = local(it, x, y), pad = it.t === 'line' ? Math.max(12, it.sw || 8) : 0; return Math.abs(lx) <= it.w / 2 && Math.abs(ly) <= it.h / 2 + pad; });
-    cv.addEventListener('pointerdown', e => { const [x, y] = at(e), cur = I(), u = D.w / 500; cv.setPointerCapture(e.pointerId);
+    const hit = (x, y) => [...P().items].reverse().find(it => { if (it.hide) return false; const [lx, ly] = local(it, x, y), pad = it.t === 'line' ? Math.max(12, it.sw || 8) : 0; return Math.abs(lx) <= it.w / 2 && Math.abs(ly) <= it.h / 2 + pad; });
+    cv.addEventListener('contextmenu', e => { e.preventDefault(); const [x, y] = at(e), it = hit(x, y); if (it && sel !== it.id) { sel = it.id; drawProps(); render(); } itemMenu(e.clientX, e.clientY); });
+    cv.addEventListener('pointerdown', e => { if (e.button === 2) return; const [x, y] = at(e), cur = I(), u = D.w / 500; cv.setPointerCapture(e.pointerId);
+      if (pickMode) { const src = hit(x, y), c = src ? (src.t === 'text' ? src.color : src.fill || src.stroke) : P().bg; setPick(false); if (c && cur && cur !== src) { if (cur.t === 'text') cur.color = c; else if (cur.t !== 'img') cur.fill = c; commit(); ctx.toast('Colour picked.'); } else if (c && !cur && src) { P().bg = c; commit(); ctx.toast('Page colour set from that item.'); } else ctx.toast(cur ? 'Click a different item to take its colour.' : 'Select an item first, then pick a colour for it.'); return; }
+      if (spaceDown || e.button === 1) { e.preventDefault(); drag = { mode: 'scroll', sx: e.clientX, sy: e.clientY, l: stage.scrollLeft, t: stage.scrollTop }; return; }
+      if (cur && cur.lock && !cur.hide) { /* a locked item keeps its place: fall through to picking */ } else
       if (cur) { const [lx, ly] = local(cur, x, y); if (Math.abs(Math.abs(lx) - cur.w / 2) < u * 9 && Math.abs(Math.abs(ly) - cur.h / 2) < u * 9) { drag = { mode: 'size', it: cur, sx: Math.sign(lx), sy: Math.sign(ly), o: { ...cur } }; return; } }
       const it = hit(x, y); if (cropId && (!it || it.id !== cropId)) { cropId = null; drawProps(); } if (it && it.id === cropId) { const [lx, ly] = local(it, x, y); drag = { mode: 'pan', it, lx, ly, px: it.px || 0, py: it.py || 0 }; } else if (it && !it.lock) { if (sel !== it.id) { sel = it.id; drawProps(); } drag = { mode: 'move', it, dx: x - it.x, dy: y - it.y, moved: false }; } else { if (sel) { sel = null; drawProps(); } } render(); });
-    cv.addEventListener('pointermove', e => { if (!drag) return; const [x, y] = at(e), it = drag.it; guides = [];
+    cv.addEventListener('pointermove', e => { if (!drag) return; if (drag.mode === 'scroll') { stage.scrollLeft = drag.l - (e.clientX - drag.sx); stage.scrollTop = drag.t - (e.clientY - drag.sy); return; } const [x, y] = at(e), it = drag.it; guides = [];
       if (drag.mode === 'move') { let nx = x - drag.dx, ny = y - drag.dy; const tol = D.w / 120;
         [[D.w / 2, 'c'], [0, 'l'], [D.w, 'r']].forEach(([gx, k]) => { const p = k === 'c' ? nx + it.w / 2 : k === 'l' ? nx : nx + it.w; if (Math.abs(p - gx) < tol) { nx += gx - p; guides.push(['v', gx]); } });
         [[D.h / 2, 'c'], [0, 't'], [D.h, 'b']].forEach(([gy, k]) => { const p = k === 'c' ? ny + it.h / 2 : k === 't' ? ny : ny + it.h; if (Math.abs(p - gy) < tol) { ny += gy - p; guides.push(['h', gy]); } });
@@ -76,45 +95,107 @@ export function initDesign(ctx) {
       else if (drag.mode === 'pan') { const [lx, ly] = local(it, x, y), [ox, oy] = over(it); if (ox > .5) it.px = Math.max(-1, Math.min(1, drag.px - 2 * (lx - drag.lx) / ox)); if (oy > .5) it.py = Math.max(-1, Math.min(1, drag.py - 2 * (ly - drag.ly) / oy)); }
       else { const o = drag.o, [lx, ly] = local(o, x, y), w = Math.max(20, Math.abs(lx) + o.w / 2), hh = Math.max(10, Math.abs(ly) + o.h / 2), cx = o.x + o.w / 2, cy = o.y + o.h / 2; const k = it.t === 'text' ? w / o.w : 1; if (e.shiftKey || (it.t === 'img' && it.id !== cropId)) { const r = Math.max(w / o.w, hh / o.h); it.w = Math.round(o.w * r); it.h = Math.round(o.h * r); } else { it.w = Math.round(w); if (it.t !== 'text') it.h = Math.round(hh); } if (it.t === 'text' && e.shiftKey) it.size = Math.max(8, Math.round(o.size * k)); it.x = Math.round(cx - it.w / 2); it.y = Math.round(cy - it.h / 2); }
       render(); });
-    const end = () => { if (!drag) return; drag = null; guides = []; commit(); }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    const end = () => { if (!drag) return; const m = drag.mode; drag = null; guides = []; if (m !== 'scroll') commit(); }; cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
     cv.addEventListener('dblclick', () => { const it = I(); if (!it || it.lock) return; if (it.t === 'text') editText(it); else if (it.t === 'img') { cropId = cropId === it.id ? null : it.id; drawProps(); render(); } });
-    cv.addEventListener('wheel', e => { const it = I(); if (!it || it.id !== cropId) return; e.preventDefault(); it.pz = Math.max(1, Math.min(5, +((it.pz || 1) * (e.deltaY < 0 ? 1.08 : 1 / 1.08)).toFixed(3))); render(); clearTimeout(cv._wz); cv._wz = setTimeout(() => { commit(); }, 400); }, { passive: false });
+    cv.addEventListener('wheel', e => { const it = I(); if ((e.ctrlKey || e.metaKey) && !(it && it.id === cropId)) { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * .01)); return; } if (!it || it.id !== cropId) return; e.preventDefault(); it.pz = Math.max(1, Math.min(5, +((it.pz || 1) * (e.deltaY < 0 ? 1.08 : 1 / 1.08)).toFixed(3))); render(); clearTimeout(cv._wz); cv._wz = setTimeout(() => { commit(); }, 400); }, { passive: false });
     cv.addEventListener('keydown', e => { if (cropId && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); e.stopImmediatePropagation(); cropId = null; drawProps(); render(); } }, true);
-    cv.addEventListener('keydown', e => { const it = I(); if (!it) return; const step = e.shiftKey ? 10 : 1, k = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-      if (k) { e.preventDefault(); e.stopPropagation(); it.x += k[0]; it.y += k[1]; commit(); } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); del(); } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); dup(); } }); }
+  }
+  // Keys for the whole studio (not while typing). Ctrl/Cmd+Z, K, S, E, Shift+A and ? are left for the shared handlers.
+  root.addEventListener('keydown', e => {
+    const t = e.target, mod = e.ctrlKey || e.metaKey, k = (e.key || '').toLowerCase(); if (!open || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || e.altKey) return;
+    if (k === ' ' && t.tagName !== 'BUTTON') { spaceDown = true; cv.style.cursor = 'grab'; e.preventDefault(); return; }
+    if (mod && (k === '=' || k === '+')) { e.preventDefault(); zoomBy(1.25); return; } if (mod && k === '-') { e.preventDefault(); zoomBy(.8); return; } if (mod && k === '0') { e.preventDefault(); setZoom(0); return; }
+    if (mod && k === 'd') { e.preventDefault(); dup(); return; } if (mod && k === ']') { e.preventDefault(); order(e.shiftKey ? 'top' : 1); return; } if (mod && k === '[') { e.preventDefault(); order(e.shiftKey ? 'bottom' : -1); return; }
+    if (mod || e.shiftKey && k.length === 1) return;
+    if (k === 't') { e.preventDefault(); quick('text'); return; } if (k === 'r') { e.preventDefault(); quick('rect'); return; } if (k === 'o') { e.preventDefault(); quick('ellipse'); return; }
+    const it = I(); if (k === 'escape' && pickMode) { setPick(false); return; } if (k === 'escape' && sel && !cropId) { sel = null; drawProps(); render(); return; } if (!it || t.tagName === 'BUTTON' && t !== cv) return;
+    const step = e.shiftKey ? 10 : 1, a = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, -step], arrowdown: [0, step] }[k];
+    if (a) { e.preventDefault(); if (!it.lock) { it.x += a[0]; it.y += a[1]; commit(); } } else if (k === 'delete' || k === 'backspace') { e.preventDefault(); del(); }
+  });
+  window.addEventListener('keyup', e => { if (e.key === ' ' && spaceDown) { spaceDown = false; cv.style.cursor = ''; } });
+  window.addEventListener('blur', () => { spaceDown = false; cv.style.cursor = ''; });
+
+  function setPick(on) { pickMode = !!on; cv.style.cursor = pickMode ? 'crosshair' : ''; toolsTell(); }
+  /* ---------- zoom, pan, status ---------- */
+  const curZoom = () => zoom || (D ? cv.getBoundingClientRect().width / D.w : 1) || 1;
+  function applyZoom() { const st = cv.style; if (!zoom) { st.width = st.height = st.maxWidth = st.maxHeight = st.margin = ''; stage.style.overflow = ''; } else { st.maxWidth = st.maxHeight = 'none'; st.width = Math.round(D.w * zoom) + 'px'; st.height = Math.round(D.h * zoom) + 'px'; st.margin = 'auto'; stage.style.overflow = 'auto'; } const z = root.querySelector('.dz-zoom'); if (z) z.textContent = zoom ? Math.round(zoom * 100) + '%' : 'Fit'; status(); toolsTell(); }
+  function setZoom(z) { zoom = z ? clamp(z, .05, 8) : 0; applyZoom(); }
+  function zoomBy(f) { const cx = stage.scrollLeft + stage.clientWidth / 2, cy = stage.scrollTop + stage.clientHeight / 2, z0 = curZoom(); setZoom(z0 * f); const k = curZoom() / z0; stage.scrollLeft = cx * k - stage.clientWidth / 2; stage.scrollTop = cy * k - stage.clientHeight / 2; }
+  const nameOf = it => it.name || (it.t === 'text' ? (String(it.text || '').split('\n')[0].slice(0, 22) || 'Text') : it.t === 'img' ? 'Picture' : it.t === 'ellipse' ? 'Circle' : it.t === 'line' ? 'Line' : 'Rectangle');
+  let statT = 0;
+  function status() { if (statT || !open) return; statT = requestAnimationFrame(() => { statT = 0; if (!open || !D || !ctx.status) return; const it = I();
+    ctx.status('design', [{ k: 'PAGE', v: (pg + 1) + ' / ' + D.pages.length }, { k: 'SIZE', v: D.w + ' × ' + D.h }, { k: 'ZOOM', v: Math.round(curZoom() * 100) + '%' + (zoom ? '' : ' fit') }, { k: 'ITEMS', v: P().items.length }, { k: 'SEL', v: it ? nameOf(it) + ' · ' + Math.round(it.w) + ' × ' + Math.round(it.h) + ' at ' + Math.round(it.x) + ', ' + Math.round(it.y) : 'none' }, { k: 'HINT', v: it ? 'Arrows nudge · Ctrl+D copy · right-click for more' : 'T text · R box · O circle · Space-drag to pan' }]); }); }
+  new ResizeObserver(() => { if (open && !zoom) status(); }).observe(stage);
 
   /* ---------- actions ---------- */
   const addItem = it => { P().items.push(it); sel = it.id; commit(); };
+  const quick = t => { const k = kit(), W = D.w, H = D.h, ink = contrast(k[4], P().bg || '#ffffff') >= contrast(k[0], P().bg || '#ffffff') ? k[4] : k[0]; if (t === 'text') { const it = T('Write something here.', W * .1, H * .4, W * .8, Math.round(W * .05), { font: 'clean', weight: 600, align: 'left', lh: 1.3, color: ink }); addItem(it); editText(it); } else addItem(t === 'rect' ? S('rect', W * .3, H * .35, W * .4, W * .25, k[1]) : S('ellipse', W * .35, H * .35, W * .3, W * .3, k[2])); };
   const del = () => { const it = I(); if (!it) return; P().items.splice(P().items.indexOf(it), 1); sel = null; commit(); };
   const dup = () => { const it = I(); if (!it) return; const b = { ...JSON.parse(JSON.stringify(it)), id: uid(), x: it.x + D.w * .03, y: it.y + D.w * .03 }; P().items.push(b); sel = b.id; commit(); };
   const order = d => { const a = P().items, it = I(), i = a.indexOf(it); if (i < 0) return; a.splice(i, 1); a.splice(d === 'top' ? a.length : d === 'bottom' ? 0 : clamp(i + d, 0, a.length), 0, it); commit(); };
   const align = k => { const it = I(); if (!it) return; if (k === 'l') it.x = 0; if (k === 'c') it.x = Math.round((D.w - it.w) / 2); if (k === 'r') it.x = D.w - it.w; if (k === 't') it.y = 0; if (k === 'm') it.y = Math.round((D.h - it.h) / 2); if (k === 'b') it.y = D.h - it.h; commit(); };
   const fileIn = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const url = URL.createObjectURL(f), im = new Image(); im.onload = () => { const k = Math.min(1, 1400 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); const data = c.toDataURL(f.type === 'image/png' ? 'image/png' : 'image/jpeg', .88), sw = swapFor; swapFor = null; if (sw && P().items.includes(sw)) { sw.src = data; sw.px = sw.py = 0; sw.pz = 1; img(data).onload = render; commit(); ctx.toast('Picture swapped. The frame stayed the same.'); } else addPicture(data, c.width, c.height); }; im.onerror = () => ctx.toast('Could not open that picture.'); im.src = url; } }); root.append(fileIn);
   function addPicture(src, w, hh) { const k = Math.min(D.w * .6 / w, D.h * .6 / hh); addItem({ id: uid(), t: 'img', src, x: Math.round((D.w - w * k) / 2), y: Math.round((D.h - hh * k) / 2), w: Math.round(w * k), h: Math.round(hh * k), radius: 0 }); }
-  function setSize(key) { const [, w, hh] = SIZES[key], kx = w / D.w, ky = hh / D.h, k = Math.min(kx, ky); D.pages.forEach(p => p.items.forEach(it => { const cx = (it.x + it.w / 2) * kx, cy = (it.y + it.h / 2) * ky; it.w = Math.round(it.w * k); it.h = Math.round(it.h * k); if (it.size) it.size = Math.round(it.size * k); if (it.sw) it.sw = +(it.sw * k).toFixed(1); if (it.radius) it.radius = Math.round(it.radius * k); it.x = Math.round(cx - it.w / 2); it.y = Math.round(cy - it.h / 2); })); D.size = key; D.w = w; D.h = hh; commit(); }
-  function setKit(name) { const a = kit(), b = KITS[name], swap = c => { const i = a.findIndex(x => x.toLowerCase() === String(c || '').toLowerCase()); return i >= 0 ? b[i] : c; }; D.pages.forEach(p => { p.bg = swap(p.bg); p.items.forEach(it => ['color', 'fill', 'stroke'].forEach(k => { if (it[k]) it[k] = swap(it[k]); })); }); D.kit = name; commit(); }
-  function exportPng() { pageCanvas(pg).toBlob(async b => { if (!b) return ctx.toast('Could not make the picture. Try a smaller page size.', { err: true }); let ok = false; try { ok = await ctx.download('design-page-' + (pg + 1) + '.png', b); } catch (e) { ok = false; } ctx.toast(ok ? 'Saved page ' + (pg + 1) + ' as a picture.' : 'The picture was not saved.', ok ? {} : { err: true }); }, 'image/png'); }
+  function setSize(key) { resizeTo(key); commit(); }
+  function resizeTo(key) { if (!SIZES[key] || (D.w === SIZES[key][1] && D.h === SIZES[key][2])) return false; const [, w, hh] = SIZES[key], kx = w / D.w, ky = hh / D.h, k = Math.min(kx, ky); D.pages.forEach(p => p.items.forEach(it => { const cx = (it.x + it.w / 2) * kx, cy = (it.y + it.h / 2) * ky; it.w = Math.round(it.w * k); it.h = Math.round(it.h * k); if (it.size) it.size = Math.round(it.size * k); if (it.sw) it.sw = +(it.sw * k).toFixed(1); if (it.radius) it.radius = Math.round(it.radius * k); it.x = Math.round(cx - it.w / 2); it.y = Math.round(cy - it.h / 2); })); D.size = key; D.w = w; D.h = hh; return true; }
+  // The nearest ready-made page size for a frame name ('desktop' | 'tablet' | 'phone' | any size key) or a width and height.
+  const sizeKeyFor = o => { if (o.frame && SIZES[o.frame]) return o.frame; const w = +o.w, hh = +o.h; if (!(w > 0 && hh > 0)) return null; let best = null, bd = 1e9; for (const [k, [, sw, sh]] of Object.entries(SIZES)) { const d = Math.abs(Math.log((sw / sh) / (w / hh))) * 4 + Math.abs(Math.log(sw / w)); if (d < bd) { bd = d; best = k; } } return best; };
+  function setKit(name) { const a = kit(), b = kits()[name]; if (!Array.isArray(b) || b.length < 5) return; const swap = c => { const i = a.findIndex(x => x.toLowerCase() === String(c || '').toLowerCase()); return i >= 0 ? b[i] : c; }; D.pages.forEach(p => { p.bg = swap(p.bg); p.items.forEach(it => ['color', 'fill', 'stroke'].forEach(k => { if (it[k]) it[k] = swap(it[k]); })); }); D.kit = name; commit(); }
+  const fileName = () => (String(document.getElementById('proj-name')?.value || 'design').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'design');
+  async function exportPages(list, fmt) { let n = 0; for (const i of list) { const c = pageCanvas(i), b = await new Promise(res => c.toBlob(res, fmt === 'jpg' ? 'image/jpeg' : 'image/png', .92)); if (!b) { ctx.toast('Could not make the picture. Try a smaller page size.', { err: true }); break; } let ok = false; try { ok = await ctx.download(fileName() + '-page-' + (i + 1) + '.' + fmt, b); } catch (e) { ok = false; } if (!ok) break; n++; }
+    ctx.toast(n ? 'Saved ' + n + (n === 1 ? ' page as a picture.' : ' pages as pictures.') : 'Nothing was saved.', n ? {} : { err: true }); }
+  const exportPng = () => exportPages([pg], 'png');
+  function exportDialog() { ensure(); let fmt = 'png'; const picks = new Set([pg]);
+    const fm = (k, l) => h('label', { class: 'dz-opt' }, h('input', { type: 'radio', name: 'dz-fmt', checked: k === fmt, onchange: () => { fmt = k; } }), ' ' + l);
+    const boxes = D.pages.map((p, i) => h('label', { class: 'dz-opt' }, h('input', { type: 'checkbox', checked: i === pg, onchange: e => { e.target.checked ? picks.add(i) : picks.delete(i); } }), ' Page ' + (i + 1)));
+    ctx.modal(h('div', { class: 'dz-export' }, h('h3', null, 'Export pictures'), h('p', { class: 'hint' }, 'PNG keeps every detail sharp. JPG makes a smaller file, good for photos.'),
+      h('div', { class: 'dz-opts', role: 'radiogroup', 'aria-label': 'File type' }, fm('png', 'PNG (best quality)'), fm('jpg', 'JPG (smaller file)')),
+      h('div', { class: 'dz-opts', role: 'group', 'aria-label': 'Pages to export' }, boxes, D.pages.length > 1 ? h('button', { onclick: () => { D.pages.forEach((p, i) => picks.add(i)); boxes.forEach(b => { b.firstChild.checked = true; }); } }, 'All pages') : null),
+      h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: () => { ctx.closeModal(); const l = [...picks].sort((a, b) => a - b); if (!l.length) return ctx.toast('Tick at least one page.'); exportPages(l, fmt); } }, 'Export'), h('button', { onclick: () => ctx.closeModal() }, 'Cancel')))); }
+  function movePage(d) { const j = pg + d; if (j < 0 || j >= D.pages.length) return; const [p] = D.pages.splice(pg, 1); D.pages.splice(j, 0, p); pg = j; commit(); }
+  function itemMenu(x, y) { const it = I(), id = 'design:page:' + pg, tg = ctx.library ? ctx.library.targets({ id, kind: 'image', from: 'design' }) : [];
+    const rows = it ? [{ label: 'Duplicate', hint: 'Ctrl+D', run: dup }, { label: 'Delete', hint: 'Del', run: del }, '-', { label: 'Bring forward', hint: 'Ctrl+]', run: () => order(1) }, { label: 'Send back', hint: 'Ctrl+[', run: () => order(-1) }, { label: 'Bring to front', run: () => order('top') }, { label: 'Send to back', run: () => order('bottom') }, '-', { label: it.lock ? 'Unlock' : 'Lock', run: () => { it.lock = !it.lock; if (!it.lock) delete it.lock; commit(); } }, { label: 'Hide', run: () => { it.hide = true; sel = null; commit(); } }, it.t === 'text' ? { label: 'Edit the words', run: () => editText(it) } : null].filter(Boolean)
+      : [{ label: 'Add text', hint: 'T', run: () => quick('text') }, { label: 'Add a rectangle', hint: 'R', run: () => quick('rect') }, { label: 'Add a circle', hint: 'O', run: () => quick('ellipse') }, { label: 'Fit the page in view', hint: 'Ctrl+0', run: () => setZoom(0) }];
+    if (tg.length) { rows.push('-', { head: 'Send this page to' }); tg.forEach(t => rows.push({ label: t.label, run: () => ctx.library.send(id, t.studio) })); }
+    popMenu(cv, rows, { at: [x, y] }); }
   function toVideo() { ctx.videoAdd({ kind: 'image', data: pageCanvas(pg).toDataURL('image/jpeg', .9), name: 'Design page ' + (pg + 1), dur: 4 }); ctx.goStudio('video'); }
 
   /* ---------- panels ---------- */
-  function bar() { top.replaceChildren(ctx.pageTabs('design'), h('label', null, 'Size ', h('select', { 'aria-label': 'Page size', onchange: e => setSize(e.target.value) }, Object.entries(SIZES).map(([k, s]) => h('option', { value: k, selected: k === D.size }, s[0] + ' ' + s[1] + '×' + s[2])))),
-    h('label', null, 'Brand kit ', h('select', { 'aria-label': 'Brand kit colours', title: 'Swap every colour on every page to another set', onchange: e => setKit(e.target.value) }, Object.keys(KITS).map(k => h('option', { value: k, selected: k === D.kit }, k)))),
-    btn('Undo', () => undo.length && (redo.push(last), restore(undo.pop())), 'Undo'), btn('Redo', () => redo.length && (undo.push(last), restore(redo.pop())), 'Redo'), h('span', { class: 'st-spacer' }),
-    btn('Send to Video', toVideo, 'Put this page on the video timeline as a picture'), btn('Save picture', exportPng, 'Download this page as a PNG picture', 'primary')); }
+  function bar() { const k = kits(), viaLib = !!(ctx.library && ctx.library.targets({ id: 'design:page:' + pg, kind: 'image', from: 'design' }).some(t => t.studio === 'video'));
+    top.replaceChildren(ctx.pageTabs('design'), h('div', { class: 'nx-toolbar', role: 'toolbar', 'aria-label': 'Design tools' },
+    h('label', null, 'Size ', h('select', { 'aria-label': 'Page size', onchange: e => setSize(e.target.value) }, Object.entries(SIZES).map(([k2, s2]) => h('option', { value: k2, selected: k2 === D.size }, s2[0] + ' ' + s2[1] + '×' + s2[2])))),
+    h('label', null, 'Brand kit ', h('select', { 'aria-label': 'Brand kit colours', title: 'Swap every colour on every page to another set', onchange: e => setKit(e.target.value) }, Object.keys(k).map(n => h('option', { value: n, selected: n === D.kit }, n)))),
+    h('span', { class: 'st-group', role: 'group', 'aria-label': 'Undo and redo' }, btn('Undo', doUndo, 'Undo (Ctrl+Z)'), btn('Redo', doRedo, 'Redo (Ctrl+Shift+Z)')),
+    h('span', { class: 'st-group dz-zoomer', role: 'group', 'aria-label': 'Zoom' }, h('button', { title: 'Zoom out (Ctrl+-)', 'aria-label': 'Zoom out', onclick: () => zoomBy(.8) }, '−'), h('button', { class: 'dz-zoom', title: 'Zoom: click for 100%', 'aria-label': 'Zoom level. Click for 100%', onclick: () => setZoom(1) }, zoom ? Math.round(zoom * 100) + '%' : 'Fit'), h('button', { title: 'Zoom in (Ctrl++)', 'aria-label': 'Zoom in', onclick: () => zoomBy(1.25) }, '+'), btn('Fit', () => setZoom(0), 'Fit the page in view (Ctrl+0). Hold Space and drag to move around.')),
+    h('span', { class: 'st-group', role: 'group', 'aria-label': 'Claude ideas' }, h('button', { class: 'ai', 'data-ai': 'design.layout', title: 'Describe what you need and pick from three layouts' }, 'Layout ideas'), h('button', { class: 'ai', 'data-ai': 'design.palette', title: 'Three colour palettes for this page' }, 'Palette ideas')),
+    viaLib ? null : btn('Send to Video', toVideo, 'Put this page on the video timeline as a picture'),
+    btn('Present', () => proto && proto.present(pg), 'Play the pages full screen and click through the links (Escape leaves)'),
+    toolTail(ctx, 'design', { onExport: exportDialog, exportLabel: 'Export', exportTitle: 'Save pages as PNG or JPG pictures', sendItem: () => 'design:page:' + pg }))); }
+  const tplCache = new Map();
+  function tplThumb(n) { const key = n + '|' + D.w + 'x' + D.h + '|' + kit().join(''); let c = tplCache.get(key); if (!c) { if (tplCache.size > 40) tplCache.clear(); const w = 150, k = w / D.w; c = document.createElement('canvas'); c.width = w; c.height = Math.round(D.h * k); paintPage(c.getContext('2d'), TEMPLATES[n](D.w, D.h, kit()), D.w, D.h, k); tplCache.set(key, c); } const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); return o; }
   function drawSide() { const k = kit(), W = D.w, H = D.h;
     side.replaceChildren(h('h4', null, 'Add'), h('div', { class: 'vd-add' },
       btn('Heading', () => addItem(T('Heading', W * .1, H * .1, W * .8, Math.round(W * .11), { color: k[4] === P().bg ? k[0] : k[4] })), 'Big title text', 'primary'), btn('Text', () => addItem(T('Write something here.', W * .1, H * .4, W * .8, Math.round(W * .04), { font: 'clean', weight: 500, align: 'left', lh: 1.35, color: k[4] === P().bg ? k[0] : k[4] })), 'Smaller body text'),
       btn('Rectangle', () => addItem(S('rect', W * .3, H * .35, W * .4, W * .25, k[1]))), btn('Circle', () => addItem(S('ellipse', W * .35, H * .35, W * .3, W * .3, k[2]))), btn('Line', () => addItem(S('line', W * .2, H * .5, W * .6, 20, k[1], { sw: Math.round(W * .008) }))),
       btn('Picture from file', () => { swapFor = null; fileIn.click(); }, 'A photo or picture from this device'),
       ctx.board && ctx.board.render ? btn('My whiteboard', () => { const items = ctx.project.board && ctx.project.board.items, c = items && items.length && ctx.board.render(items, 2, 24); if (!c) return ctx.toast('Your whiteboard is empty. Draw something there first.'); addPicture(c.toDataURL('image/png'), c.width, c.height); }, 'Bring in your whiteboard as a picture') : null),
-      h('h4', { style: 'margin-top:var(--sp3)' }, 'Templates'), h('div', { class: 'vd-add' }, Object.keys(TEMPLATES).map(n => btn(n, () => { if (P().items.length && !confirm('Replace this page with the "' + n + '" template?')) return; D.pages[pg] = TEMPLATES[n](W, H, k); sel = null; commit(); }, 'Start this page from a layout you can change'))),
+      h('h4', { style: 'margin-top:var(--sp3)' }, 'Templates'), h('div', { class: 'dz-tpls' }, h('button', { class: 'ai dz-tpl', 'data-ai': 'design.layout', title: 'Tell Claude what the page is for and pick from three layouts' }, h('span', { class: 'dz-tpl-ai', 'aria-hidden': 'true' }, '+'), h('span', null, 'Describe a layout')),
+        Object.keys(TEMPLATES).map(n => h('button', { class: 'dz-tpl', title: 'Start this page from the "' + n + '" layout. You can change everything.', onclick: async () => { if (P().items.length && !(await askConfirm(ctx, 'Replace this page with the "' + n + '" template?', { title: 'Use this template?', ok: 'Replace page' }))) return; D.pages[pg] = TEMPLATES[n](D.w, D.h, kit()); sel = null; commit(); } }, tplThumb(n), h('span', null, n)))),
       h('h4', { style: 'margin-top:var(--sp3)' }, 'Page colour'), swatches(P().bg, c => { P().bg = c; commit(); }, 'Page colour')); }
   const swatches = (cur, set, label) => h('div', { class: 'vd-sw', role: 'group', 'aria-label': label }, kit().map(c => h('button', { class: 'bd-sw' + (String(cur).toLowerCase() === c.toLowerCase() ? ' on' : ''), style: 'background:' + c, 'aria-label': label + ' ' + c, 'aria-pressed': String(String(cur).toLowerCase() === c.toLowerCase()), onclick: () => set(c) })), h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(cur || '') ? cur : '#ffffff', 'aria-label': label + ': any colour', title: 'Any colour', onchange: e => set(e.target.value) }));
-  function drawProps() { const it = I(); if (!it) return props.replaceChildren(h('h4', null, 'Details'), h('p', { class: 'hint' }, 'Click something on the page to change it. Drag to move; it snaps to the middle and edges. Drag a corner to resize. Arrow keys nudge. Double-click text to edit the words.'));
-    const num = (label, key, min, max, step, live) => h('label', { class: 'vd-row' }, h('span', null, label), h('input', { type: 'range', min, max, step, value: it[key] ?? 0, 'aria-label': label, oninput: e => { it[key] = +e.target.value; e.target.nextSibling.textContent = it[key]; render(); }, onchange: commit }), h('em', null, String(it[key] ?? 0)));
+  function layers() { const a = P().items, n = a.length; const ib = (label, on, fn, txt) => h('button', { class: 'dz-lb' + (on ? ' on' : ''), title: label, 'aria-label': label, 'aria-pressed': on == null ? null : String(!!on), onclick: e => { e.stopPropagation(); fn(); } }, txt);
+    return h('div', { class: 'dz-layers nx-panel' }, h('h4', { class: 'nx-head' }, 'Layers', h('span', { class: 'nx-readout' }, h('span', null, String(n)))), n ? h('ul', { role: 'list', 'aria-label': 'Layers, front first' }, [...a].reverse().map(it => { const i = a.indexOf(it); return h('li', { class: 'dz-layer' + (it.id === sel ? ' on' : '') + (it.hide ? ' off' : '') },
+      h('button', { class: 'dz-lname', title: 'Select. Double-click to rename.', 'aria-pressed': String(it.id === sel), onclick: () => { sel = it.id; drawProps(); render(); }, ondblclick: async () => { const v = await askPrompt(ctx, 'Name this layer', { value: nameOf(it), maxLength: 40 }); if (v == null) return; if (v.trim()) it.name = v.trim().slice(0, 40); else delete it.name; commit(); } }, nameOf(it)),
+      ib(it.hide ? 'Show this layer' : 'Hide this layer', !!it.hide, () => { if (it.hide) delete it.hide; else { it.hide = true; if (sel === it.id) sel = null; } commit(); }, it.hide ? 'Show' : 'Hide'),
+      ib(it.lock ? 'Unlock this layer' : 'Lock this layer so it cannot be moved by accident', !!it.lock, () => { if (it.lock) delete it.lock; else it.lock = true; commit(); }, it.lock ? 'Unlock' : 'Lock'),
+      h('button', { class: 'dz-lb', title: 'Bring forward', 'aria-label': 'Bring ' + nameOf(it) + ' forward', disabled: i === n - 1, onclick: () => { a.splice(i, 1); a.splice(i + 1, 0, it); commit(); } }, '↑'), h('button', { class: 'dz-lb', title: 'Send back', 'aria-label': 'Send ' + nameOf(it) + ' back', disabled: i === 0, onclick: () => { a.splice(i, 1); a.splice(i - 1, 0, it); commit(); } }, '↓')); })) : h('p', { class: 'hint' }, 'This page is empty. Add text, a shape or a picture from the left.')); }
+  function drawProps() { drawProps0(); if (proto && D) { const x = proto.panel(I()); if (x) props.append(x); } }
+  function drawProps0() { toolsTell(); const it = I(); if (!it) return props.replaceChildren(h('h4', null, 'Details'), h('p', { class: 'hint' }, 'Click something on the page to change it. Drag to move; it snaps to the middle and edges. Drag a corner to resize. Arrow keys nudge. Double-click text to edit the words. Right-click for more.'), layers());
+    const num = (label, key, min, max, step, dflt = 0) => h('label', { class: 'vd-row' }, h('span', null, label), h('input', { type: 'range', min, max, step, value: it[key] ?? dflt, 'aria-label': label, oninput: e => { it[key] = +e.target.value; e.target.nextSibling.textContent = it[key]; render(); }, onchange: commit }), h('em', null, String(it[key] ?? dflt)));
     const row = (label, ...kids) => h('div', { class: 'vd-row dz-row' }, h('span', null, label), h('div', { class: 'dz-btns' }, kids));
     props.replaceChildren(...[h('h4', null, it.t === 'text' ? 'Text' : it.t === 'img' ? 'Picture' : it.t === 'line' ? 'Line' : 'Shape'),
       it.t === 'text' ? h('textarea', { rows: 3, 'aria-label': 'Words', value: it.text, oninput: e => { it.text = e.target.value; render(); }, onchange: commit }) : null,
+      it.t === 'text' ? h('div', { class: 'btns' }, h('button', { class: 'ai', 'data-ai': 'design.copy', 'data-ai-arg': it.id, title: 'Three other ways to say this' }, 'Rewrite ideas'), h('button', { class: 'nx-tool', 'data-dictate': 'textarea', 'aria-label': 'Dictate', title: 'Talk instead of typing' }, 'Dictate')) : null,
       it.t === 'text' ? h('label', { class: 'vd-row' }, h('span', null, 'Font'), h('select', { onchange: e => { it.font = e.target.value; commit(); } }, Object.entries(FONTS).map(([k, f]) => h('option', { value: k, selected: k === it.font }, f[0])))) : null,
       it.t === 'text' ? num('Size', 'size', 12, Math.round(D.w * .3), 1) : null, it.t === 'text' ? num('Weight', 'weight', 300, 900, 100) : null, it.t === 'text' ? num('Line gap', 'lh', .9, 2, .05) : null,
       it.t === 'text' ? row('Align', ...[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']].map(([k, l]) => h('button', { class: it.align === k ? 'on' : '', 'aria-pressed': String(it.align === k), onclick: () => { it.align = k; commit(); } }, l))) : null,
@@ -127,17 +208,126 @@ export function initDesign(ctx) {
       it.t === 'img' ? h('label', { class: 'vd-row' }, h('span', null, 'Zoom'), h('input', { type: 'range', min: 1, max: 5, step: .05, value: it.pz || 1, 'aria-label': 'Zoom inside frame', oninput: e => { it.pz = +e.target.value; e.target.nextSibling.textContent = it.pz.toFixed(2); render(); }, onchange: commit }), h('em', null, (it.pz || 1).toFixed(2))) : null,
       cropId === it.id ? h('p', { class: 'dz-hint' }, 'Drag the picture to move it. Scroll to zoom. Drag a corner to reshape the frame. Enter when done.') : null,
       it.t === 'rect' || it.t === 'img' ? num('Round', 'radius', 0, Math.round(Math.min(it.w, it.h) / 2), 1) : null,
-      num('Turn', 'rot', -180, 180, 1), num('Opacity', 'op', 0, 1, .05),
+      num('Turn', 'rot', -180, 180, 1), num('Opacity', 'op', 0, 1, .05, 1),
       row('Line up', ...[['l', 'Left'], ['c', 'Centre'], ['r', 'Right'], ['t', 'Top'], ['m', 'Middle'], ['b', 'Bottom']].map(([k, l]) => btn(l, () => align(k), 'Line this up with the page: ' + l.toLowerCase()))),
       row('Layer', btn('To front', () => order('top')), btn('Forward', () => order(1)), btn('Back', () => order(-1)), btn('To back', () => order('bottom'))),
-      h('div', { class: 'btns' }, btn('Duplicate', dup, 'Make a copy (Ctrl+D)'), btn('Delete', del, 'Delete (Del)'))].filter(Boolean));
-    if (it.op == null) it.op = 1; }
-  function drawStrip() { strip.replaceChildren(...D.pages.map((p, i) => { const c = document.createElement('canvas'), k = 84 / D.h; c.width = Math.round(D.w * k); c.height = 84; c.getContext('2d').drawImage(pageCanvas(i), 0, 0, c.width, c.height); const b = h('button', { class: 'dz-page' + (i === pg ? ' on' : ''), 'aria-label': 'Page ' + (i + 1), 'aria-current': i === pg ? 'page' : null, onclick: () => { pg = i; sel = null; draw(); } }, c, h('span', null, String(i + 1))); return b; }),
-    btn('+ Page', () => { D.pages.splice(pg + 1, 0, { bg: P().bg, items: [] }); pg++; sel = null; commit(); }, 'Add an empty page'), btn('Copy page', () => { D.pages.splice(pg + 1, 0, JSON.parse(JSON.stringify(P()))); D.pages[pg + 1].items.forEach(it => it.id = uid()); pg++; sel = null; commit(); }, 'Duplicate this page'),
-    D.pages.length > 1 ? btn('Delete page', () => { if (!confirm('Delete page ' + (pg + 1) + '?')) return; D.pages.splice(pg, 1); pg = clamp(pg, 0, D.pages.length - 1); sel = null; commit(); }) : null); }
-  function draw() { if (!open) return; bar(); drawSide(); drawProps(); drawStrip(); render(); }
+      h('div', { class: 'btns' }, btn('Duplicate', dup, 'Make a copy (Ctrl+D)'), btn(it.lock ? 'Unlock' : 'Lock', () => { if (it.lock) delete it.lock; else it.lock = true; commit(); }, 'A locked item cannot be dragged by accident'), btn('Delete', del, 'Delete (Del)')), layers()].filter(Boolean)); }
+  let dragPg = -1;
+  function drawStrip() { strip.replaceChildren(...D.pages.map((p, i) => { const c = document.createElement('canvas'), k = 84 / D.h; c.width = Math.max(1, Math.round(D.w * k)); c.height = 84; paintPage(c.getContext('2d'), p, D.w, D.h, k);
+      return h('button', { class: 'dz-page' + (i === pg ? ' on' : ''), 'aria-label': 'Page ' + (i + 1) + ' of ' + D.pages.length + '. Drag to reorder.', 'aria-current': i === pg ? 'page' : null, draggable: 'true', onclick: () => { pg = i; sel = null; draw(); },
+        ondragstart: e => { dragPg = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'Page ' + (i + 1)); }, ondragover: e => { if (dragPg >= 0 && dragPg !== i) e.preventDefault(); }, ondragend: () => { dragPg = -1; },
+        ondrop: e => { if (dragPg < 0 || dragPg === i) return; e.preventDefault(); const cur = P(), [m] = D.pages.splice(dragPg, 1); D.pages.splice(i, 0, m); dragPg = -1; pg = D.pages.indexOf(cur); commit(); } }, c, h('span', null, String(i + 1))); }),
+    btn('+ Page', () => { D.pages.splice(pg + 1, 0, { bg: P().bg, items: [] }); pg++; sel = null; commit(); }, 'Add an empty page'), btn('Copy page', () => { D.pages.splice(pg + 1, 0, JSON.parse(JSON.stringify(P()))); delete D.pages[pg + 1].id; D.pages[pg + 1].items.forEach(it => it.id = uid()); pg++; sel = null; commit(); }, 'Duplicate this page'),
+    D.pages.length > 1 ? btn('Move left', () => movePage(-1), 'Move this page earlier') : null, D.pages.length > 1 ? btn('Move right', () => movePage(1), 'Move this page later') : null,
+    D.pages.length > 1 ? btn('Delete page', async () => { if (!(await askConfirm(ctx, 'Delete page ' + (pg + 1) + '? You can undo this.', { title: 'Delete this page?', ok: 'Delete page', danger: true }))) return; D.pages.splice(pg, 1); pg = clamp(pg, 0, D.pages.length - 1); sel = null; commit(); }) : null); }
+  function draw() { if (!open) return; bar(); drawSide(); drawProps(); drawStrip(); render(); applyZoom(); }
 
+  /* ---------- apply functions (Copilot and the AI features call these; every value is checked here) ---------- */
+  // A layout is { bg, items } with positions and sizes as fractions of the page, so one answer fits any page size.
+  function buildLayout(L, W, H) {
+    const bg = hexOk(L && L.bg, '#ffffff'), items = [], raw = L && Array.isArray(L.items) ? L.items : [];
+    const behind = (cx, cy) => { for (let i = items.length - 1; i >= 0; i--) { const o = items[i]; if (o.t !== 'text' && o.t !== 'line' && o.fill && (o.op ?? 1) >= .5 && cx >= o.x && cx <= o.x + o.w && cy >= o.y && cy <= o.y + o.h) return o.fill; } return bg; };
+    for (const r of raw) { if (items.length >= 12) break; if (!r || typeof r !== 'object') continue;
+      const x = num(r.x, .1, -.5, 1.2) * W, y = num(r.y, .1, -.5, 1.2) * H, w = Math.max(20, num(r.w, .5, .02, 1.2) * W);
+      if (r.t === 'text') { const text = cut(r.text, 300).trim(); if (!text) continue; const size = Math.round(num(r.size, .05, .015, .4) * W);
+        const it = T(text, Math.round(x), Math.round(y), Math.round(w), size, { font: Object.prototype.hasOwnProperty.call(FONTS, r.font) ? r.font : 'display', weight: clamp(Math.round(num(r.weight, 700, 300, 900) / 100) * 100, 300, 900), align: ['left', 'center', 'right'].includes(r.align) ? r.align : 'left', color: hexOk(r.color, '#ffffff') });
+        const back = behind(it.x + it.w / 2, it.y + it.h / 2); if (contrast(it.color, back) < 4.5) it.color = contrast('#ffffff', back) >= contrast('#000000', back) ? '#ffffff' : '#000000';     // words must be readable
+        items.push(it); }
+      else if (r.t === 'rect' || r.t === 'ellipse' || r.t === 'line') { const hh = r.t === 'line' ? 20 : Math.max(10, num(r.h, .2, .005, 1.2) * H), fill = hexOk(r.fill, '#888888'), rad = num(r.radius, 0, 0, 4000), o = { op: num(r.op, 1, .05, 1) };
+        if (r.t === 'rect' && rad) o.radius = Math.round(rad <= 1 ? rad * Math.min(w, hh) : rad); if (r.t === 'line') o.sw = Math.max(2, Math.round(W * .008));
+        items.push(S(r.t, Math.round(x), Math.round(y), Math.round(w), Math.round(hh), fill, o)); }
+    }
+    return { bg, items };
+  }
+  function applyLayout(L, o = {}) {
+    if (!L || typeof L !== 'object') return { ok: false, count: 0, note: 'There was no layout to add.' };
+    const had = !!(ctx.project.design && ctx.project.design.pages); ensure(); const key = sizeKeyFor({ frame: o.frame || L.frame, w: o.w || L.w, h: o.h || L.h }); if (key) resizeTo(key);      // same undo step as the layout
+    const page = buildLayout(L, D.w, D.h);
+    if (!page.items.length) return { ok: false, count: 0, note: 'That layout had nothing in it.' };
+    if (o.page === 'current') { P().bg = page.bg; P().items = page.items; } else if (!had) { D.pages = [page]; pg = 0; } else { D.pages.splice(pg + 1, 0, page); pg++; }      // 'new' (the default) never replaces a page
+    sel = null; commit(); return { ok: true, count: page.items.length, page: pg, note: page.items.length + ' items laid out on ' + (o.page === 'current' ? 'this page' : 'a new page') + ' in Design.' };
+  }
+  function preview(L, w = 160) { const W = D ? D.w : SIZES.poster[1], H = D ? D.h : SIZES.poster[2]; w = clamp(Math.round(+w || 160), 40, 800); const c = document.createElement('canvas'), k = w / W; c.width = w; c.height = Math.max(1, Math.round(H * k)); try { paintPage(c.getContext('2d'), buildLayout(L, W, H), W, H, k); } catch (e) { /* an empty thumbnail */ } return c; }
+  /* Repeat grid: a grid of cards (picture, title, words). Filling it again puts the new words into the cards that are there and adds or removes cards to match. One undo step. */
+  const gridItems = () => P().items.filter(it => it.grid);
+  const gridCount = () => { ensure(); return new Set(gridItems().map(it => it.grid + ':' + it.cell)).size; };
+  function fillGrid(cards, o = {}) { const list = (Array.isArray(cards) ? cards : []).filter(c => c && typeof c === 'object').slice(0, 24).map(c => ({ title: cut(c.title, 80).trim(), text: cut(c.text, 240).trim(), image: typeof c.image === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(c.image) ? c.image : null }));
+    if (!list.length) return { ok: false, count: 0, note: 'There were no cards to add.' }; ensure(); const page = P(), old = gridItems(), first = old.find(it => it.t === 'rect'), gid = (old[0] && old[0].grid) || uid();
+    const n = list.length, cols = clamp(Math.round(+o.cols) || (D.w < 600 ? 1 : D.w < 1000 ? 2 : n <= 4 ? 2 : 3), 1, 6), rows = Math.ceil(n / cols), gap = Math.round(D.w * .025);
+    let x0 = Math.round(D.w * .06), y0 = Math.round(D.h * .16), gw = D.w - x0 * 2, gh = D.h - y0 - Math.round(D.h * .06);
+    if (old.length) { const xs = old.map(it => it.x), ys = old.map(it => it.y), xe = old.map(it => it.x + it.w), ye = old.map(it => it.y + it.h); x0 = Math.min(...xs); y0 = Math.min(...ys); gw = Math.max(200, Math.max(...xe) - x0); gh = Math.max(120, Math.max(...ye) - y0); }
+    const cw = Math.floor((gw - gap * (cols - 1)) / cols), ch = Math.max(90, Math.min(Math.floor((gh - gap * (rows - 1)) / rows), Math.round(cw * 1.15))), fill = (first && first.fill) || contrastCard(page.bg), ink = contrast('#ffffff', fill) >= contrast('#111111', fill) ? '#ffffff' : '#111111';
+    page.items = page.items.filter(it => !it.grid);
+    list.forEach((c, i) => { const x = x0 + (i % cols) * (cw + gap), y = y0 + Math.floor(i / cols) * (ch + gap), pad = Math.round(cw * .07), tag = { grid: gid, cell: i }; let ty = y + pad;
+      page.items.push({ ...S('rect', x, y, cw, ch, fill, { radius: Math.round(cw * .05) }), ...tag });
+      if (c.image) { const ih = Math.round(ch * .45); page.items.push({ id: uid(), t: 'img', src: c.image, x: x + pad, y: ty, w: cw - pad * 2, h: ih, radius: Math.round(cw * .03), ...tag }); ty += ih + Math.round(pad * .6); }
+      const ts = Math.max(14, Math.round(cw * .075)); if (c.title) { page.items.push({ ...T(c.title, x + pad, ty, cw - pad * 2, ts, { align: 'left', color: ink, weight: 800 }), ...tag }); ty += Math.round(ts * 1.3 * Math.max(1, Math.ceil(c.title.length * ts * .55 / (cw - pad * 2)))) + Math.round(pad * .4); }
+      if (c.text) page.items.push({ ...T(c.text, x + pad, ty, cw - pad * 2, Math.max(11, Math.round(ts * .6)), { align: 'left', color: ink, weight: 400, font: 'clean' }), ...tag }); });
+    sel = null; commit(); return { ok: true, count: n, cols, note: n + ' cards in a grid on this page in Design.' }; }
+  const contrastCard = bg => (contrast('#ffffff', hexOk(bg, '#ffffff')) >= 4.5 ? '#2a2f45' : '#f1f3f8');
+  function setPalette(colors, name) {
+    if (!Array.isArray(colors) || colors.length < 5) return { ok: false, count: 0, note: 'A palette needs five colours.' };
+    const c = colors.slice(0, 5).map(x => hexOk(x, null)); if (c.some(x => !x)) return { ok: false, count: 0, note: 'Those colours could not be read.' };
+    ensure(); let n = cut(name, 24).replace(/[<>"'&]/g, '').trim() || 'My palette'; const all = kits(); if (all[n] && all[n].join() !== c.join()) { let i = 2; while (all[n + ' ' + i]) i++; n = n + ' ' + i; }
+    const before = JSON.stringify(D.pages); D.kits = { ...(D.kits && typeof D.kits === 'object' && !Array.isArray(D.kits) ? D.kits : {}), [n]: c }; const names = Object.keys(D.kits); if (names.length > 12) delete D.kits[names[0]];
+    const a = kit(), swap = v => { const i = a.findIndex(x => x.toLowerCase() === String(v || '').toLowerCase()); return i >= 0 ? c[i] : v; }; let count = 0;
+    D.pages.forEach(p => { const b = swap(p.bg); if (b !== p.bg) { p.bg = b; count++; } p.items.forEach(it => ['color', 'fill', 'stroke'].forEach(k => { if (it[k]) { const v = swap(it[k]); if (v !== it[k]) { it[k] = v; count++; } } })); });
+    D.kit = n; commit(); return { ok: true, count, name: n, note: 'Palette “' + n + '” added to your brand kits' + (before !== JSON.stringify(D.pages) ? ' and used on your pages.' : '.') };
+  }
+  function setText(itemId, text) { ensure(); let it = null; D.pages.some(p => (it = p.items.find(i => i.id === itemId && i.t === 'text'))); if (!it) return { ok: false, count: 0, note: 'That text is no longer on the page.' }; const v = cut(text, 600); if (!v.trim()) return { ok: false, count: 0, note: 'There were no words to use.' }; it.text = v; commit(); return { ok: true, count: 1, note: 'Words changed.' }; }
+
+  /* ---------- library: pages and palettes other studios can use; pictures, palettes and words this one takes ---------- */
+  const decode = page => Promise.all(page.items.filter(it => it.t === 'img' && it.src).map(it => { const im = img(it.src); return im.complete ? null : new Promise(res => { im.addEventListener('load', res, { once: true }); im.addEventListener('error', res, { once: true }); setTimeout(res, 3000); }); }));
+  function placePicture(src, w, hh, at) { const k = Math.min(D.w * .6 / w, D.h * .6 / hh), W2 = Math.round(w * k), H2 = Math.round(hh * k); let x = Math.round((D.w - W2) / 2), y = Math.round((D.h - H2) / 2);
+    if (at && open) { const r = cv.getBoundingClientRect(); if (at[0] >= r.left && at[0] <= r.right && at[1] >= r.top && at[1] <= r.bottom) { x = Math.round((at[0] - r.left) / r.width * D.w - W2 / 2); y = Math.round((at[1] - r.top) / r.height * D.h - H2 / 2); } }
+    addItem({ id: uid(), t: 'img', src, x, y, w: W2, h: H2, radius: 0 }); }
+  if (ctx.library) {
+    ctx.library.provide('design', () => { const d = ctx.project.design; if (!d || !Array.isArray(d.pages)) return []; const out = d.pages.map((p, i) => ({ id: 'design:page:' + i, kind: 'image', name: 'Design page ' + (i + 1), main: d === D ? i === pg : i === 0,
+        thumb: async () => { ensure(); const page = D.pages[i]; if (!page) return null; await decode(page); const k = 96 / Math.max(D.w, D.h), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(D.w * k)); c.height = Math.max(1, Math.round(D.h * k)); paintPage(c.getContext('2d'), page, D.w, D.h, k); return c; },
+        get: async () => { ensure(); if (!D.pages[i]) throw new Error('That page is gone.'); await decode(D.pages[i]); return { canvas: pageCanvas(i) }; } }));
+      const ks = d.kits && typeof d.kits === 'object' && !Array.isArray(d.kits) ? d.kits : {}, cur = d.kit && !ks[d.kit] && KITS[d.kit] ? { [d.kit]: KITS[d.kit] } : {};
+      Object.entries({ ...cur, ...ks }).forEach(([n, c]) => { if (Array.isArray(c)) out.push({ id: 'design:kit:' + n, kind: 'palette', name: n + ' palette', colors: c.slice(0, 5), get: async () => ({ colors: c.slice(0, 5) }) }); }); return out; });
+    ctx.library.accept('design', { kinds: ['image', 'palette', 'text'], label: 'Design page', async take(item, o = {}) { ensure();
+      if (item.kind === 'palette') { const p = await item.get(); const r = setPalette(p && p.colors, String(item.name || '').replace(/ palette$/i, '')); return r.ok ? { note: r.note } : r; }
+      if (item.kind === 'text') { const t = cut(await ctx.library.toText(item), 600).trim(); if (!t) return { ok: false, note: 'There were no words to add.' }; const k = kit(), bg = P().bg || '#ffffff'; addItem(T(t, D.w * .1, D.h * .4, D.w * .8, Math.round(D.w * .04), { font: 'clean', weight: 500, align: 'left', lh: 1.35, color: contrast(k[4], bg) >= contrast(k[0], bg) ? k[4] : k[0] })); return { note: 'Words added to your Design page.' }; }
+      const src = await ctx.library.toDataURL(item, 1400), im = await new Promise((res, rej) => { const x = new Image(); x.onload = () => res(x); x.onerror = () => rej(new Error('That picture could not be opened.')); x.src = src; }); placePicture(src, im.naturalWidth, im.naturalHeight, o.at); return { note: '“' + item.name + '” is now a picture on your Design page.' }; } });
+  }
+  if (ctx.addCommand) [['design.text', 'Add text', 'T', () => quick('text')], ['design.rect', 'Add a rectangle', 'R', () => quick('rect')], ['design.circle', 'Add a circle', 'O', () => quick('ellipse')], ['design.dup', 'Duplicate the selected item', 'Ctrl+D', () => dup()], ['design.del', 'Delete the selected item', 'Delete', () => del()], ['design.fwd', 'Bring forward', 'Ctrl+]', () => order(1)], ['design.back', 'Send back', 'Ctrl+[', () => order(-1)],
+    ['design.zoomin', 'Zoom in', 'Ctrl++', () => zoomBy(1.25)], ['design.zoomout', 'Zoom out', 'Ctrl+-', () => zoomBy(.8)], ['design.fit', 'Fit the page in view', 'Ctrl+0', () => setZoom(0)], ['design.pan', 'Move around the page', 'Space+drag', () => ctx.toast('Hold Space and drag the page.')], ['design.nudge', 'Nudge the selected item (Shift for 10)', 'Arrows', () => {}], ['design.addpage', 'Add a page', '', () => { D.pages.splice(pg + 1, 0, { bg: P().bg, items: [] }); pg++; sel = null; commit(); }]]
+    .forEach(([id, label, keys, run]) => ctx.addCommand({ id, label, studio: 'design', keys, run: () => { if (!open) ctx.goStudio('design'); ensure(); return run(); } }));
+
+  proto = initProto(ctx, { D: () => ensure(), page: () => pg, sel: () => I(), goPage: i => { if (!D || i === pg || !D.pages[i]) return; pg = i; sel = null; draw(); }, commit, decode: p => decode(p), pageCanvas, img, fonts: FONTS, title: () => document.getElementById('proj-name')?.value || 'My site' });
+  if (ctx.tools && ctx.tools.adapt) { const lockT = () => { const it = I(); if (!it) return false; if (it.lock) delete it.lock; else it.lock = true; commit(); };
+    ctx.tools.adapt('design', {
+      selection() { const it = open && D ? I() : null; if (!it) return null; const r = cv.getBoundingClientRect(), k = r.width / D.w; return { kind: 'item', id: it.id, name: nameOf(it), type: it.t, locked: !!it.lock, rect: { left: r.left + it.x * k, top: r.top + it.y * k, width: it.w * k, height: it.h * k, right: r.left + (it.x + it.w) * k, bottom: r.top + (it.y + it.h) * k, x: r.left + it.x * k, y: r.top + it.y * k } }; },
+      current: () => pickMode ? 'pick' : cropId ? 'crop' : 'select',
+      tools: { select: { apply: () => { setPick(false); if (cropId) { cropId = null; drawProps(); render(); } } }, move: { apply: () => { setPick(false); ctx.toast('Drag an item to move it. Arrow keys nudge it.'); } }, transform: { apply: () => { setPick(false); ctx.toast('Drag a corner to resize. Use Turn in Details to rotate.'); }, enabled: t => !!t },
+        text: { apply: () => quick('text'), ownKey: true }, shape: { apply: (t, a) => quick(a === 'ellipse' ? 'ellipse' : 'rect') }, pick: { apply: () => setPick(!pickMode), hint: 'Select an item, press I, then click another item to take its colour.' },
+        crop: { apply: () => { const it = I(); if (!it || it.t !== 'img') return false; cropId = cropId === it.id ? null : it.id; drawProps(); render(); }, enabled: t => !!t && t.type === 'img' },
+        duplicate: { apply: () => dup(), ownKey: true }, delete: { apply: () => del(), ownKey: true }, forward: { apply: () => order(1), ownKey: true }, backward: { apply: () => order(-1), ownKey: true }, lock: { apply: lockT },
+        zoomIn: { apply: () => zoomBy(1.25), ownKey: true }, zoomOut: { apply: () => zoomBy(.8), ownKey: true }, fit: { apply: () => setZoom(0), ownKey: true } } }); }
+  if (!document.getElementById('nx-dz-style')) document.head.append(h('style', { id: 'nx-dz-style', textContent: CSS }));
   ctx.openDesign = () => { if (ctx.playing) ctx.stopPlay(); open = true; root.hidden = false; load(); draw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => open && render()); };
-  ctx.closeDesign = () => { open = false; root.hidden = true; };
-  ctx.design = { get state() { return D; }, get sel() { return sel; }, select: id => { sel = id; draw(); }, pageCanvas, addItem, commit };
+  ctx.closeDesign = () => { if (proto) proto.stop(); open = false; root.hidden = true; };
+  ctx.design = { get state() { return D; }, get sel() { return sel; }, get page() { return pg; }, select: id => { sel = id; draw(); }, pageCanvas: i => { ensure(); return pageCanvas(i); }, addItem: it => { ensure(); return addItem(it); }, commit,
+    applyLayout, fillGrid, gridCount, setPalette, applyPalette: setPalette, present: i => { ensure(); return proto.present(i == null ? pg : i); }, exportSite: () => { ensure(); return proto.exportSite(); }, siteVersion: () => { ensure(); return proto.siteVersion(); }, setLink: (itemId, toPage, fx) => { ensure(); let it = null; D.pages.some(p => (it = p.items.find(i => i.id === itemId))); const tp = D.pages[toPage]; if (!it) return false; if (!tp) delete it.link; else { if (!tp.id) tp.id = 'p' + uid(); it.link = { to: tp.id, fx: proto.FX[fx] ? fx : 'fade' }; } commit(); return true; }, setText, preview, summary: () => (ctx.summary ? ctx.summary('design') : ''), fonts: Object.keys(FONTS), setZoom, exportDialog };
 }
+
+// Fallback looks for what this file adds. Zero-specificity (:where) so the shell's hud.css always wins.
+const CSS = `
+:where(.st-top>.nx-toolbar){display:contents}
+:where(#design .dz-zoomer){display:inline-flex;align-items:center;gap:2px}:where(#design .dz-zoom){min-width:52px;font-variant-numeric:tabular-nums}
+:where(#design .dz-tpls){display:grid;grid-template-columns:1fr 1fr;gap:6px}
+:where(#design .dz-tpl){display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:5px;height:auto;font-size:11px;line-height:1.2;text-align:center}
+:where(#design .dz-tpl canvas){width:100%;height:auto;border-radius:3px;display:block}
+:where(#design .dz-tpl-ai){display:grid;place-items:center;aspect-ratio:4/5;border:1px dashed var(--ai,#a78bfa);border-radius:3px;font-size:22px;color:var(--ai,#a78bfa)}
+:where(#design .dz-layers){margin-top:14px;border-top:1px solid var(--line,#222a45);padding-top:8px}
+:where(#design .dz-layers h4){display:flex;justify-content:space-between;align-items:center;margin:0 0 6px}
+:where(#design .dz-layers ul){list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:240px;overflow:auto}
+:where(#design .dz-layer){display:flex;gap:2px;align-items:center;border-radius:6px}:where(#design .dz-layer.on){background:var(--ac-soft,rgba(0,212,255,.14))}:where(#design .dz-layer.off .dz-lname){opacity:.45}
+:where(#design .dz-lname){flex:1 1 auto;min-width:0;text-align:left;justify-content:flex-start;background:none;border-color:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;min-height:28px;padding:2px 6px}
+:where(#design .dz-lb){flex:none;min-height:26px;padding:2px 6px;font-size:10px;background:none;border-color:transparent;color:var(--dim,#a3add0)}:where(#design .dz-lb.on){color:var(--ac-hi,#7de9ff)}
+:where(.dz-export .dz-opts){display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 12px;align-items:center}:where(.dz-export .dz-opt){display:inline-flex;align-items:center;gap:4px;font-size:13px}
+:where(#design>.dz-pages){flex-wrap:nowrap}
+@media (max-width:700px){:where(#design .dz-layers ul){max-height:120px}}
+`;

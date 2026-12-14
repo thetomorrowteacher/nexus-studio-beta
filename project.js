@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { procTexture } from './assets.js';
+import { askConfirm } from './commands.js';
 
 export function initProject(ctx) {
   const { $, bus } = ctx;
@@ -58,6 +59,8 @@ export function initProject(ctx) {
   const exportGLB = (obj, anims = []) => new Promise((res, rej) => new GLTFExporter().parse(obj, res, rej, { binary: true, animations: anims, onlyVisible: false, maxTextureSize: 2048 }));
 
   /* ---------- project ---------- */
+  // Imported models are kept by autosave as GLB files in the browser's media store (key glb:<nid>), never inside the autosave text.
+  const glbSaved = new Set();
   ctx.serializeProject = async ({ glb = true } = {}) => {
     const objects = [];
     for (const o of ctx.things()) {
@@ -65,7 +68,7 @@ export function initProject(ctx) {
       if (o.userData.imported) {
         d.imported = true; d.file = o.userData.file;
         if (glb) { try { const c = skClone(o); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); c.scale.set(1, 1, 1); d.glb = b64(await exportGLB(c, ctx.clipsOf.get(o) || [])); } catch (e) { ctx.log('warn', `Couldn't embed ${o.name}: ${e.message}`); } }
-        else continue;
+        else { d.glbRef = 'glb:' + o.userData.nid; if (!glbSaved.has(o.userData.nid)) { try { const c = skClone(o); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); c.scale.set(1, 1, 1); if (!ctx.mediaStore) throw new Error('no store'); await ctx.mediaStore.put(d.glbRef, new Blob([await exportGLB(c, ctx.clipsOf.get(o) || [])], { type: 'model/gltf-binary' })); glbSaved.add(o.userData.nid); } catch (e) { continue; } } }
       }
       objects.push(d);
     }
@@ -79,12 +82,14 @@ export function initProject(ctx) {
     ctx.clearWorld(); $('proj-name').value = p.name || 'My Space Story'; Object.assign(ctx.settings, p.settings || {}); ctx.applySettings();
     ctx.project.cameras = p.cameras || []; ctx.project.buildmap = p.buildmap || null; ctx.project.board = p.board || null; ctx.project.art = p.art || null; ctx.project.lore = p.lore || null; ctx.project.storyboard = p.storyboard || null; ctx.project.script = p.script || null; ctx.project.design = p.design || null; ctx.project.remixOf = p.remixOf || null; ctx.project.arcadeId = p.arcadeId || null; ctx.project.song = p.song || null; ctx.project.video = p.video || null; ctx.project.story = p.story || { beats: [], auto: false, start: '' };
     for (const d of p.objects || []) {
-      if (d.imported && d.glb) {
+      if (d.imported && (d.glb || d.glbRef)) {
         try {
-          const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'); const g = await new Promise((res, rej) => new GLTFLoader().parse(unb64(d.glb), '', res, rej));
+          let buf = d.glb ? unb64(d.glb) : null;
+          if (!buf) { const b = ctx.mediaStore ? await ctx.mediaStore.get(d.glbRef) : null; if (!b) throw new Error('its model file is not in this browser'); buf = b.arrayBuffer ? await b.arrayBuffer() : b; glbSaved.add(d.nid); }
+          const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'); const g = await new Promise((res, rej) => new GLTFLoader().parse(buf, '', res, rej));
           const o = ctx.addImported(g.scene, g.animations, d.name, { silent: true, nid: d.nid, normalize: false, restore: true, file: d.file }); ctx.applyObjectData(o, d);
         } catch (e) { ctx.log('warn', `Couldn't restore ${d.name}: ${e.message}`); }
-      } else ctx.createFromData(d);
+      } else if (!d.imported) ctx.createFromData(d);
     }
     $('js-code').value = p.js || ''; if (ctx.vibe) ctx.vibe.source = p.vibe || ''; ctx.blocks.load(p.blocks); bus.emit('project-loaded');
     if (p.view) { ctx.camera.position.set(...p.view.p); ctx.controls.target.set(...p.view.t); }
@@ -95,6 +100,7 @@ export function initProject(ctx) {
       if (await ctx.download(name + '.nexus.json', new Blob([JSON.stringify(p)], { type: 'application/json' }))) ctx.toast('Project saved — open it any time with Import.'); }
     catch (e) { ctx.toast('Save failed: ' + e.message, { err: true }); }
   };
+  ctx.exportGLBBlob = async () => { const g = new THREE.Group(); g.name = 'NexusWorld'; ctx.things().forEach(o => { if (o.visible) g.add(skClone(o)); }); if (!g.children.length) throw new Error('Nothing to export yet. Add some objects first.'); return new Blob([await exportGLB(g)], { type: 'model/gltf-binary' }); };
   $('btn-import').onclick = () => $('file-in').click();
   $('file-in').onchange = e => { ctx.importFiles(e.target.files); e.target.value = ''; };
   $('btn-export').onclick = async () => {
@@ -106,15 +112,64 @@ export function initProject(ctx) {
   };
 
   /* ---------- autosave ---------- */
-  let timer = 0, warned = false; const KEY = 'nexus.autosave.v1', BIGKEY = 'nexus.autosave.big';
-  // Small projects autosave to localStorage. Ones with many pictures are too big for it, so they go to the browser's larger store instead of silently not saving.
+  let timer = 0, warned = false; const KEY = 'nexus.autosave.v1', BIGKEY = 'nexus.autosave.big', ATKEY = 'nexus.autosave.at', SNAPS = 'snaps', RING = 10, SNAP_EVERY = 180000;
+  // Small projects autosave to localStorage. Bigger ones go to the browser's larger store without a word, so there is no size cliff.
   const bigDb = () => new Promise((res, rej) => { const r = indexedDB.open('nexus-autosave', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-  const bigPut = async s => { const d = await bigDb(); await new Promise((res, rej) => { const tx = d.transaction('p', 'readwrite'); tx.objectStore('p').put(s, 'last'); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); };
-  const bigGet = async () => { try { const d = await bigDb(); return await new Promise(res => { const q = d.transaction('p').objectStore('p').get('last'); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } };
+  const dbPut = async (k, v) => { const d = await bigDb(); await new Promise((res, rej) => { const tx = d.transaction('p', 'readwrite'); if (v === undefined) tx.objectStore('p').delete(k); else tx.objectStore('p').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); };
+  const dbGet = async k => { try { const d = await bigDb(); return await new Promise(res => { const q = d.transaction('p').objectStore('p').get(k); q.onsuccess = () => res(q.result === undefined ? null : q.result); q.onerror = () => res(null); }); } catch (e) { return null; } };
+  const bigPut = s => dbPut('last', s), bigGet = () => dbGet('last');
   ctx.hasWork = p => !!(p && ((p.objects && p.objects.length) || p.design || p.art || p.board || p.song || p.video || p.storyboard || (p.script && p.script.lines && p.script.lines.length) || p.lore || (p.story && p.story.beats && p.story.beats.length)));
-  const dirty = () => { if (ctx.playing || ctx.booting) return; clearTimeout(timer); timer = setTimeout(async () => { let s; try { s = JSON.stringify(await ctx.serializeProject({ glb: false })); } catch (e) { return; }
-    try { if (s.length >= 4e6) throw new Error('big'); localStorage.setItem(KEY, s); localStorage.removeItem(BIGKEY); warned = false; }
-    catch (e) { try { await bigPut(s); localStorage.setItem(BIGKEY, '1'); warned = false; } catch (e2) { if (!warned) { warned = true; ctx.toast('This project is too big to save automatically in this browser. Use File, then Save project file, so you do not lose it.', { err: true, ms: 9000 }); } } } }, 1500); };
+  const say = (state, more) => { ctx.saveState = { state, at: Date.now(), ...more }; bus.emit('save-state', ctx.saveState); };
+  let lastSnap = 0, lastJson = '', saving = null, again = false;
+  const nameOf = s => { const m = /"name":"((?:[^"\\]|\\.)*)"/.exec(s.slice(0, 400)); try { return m ? JSON.parse('"' + m[1] + '"') : 'Project'; } catch (e) { return 'Project'; } };
+  // Version history: the last ten autosaves, kept in the same browser store.
+  const snapshot = async (s, label) => { try { const list = (await dbGet(SNAPS)) || [], id = 'snap:' + Date.now(); await dbPut(id, s); list.unshift({ id, at: Date.now(), name: nameOf(s), bytes: s.length, label: label || '' }); let cut = []; const keep = list.filter(x => x.label).slice(0, RING), auto = list.filter(x => !x.label).slice(0, RING); const next = list.filter(x => keep.includes(x) || auto.includes(x)); cut = list.filter(x => !next.includes(x)); for (const x of cut) await dbPut(x.id, undefined); await dbPut(SNAPS, next); lastSnap = Date.now(); bus.emit('versions'); return id; } catch (e) { return null; } };
+  const write = async () => {
+    let s; try { s = JSON.stringify(await ctx.serializeProject({ glb: false })); } catch (e) { say('error', { message: 'This project could not be read for saving.' }); return false; }
+    say('saving', { bytes: s.length }); let store = 'local';
+    try { if (s.length >= 4e6) throw new Error('big'); localStorage.setItem(KEY, s); localStorage.removeItem(BIGKEY); }
+    catch (e) { try { await bigPut(s); try { localStorage.setItem(BIGKEY, '1'); localStorage.removeItem(KEY); } catch (e3) { /* the marker is tiny; ignore */ } store = 'idb'; }
+      catch (e2) { say('toobig', { bytes: s.length, message: 'This browser has no room left to save automatically.' }); if (!warned) { warned = true; ctx.toast('This browser has no room left to save automatically. Use File, then Save project file, so you do not lose it.', { err: true, ms: 9000 }); } return false; } }
+    warned = false; lastJson = s; const at = Date.now(); try { localStorage.setItem(ATKEY, String(at)); } catch (e) { /* ignore */ }
+    if (at - lastSnap > SNAP_EVERY && ctx.hasWork(JSON.parse(s))) await snapshot(s);
+    say('saved', { at, bytes: s.length, store }); cloudSoon(); return true;
+  };
+  const flush = () => { clearTimeout(timer); timer = 0; if (saving) { again = true; return saving; } saving = write().finally(() => { saving = null; if (again) { again = false; flush(); } }); return saving; };
+  const dirty = () => { if (ctx.playing || ctx.booting) return; if (!timer && !saving) say('dirty'); clearTimeout(timer); timer = setTimeout(flush, 1500); };
+  ctx.saveNow = () => (ctx.booting ? Promise.resolve(false) : flush());
+  ctx.versions = {
+    list: async () => (await dbGet(SNAPS)) || [],
+    snapshot: async label => { await flush(); return lastJson ? snapshot(lastJson, String(label || 'Named version').slice(0, 60)) : null; },
+    get: id => dbGet(id),
+    restore: async id => { const s = await dbGet(id); if (!s) { ctx.toast('That version is no longer in this browser.', { err: true }); return false; }
+      if (!(await askConfirm(ctx, 'Go back to this version? Your work as it is now is kept in the version list first.', { title: 'Restore a version', ok: 'Restore' }))) return false;
+      if (lastJson || (await flush(), lastJson)) await snapshot(lastJson, 'Before restore'); await ctx.loadProject(JSON.parse(s), { quiet: true }); ctx.toast('Version restored.'); dirty(); return true; },
+    remove: async id => { const list = ((await dbGet(SNAPS)) || []).filter(x => x.id !== id); await dbPut(id, undefined); await dbPut(SNAPS, list); bus.emit('versions'); }
+  };
+  // Recent projects for the Home page, with no size limit: A's home.js can move from localStorage to this.
+  ctx.recents = {
+    list: async () => (await dbGet('recents')) || [],
+    put: async (id, meta, json) => { const list = ((await dbGet('recents')) || []).filter(x => x.id !== id); list.unshift({ id, at: Date.now(), ...meta }); const cut = list.splice(12); for (const x of cut) await dbPut('recent:' + x.id, undefined); await dbPut('recent:' + id, json); await dbPut('recents', list); },
+    get: id => dbGet('recent:' + id),
+    remove: async id => { await dbPut('recent:' + id, undefined); await dbPut('recents', ((await dbGet('recents')) || []).filter(x => x.id !== id)); }
+  };
+  /* Cloud copy: the latest project for the signed-in person, so work follows them to another device. Silent when there is no cloud. */
+  const CHUNK = 80000, CLOUD_MAX = 6e6; let cloud = undefined, cloudTimer = 0, cloudAt = 0, cloudSent = '', cloudBusy = false, cloudAsked = false;
+  const device = (() => { try { let d = localStorage.getItem('nexus.device'); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('nexus.device', d); } return d; } catch (e) { return 'x'; } })();
+  const cloudRef = async () => { if (cloud !== undefined) return cloud; cloud = null; try { const db = window.claude && window.claude.use ? await window.claude.use('db') : null, u = window.claude && window.claude.use ? await window.claude.use('user') : null, uid = u ? await u.id() : null; if (db && uid) cloud = { db, base: 'data/users/' + uid + '/save-' }; } catch (e) { cloud = null; } return cloud; };
+  const cloudMeta = async c => { try { const m = await c.db.doc(c.base + 'meta').get(); return m && m.exists ? m.data() : null; } catch (e) { return null; } };
+  const cloudPush = async () => { if (cloudBusy || ctx.booting || !lastJson || lastJson === cloudSent) return false; const c = await cloudRef(); if (!c) return false; const s = lastJson; if (s.length > CLOUD_MAX || /"glbRef"/.test(s)) { ctx.cloudState = 'local-only'; return false; }
+    cloudBusy = true; try { const m = await cloudMeta(c);
+      if (m && m.at > cloudAt && m.device !== device && !cloudAsked) { cloudAsked = true; if (!(await askConfirm(ctx, 'A newer copy of “' + String(m.name || 'your project').slice(0, 60) + '” was saved from another device. Replace it with what is on this device?', { title: 'Cloud copy', ok: 'Replace it', cancel: 'Keep the other copy' }))) { ctx.cloudState = 'kept-other'; cloudSent = s; return false; } }
+      const n = Math.ceil(s.length / CHUNK), at = Date.now(); for (let i = 0; i < n; i++) await c.db.doc(c.base + 'c' + i).set({ c: s.slice(i * CHUNK, (i + 1) * CHUNK) });
+      await c.db.doc(c.base + 'meta').set({ at, n, bytes: s.length, name: nameOf(s), device }); cloudAt = at; cloudSent = s; ctx.cloudState = 'saved'; bus.emit('save-state', { ...ctx.saveState, cloud: at }); return true;
+    } catch (e) { ctx.cloudState = 'error'; return false; } finally { cloudBusy = false; } };
+  const cloudSoon = () => { if (cloudTimer) return; cloudTimer = setTimeout(() => { cloudTimer = 0; cloudPush(); }, 30000); };
+  const cloudPull = async () => { const c = await cloudRef(); if (!c) return null; const m = await cloudMeta(c); if (!m || !m.n) return null; return { meta: m, load: async () => { let s = ''; for (let i = 0; i < m.n; i++) { const d = await c.db.doc(c.base + 'c' + i).get(); if (!d || !d.exists) throw new Error('part missing'); s += d.data().c || ''; } return s; } }; };
+  ctx.cloudSave = { push: () => { clearTimeout(cloudTimer); cloudTimer = 0; return cloudPush(); }, check: cloudPull, state: () => ctx.cloudState || 'off' };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { if (timer) flush(); clearTimeout(cloudTimer); cloudTimer = 0; cloudPush(); } });
+  window.addEventListener('pagehide', () => { if (timer) flush(); });
+  bus.on('project-loaded', () => { if (!ctx.booting) dirty(); });
   bus.on('changed', dirty); bus.on('settings', dirty); ['js-code', 'proj-name'].forEach(id => $(id).addEventListener('input', dirty));
 
   /* ---------- demo world ---------- */
@@ -148,12 +203,17 @@ export function initProject(ctx) {
   };
   ctx.newProject = () => { ctx.clearWorld(); $('proj-name').value = 'My Project'; ctx.project.cameras = []; ctx.project.buildmap = null; ctx.project.board = null; ctx.project.art = null; ctx.project.lore = null; ctx.project.storyboard = null; ctx.project.script = null; ctx.project.design = null; ctx.project.remixOf = null; ctx.project.arcadeId = null; ctx.project.song = null; ctx.project.video = null; ctx.settings.scene = 'studio'; ctx.settings.mode2d = false; ctx.project.story = { beats: [], auto: false, start: '' }; $('js-code').value = ''; if (ctx.vibe) ctx.vibe.source = ''; ctx.blocks.load(null); ctx.applySettings('lab'); bus.emit('project-loaded'); bus.emit('changed'); };
 
+  // After start-up, offer a newer cloud copy from another device. It is never loaded, and never replaced, without asking.
+  const cloudBoot = async hadLocal => { try { const c = await cloudPull(); if (!c) return; const localAt = +localStorage.getItem(ATKEY) || 0; cloudAt = c.meta.at || 0; if (c.meta.device === device || (hadLocal && cloudAt <= localAt + 5000)) return;
+      const when = new Date(cloudAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+      if (!(await askConfirm(ctx, 'A ' + (hadLocal ? 'newer ' : '') + 'copy of “' + String(c.meta.name || 'your project').slice(0, 60) + '” was saved from another device on ' + when + '. Open it here?' + (hadLocal ? ' What is on this device now is kept in the version list.' : ''), { title: 'Carry on from your other device', ok: 'Open it', cancel: 'Not now' }))) { cloudAsked = false; return; }
+      const s = await c.load(); if (hadLocal && lastJson) await snapshot(lastJson, 'Before opening the cloud copy'); await ctx.loadProject(JSON.parse(s), { quiet: true }); cloudSent = s; cloudAsked = true; ctx.toast('Opened the copy from your other device.'); } catch (e) { /* no cloud, or it could not be read: carry on locally */ } };
   ctx.boot = async () => {
     ctx.booting = true;
     try {
       const saved = localStorage.getItem(BIGKEY) ? (await bigGet()) || localStorage.getItem(KEY) : localStorage.getItem(KEY);
-      if (saved) { const p = JSON.parse(saved); if (ctx.hasWork(p)) { await ctx.loadProject(p, { quiet: true }); ctx.toast('Restored your last session.', { action: { label: 'Start fresh', fn: () => ctx.newProject() } }); ctx.booting = false; return; } }
+      if (saved) { const p = JSON.parse(saved); if (ctx.hasWork(p)) { await ctx.loadProject(p, { quiet: true }); lastJson = saved; lastSnap = Date.now(); say('saved', { at: +localStorage.getItem(ATKEY) || Date.now(), bytes: saved.length, store: localStorage.getItem(BIGKEY) ? 'idb' : 'local' }); ctx.toast('Restored your last session.', { action: { label: 'Start fresh', fn: () => ctx.newProject() } }); ctx.booting = false; cloudBoot(true); return; } }
     } catch (e) { /* ignore bad autosave */ }
-    await ctx.buildDemo(); ctx.booting = false; ctx.toast('Welcome! This is a demo world — press Run to play it, or drag assets in from the left.', { ms: 7000 });
+    await ctx.buildDemo(); ctx.booting = false; cloudBoot(false); ctx.toast('Welcome! This is a demo world — press Run to play it, or drag assets in from the left.', { ms: 7000 });
   };
 }

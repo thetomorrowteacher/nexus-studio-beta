@@ -42,8 +42,8 @@ export function initDock(ctx) {
   [['left', 'left'], ['right', 'right'], ['bottom', 'code']].forEach(([id, side]) => { const nav = document.querySelector(`#${id} > .tabs`); if (!nav) return;
     nav.append(h('button', { class: 'icon-only dock-x', title: 'Close this panel', 'aria-label': 'Close this panel', onclick: e => { e.stopPropagation(); st[side] = false; if (side === 'right') st.closedRight = true; apply(); } }, icon('close'))); });
   // the menus fold into one button
-  const menus = h('div', { id: 'menus' }), mb = h('button', { id: 'btn-menu', class: 'icon-only', title: 'Menu: File, Edit, View, Add and more', 'aria-label': 'Menu', 'aria-expanded': 'false', onclick: e => { e.stopPropagation(); const o = !menus.classList.contains('open'); menus.classList.toggle('open', o); mb.setAttribute('aria-expanded', String(o)); } },
-    svg('<path d="M4 7h16M4 12h16M4 17h16"/>'));
+  const menus = h('div', { id: 'menus' }), mb = h('button', { id: 'btn-menu', class: 'icon-only', title: 'Menu: File, Edit, View, Add and more', 'aria-label': 'Menu', 'aria-expanded': 'false', onclick: e => { e.stopPropagation(); const o = !menus.classList.contains('open'); if (o) menus.style.left = Math.max(0, Math.min(mb.offsetLeft, (mb.offsetParent ? mb.offsetParent.clientWidth : innerWidth) - 200)) + 'px'; menus.classList.toggle('open', o); mb.setAttribute('aria-expanded', String(o)); } },
+    icon('menu'));
   const first = bar.querySelector('.menu'); if (first) { first.before(mb, menus); bar.querySelectorAll(':scope > .menu').forEach(m => menus.append(m)); }
   const shut = () => { menus.classList.remove('open'); mb.setAttribute('aria-expanded', 'false'); };
   document.addEventListener('click', e => { if (!menus.contains(e.target) || e.target.closest('.menu-pop [role^="menuitem"]')) shut(); });

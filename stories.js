@@ -131,8 +131,11 @@ export function initStories(ctx) {
 
   // a ready-to-play side-scroller: the fastest way into 2D
   ctx.start2d = () => {
-    ctx.newProject(); $('proj-name').value = 'My 2D Game'; ctx.applyScene('stage2d', { quiet: true });
-    const A = tools(false).A;
+    ctx.newProject(); $('proj-name').value = 'My 2D Game'; ctx.settings.mode2d = true; ctx.applySettings('day'); ctx.settings.scene = 'studio';
+    // built with the 2D level editor: tiles on a grid, a walker to stomp, a checkpoint, lives and a second level to reach
+    const g = ctx.game2d;
+    if (g && g.starter) { const r = g.starter(0); g.starter(2); g.goLevel(r.level || 0); ctx.clearHistory(); bus.emit('changed'); bus.emit('project-loaded'); ctx.toast('2D game ready. Press Run: A and D to move, Space to jump. Stomp the walker, touch the checkpoint, reach the flag for level 2.', { ms: 8000 }); return; }
+    ctx.applyScene('stage2d', { quiet: true }); const A = tools(false).A;
     A('sp_hero', -12, 0, 0); [[-8, 0], [-4, 2], [0, 0], [4, 3.2], [9, 0]].forEach(([x, y]) => A('sp_coin', x, y + .5, 0));
     A('sp_brick', -4, 1, 0); A('sp_cloudstep', 4, 2.4, 0); A('sp_spike', 6.5, 0, 0); A('sp_flag', 14, 0, 0);
     ctx.clearHistory(); bus.emit('changed'); bus.emit('project-loaded');

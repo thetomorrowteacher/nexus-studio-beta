@@ -15,7 +15,7 @@ export function initBlocks(Blockly, ctx) {
   const Order = Blockly.JavaScript.Order || gen.ORDER || {};
   const O = { NONE: Order.NONE ?? 99, ATOMIC: Order.ATOMIC ?? 0, CALL: Order.FUNCTION_CALL ?? 2, AWAIT: Order.AWAIT ?? 4 };
   gen.INFINITE_LOOP_TRAP = 'await __loop();\n';
-  gen.addReservedWords('obj,wait,frame,broadcast,broadcastAndWait,spawn,sound,note,message,win,lose,restart,getScore,setScore,addScore,getTimer,startTimer,keyDown,touching,ask,narrate,startStory,cameraTo,cameraMode,teleportPlayer,playerSpeed,stopAll,log,random,onStart,onClick,onKey,onTouch,every,onMessage,world,THREE,story,game,__loop');
+  gen.addReservedWords('loseLife,addLife,nextLevel,restartLevel,setCheckpoint,effect,onStomp,onLivesOut,getLives,getLevel,obj,wait,frame,broadcast,broadcastAndWait,spawn,sound,note,message,win,lose,restart,getScore,setScore,addScore,getTimer,startTimer,keyDown,touching,ask,narrate,startStory,cameraTo,cameraMode,teleportPlayer,playerSpeed,stopAll,log,random,onStart,onClick,onKey,onTouch,every,onMessage,world,THREE,story,game,__loop');
   const registry = [];
 
   const dd = list => list.map(x => [x, x]);
@@ -148,6 +148,17 @@ export function initBlocks(Blockly, ctx) {
   def('game', 'g_win', 'you win! {text:T=Mission complete}', 'stmt', ({ v }) => `win(${v('T')});\n`);
   def('game', 'g_lose', 'game over {text:T=Try again}', 'stmt', ({ v }) => `lose(${v('T')});\n`);
   def('game', 'g_restart', 'restart game', 'stmt', () => `restart();\n`);
+  /* 2D levels */
+  def('events', 'ev_stomp', 'when player stomps {obj:OBJ} {do:DO}', 'hat', ({ f, q, s }) => `onStomp(${q(f('OBJ'))}, async () => {\n${s('DO')}});\n`);
+  def('events', 'ev_livesout', 'when lives run out {do:DO}', 'hat', ({ s }) => `onLivesOut(async () => {\n${s('DO')}});\n`);
+  def('game', 'g_loselife', 'lose a life', 'stmt', () => `loseLife();\n`);
+  def('game', 'g_addlife', 'add {num:N=1} lives', 'stmt', ({ v }) => `addLife(${v('N')});\n`);
+  def('game', 'g_nextlevel', 'go to next level', 'stmt', () => `nextLevel();\n`);
+  def('game', 'g_restartlevel', 'restart level', 'stmt', () => `restartLevel();\n`);
+  def('game', 'g_checkpoint', 'set checkpoint here', 'stmt', () => `setCheckpoint();\n`);
+  def('game', 'g_effect', 'play effect {text:T=sparkle}', 'stmt', ({ v }) => `effect(${v('T')});\n`);
+  def('sensing', 'se_lives', 'lives', 'value', () => `getLives()`, { out: 'Number' });
+  def('sensing', 'se_level', 'level number', 'value', () => `getLevel()`, { out: 'Number' });
   def('game', 'g_timer', '{dd:W=start|reset} timer', 'stmt', ({ f }) => `startTimer(${f('W') === 'reset'});\n`);
   def('game', 'g_speed', 'set player speed to {num:N=5}', 'stmt', ({ v }) => `playerSpeed(${v('N')});\n`);
   def('game', 'g_tp', 'teleport player to x {num:X=0} y {num:Y=1} z {num:Z=0}', 'stmt', ({ v }) => `teleportPlayer(${v('X')}, ${v('Y')}, ${v('Z')});\n`);

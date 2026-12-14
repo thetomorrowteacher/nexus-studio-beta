@@ -3,18 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="Nexus Studio: a futuristic creative studio for students: 3D worlds, 2D games, art, design, sound, video, storyboards, scripts, pre- and post-production, with AI helpers.">
 <title>Nexus Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;600&display=swap">
 <link rel="icon" type="image/png" href="nexus-favicon.png">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="engine.css">
-<meta name="nexus-build" content="20261214.1706">
+<!-- hud.css is the one stylesheet: it brings in style.css, engine.css and sound.css as its base layer, then the Nexus HUD
+     tokens, theme and shell on top. The preload lines fetch them early (and tell sound.js its sheet is already here). -->
+<link rel="preload" as="style" href="style.css">
+<link rel="preload" as="style" href="engine.css">
+<link rel="preload" as="style" href="sound.css">
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="ai.css">
+<meta name="nexus-build" content="20261214.2209">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<script src="ttt-bridge.js?b=20261214.1706"></script>
-<script src="ttt-cloudsave.js?b=20261214.1706"></script>
-<script src="ttt-suite.js?b=20261214.1706" defer></script>
+<script src="ttt-bridge.js?b=20261214.2209"></script>
+<script src="ttt-cloudsave.js?b=20261214.2209"></script>
+<script src="ttt-suite.js?b=20261214.2209" defer></script>
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three/build/three.module.js",
@@ -29,10 +35,16 @@
 <script src="./vendor/blockly/msg/en.js"></script>
 </head>
 <body>
+<div id="nx-boot" role="status" aria-label="Nexus Studio is starting">
+  <div class="nx-boot-card" data-hud>
+    <i class="nx-icon" aria-hidden="true"></i><span class="nx-word" aria-hidden="true"></span>
+    <ol class="nx-boot-lines"><li><i></i><span>Renderer online</span></li><li><i></i><span>Project restored</span></li><li><i></i><span>Copilot ready</span></li></ol>
+  </div>
+</div>
 <header id="top">
   <div id="titlebar">
-    <div class="brand"><i class="logo nx-icon" aria-hidden="true"></i><span class="nx-word" role="img" aria-label="Nexus Studio"></span></div>
-    <input id="proj-name" value="My Space Story" spellcheck="false" aria-label="Project name" title="Rename your project">
+    <span id="pages"></span>
+    <input id="proj-name" value="My Space Story" spellcheck="false" aria-label="Project name" title="Rename your project" maxlength="60">
     <div class="menu">
       <button id="btn-file" class="menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="file-pop"><span>File</span></button>
       <div class="menu-pop" id="file-pop" role="menu" hidden>
@@ -43,21 +55,19 @@
         <button id="btn-stl" role="menuitem" data-icon="print" title="An .stl file for 3D printers and slicers"><span>Export for 3D printing (STL)</span></button>
       </div>
     </div>
-    <div class="spacer"></div>
     <div id="runbox">
       <button id="btn-run" class="run" data-icon="play" title="Play your world"><span>Run</span></button>
       <button id="btn-stop" class="danger" data-icon="stop" title="Stop and put everything back (Esc)" hidden><span>Stop</span></button>
     </div>
-    <div class="spacer"></div>
-    <button id="btn-vr" data-icon="headset" title="Enter VR (needs a WebXR headset browser)" hidden><span>VR</span></button>
-    <button id="btn-ar" data-icon="phone" title="Enter AR (needs a WebXR AR device)" hidden><span>AR</span></button>
-    <span id="pages"></span>
-    <button id="btn-learn" data-icon="book" title="Lessons, story worlds and scenes"><span>Learn</span></button>
-    <button id="btn-present" data-icon="expand" title="Fill the screen and play your world"><span>Present</span></button>
-    <button id="btn-share" data-icon="share" title="Share your world"><span>Share</span></button>
-    <button id="btn-collab" class="chip">Multiplayer</button>
-    <button id="btn-theme" data-icon="moon" class="icon-only" title="Switch between light and dark" aria-label="Switch between light and dark"></button>
-    <button id="btn-help" data-icon="help" class="icon-only" title="Help and shortcuts" aria-label="Help"></button>
+    <div id="world-live"><button id="btn-collab" class="chip">Multiplayer</button></div>
+    <div id="world-actions" role="group" aria-label="Learn and share">
+      <button id="btn-learn" data-icon="cap" title="Lessons, story worlds and scenes"><span>Learn</span></button>
+      <button id="btn-present" data-icon="expand" title="Fill the screen and play your world"><span>Present</span></button>
+      <button id="btn-share" data-icon="share" title="Share your world"><span>Share</span></button>
+      <button id="btn-vr" data-icon="headset" title="Enter VR (needs a WebXR headset browser)" hidden><span>VR</span></button>
+      <button id="btn-ar" data-icon="phone" title="Enter AR (needs a WebXR AR device)" hidden><span>AR</span></button>
+      <button id="btn-help" data-icon="help" title="How Nexus Studio works"><span>Help</span></button>
+    </div>
     <input type="file" id="file-in" multiple hidden>
   </div>
   <div id="ribbon" role="toolbar" aria-label="Build tools">
@@ -101,6 +111,7 @@
         <button class="tool" id="v-top" data-icon="topview" title="Look straight down, like a map"><span>Top</span></button>
       </div>
     </div>
+    <span class="nx-slot" data-slot="ai"></span>
     <div id="ribbon-play"><b>Playing.</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · drag to look · <kbd>Esc</kbd> stop and edit</div>
   </div>
 </header>
@@ -118,7 +129,7 @@
   <div id="center">
     <div id="viewport">
       <canvas id="gl"></canvas>
-      <div id="vp-badge">BUILD MODE</div>
+      <div id="vp-badge" class="nx-chip" data-tone="info">Build mode</div>
       <div id="coach" hidden><b>Start here</b><ol><li><i>1</i>Click an asset on the left to add it to your world.</li><li><i>2</i>Give it a job with Blocks, Vibe or JavaScript below.</li><li><i>3</i>Press Run to play. Press Stop to keep building.</li></ol><button id="coach-ok" class="primary">Got it</button></div>
       <div id="drop-hint"><div>Drop 3D files here<small>glb · gltf · obj · fbx · stl · ply · dae · 3ds · 3mf · amf · usdz · wrl · vtk · pcd · xyz · lwo · vox · svg · kmz · png/jpg</small></div></div>
       <div id="hud"><span id="hud-score" class="chip"></span><span id="hud-items" class="chip"></span><span id="hud-timer" class="chip"></span></div>
@@ -162,12 +173,18 @@
 </div>
 <footer id="status">
   <div id="st-tip"></div>
+  <div class="nx-status" id="st-read"></div>
   <div class="tt-prototype" aria-hidden="true"></div>
-  <div id="st-info"><span id="st-sel"></span><span id="st-count"></span></div>
+  <div id="st-info" hidden><span id="st-sel"></span><span id="st-count"></span></div>
 </footer>
 <div id="modal" hidden><div id="modal-card"></div></div>
+<div id="nx-tray" hidden></div>
+<div id="nx-layer"></div>
 <script type="module" src="main.js"></script>
 <script type="module" src="engine.js"></script>
 <script type="module" src="plus.js"></script>
+<script type="module" src="review.js"></script>
+<script type="module" src="hud.js"></script>
+<script type="module" src="ai.js"></script>
 </body>
 </html>

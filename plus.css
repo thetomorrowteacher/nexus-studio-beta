@@ -2,7 +2,7 @@
    skin tokens from style.css (navy surfaces, the cyan-to-violet gradient, glass panels), so a skin change carries over. */
 
 /* shared: floating glass panels and chips */
-.plus-panel{position:fixed;z-index:95;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+.plus-panel{position:fixed;z-index:95;background:var(--glass);
   border:1px solid var(--line2);border-radius:var(--r3);box-shadow:var(--rail-shadow,var(--shadow));color:var(--tx);
   font:var(--t-md)/1.45 var(--f-body);padding:var(--sp3);background-image:var(--circuit-faint,none);background-size:420px}
 .plus-panel[hidden]{display:none}

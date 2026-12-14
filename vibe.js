@@ -76,6 +76,16 @@ def('Flow', 'broadcast {S}', (a, h) => `broadcast(${h.s(a[0])});`, 'broadcast "o
 def('Flow', 'stop all', () => 'stopAll();');
 def('Flow', '(?:do|run|call) {ID}', (a, h) => `await ${h.proc(a[0])}();`, 'do celebrate      (runs a  "to celebrate"  routine)');
 // game
+// Side-scroller sentences. The runtime functions arrive with the 2D game engine; until then each line logs instead of stopping the program.
+const g2 = (call, name) => `(typeof ${name} === 'function' ? ${call} : log(${JSON.stringify('This needs the 2D game engine: ' + name)}));`;
+def('Game', 'lose (?:a|one|1) life', () => g2('loseLife()', 'loseLife'), 'lose a life');
+def('Game', 'add (?:a|one|1) life', () => g2('addLife(1)', 'addLife'), 'add a life');
+def('Game', 'add {N} lives', (a, h) => g2(`addLife(${h.n(a[0])})`, 'addLife'));
+def('Game', '(?:go to )?(?:the )?next level', () => g2('nextLevel()', 'nextLevel'), 'go to next level');
+def('Game', 'restart (?:the |this )?level', () => g2('restartLevel()', 'restartLevel'), 'restart level');
+def('Game', 'set (?:a )?checkpoint(?: here)?', () => g2('setCheckpoint()', 'setCheckpoint'), 'set checkpoint here');
+def('Game', 'play effect {S}', (a, h) => g2(`effect(${h.s(a[0])})`, 'effect'), 'play effect "sparkle"');
+def('Game', 'play effect ([a-z][a-z ]{0,30})', (a) => g2(`effect(${JSON.stringify(a[0].trim())})`, 'effect'));
 def('Game', 'add {N} to score', (a, h) => `addScore(${h.n(a[0])});`, 'add 1 to score');
 def('Game', '(?:take|subtract) {N} from score', (a, h) => `addScore(-(${h.n(a[0])}));`);
 def('Game', 'set score to {N}', (a, h) => `setScore(${h.n(a[0])});`);
@@ -101,6 +111,10 @@ const ev = (pat, fn, ex) => E.push({ re: toRe(pat), fn, ex });
 ev('when (?:the )?game starts|when play starts|at start', () => `onStart(async () => {`, 'when game starts');
 ev('when {O} (?:is |gets )?clicked', (a, h) => `onClick(${JSON.stringify(h.name(a[0]))}, async () => {`, 'when Robo is clicked');
 ev('when key (\\w+) is pressed|when (\\w+) key is pressed|when (\\w+) is pressed', (a) => `onKey(${JSON.stringify(a.find(Boolean))}, async () => {`, 'when key space is pressed');
+const g2ev = (name, args) => `(typeof ${name} === 'function' ? ${name} : () => log(${JSON.stringify('This needs the 2D game engine: ' + name)}))(${args}async () => {`;
+ev('when {O} stomps (?:on )?(?:anything|an enemy|any enemy)', (a, h) => g2ev('onStomp', '"anything", '));
+ev('when {O} stomps (?:on )?{O}', (a, h) => g2ev('onStomp', JSON.stringify(h.name(a[1])) + ', '), 'when player stomps Slime');
+ev('when (?:the |all )?lives run out', () => g2ev('onLivesOut', ''), 'when lives run out');
 ev('when {O} touches anything', (a, h) => `onTouch(${JSON.stringify(h.name(a[0]))}, "anything", async () => {`);
 ev('when {O} touches {O}', (a, h) => `onTouch(${JSON.stringify(h.name(a[0]))}, ${JSON.stringify(h.name(a[1]))}, async () => {`, 'when player touches Energy Coin');
 ev('every second', () => `every(1, async () => {`);
@@ -248,7 +262,7 @@ export function compileVibe(src, world) {
       if (m) { if (!n.children.length) throw new VibeError('A routine needs indented lines under it'); procJs += `async function p_${m[1]}() {\n${block(n.children, { top: false })}}\n`; continue; }
       const head = E.find(e => e.re.test(T.t));
       if (head) { const a = head.re.exec(T.t).slice(1); if (!n.children.length) throw new VibeError('This event needs indented lines under it'); js += head.fn(a, H(T)) + '\n' + block(n.children, { top: false }) + '});\n'; continue; }
-      if (/^when\b|^every\b/.test(T.t)) throw new VibeError('I don\'t know that kind of event', 'Events I know: when game starts · when X is clicked · when key K is pressed · when A touches B · every N seconds · when I hear "msg" · when story reaches "beat" · when all coins collected · when player gets hurt');
+      if (/^when\b|^every\b/.test(T.t)) throw new VibeError('I don\'t know that kind of event', 'Events I know: when game starts · when X is clicked · when key K is pressed · when A touches B · every N seconds · when I hear "msg" · when story reaches "beat" · when all coins collected · when player gets hurt · when player stomps X · when lives run out');
       loose.push(n);
     } catch (e) { fail(n, e instanceof VibeError ? e : new VibeError(e.message)); }
   }

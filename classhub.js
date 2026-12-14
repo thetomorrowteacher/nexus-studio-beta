@@ -9,8 +9,11 @@
 //   classes/<CODE>/members/<uid>      { name, at }
 //   classes/<CODE>/subs/<aid>__<uid>  { aid, uid, name, status: working|submitted|returned, n, size, feedback, flags, talks, at }
 //   classes/<CODE>/files/<aid>__<uid>~<i>  the turned-in project, in 80 KB pieces
+//   classes/<CODE>/pubs/<id>          { id, requester, name, cls, title, kind, hash, state: pending|approved|sentback|unpublished, approver, comment, at, decidedAt, slug }
+//                                     a request to publish a site. Only the class teacher can approve; nothing is public without this record.
 //   classes/<CODE>/live/<uid>         { name, pg, thumb, at }   (written every 20 s while a student has the class open)
 import { h } from './ui.js';
+import { askConfirm, askPrompt } from './commands.js';
 import { LESSONS } from './learn.js';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -59,7 +62,7 @@ export function initClassHub(ctx) {
   async function open(code) {
     const s = await C(code).get(); if (!s.exists) { forget(code); return ctx.toast('That class is gone.', { err: true }); }
     const d = s.data(); cur = { code, role: d.teacher === uid ? 'teacher' : 'student', doc: d };
-    if (unsubClass) unsubClass(); unsubClass = C(code).onSnapshot(x => { if (cur && cur.code === code && x.exists) { cur.doc = x.data(); if (view.open && view.tab !== 'new') view.draw(); } }, () => {});
+    if (unsubClass) unsubClass(); unsubClass = C(code).onSnapshot(x => { if (cur && cur.code === code && x.exists) { cur.doc = x.data(); if (view.open && view.tab !== 'new' && view.tab !== 'pubs') view.draw(); } }, () => {});
     startLive(); plus.refreshButtons(); bus.emit('class-state'); view.show();
   }
   function leaveView() { if (unsubClass) unsubClass(); unsubClass = null; cur = null; clearInterval(liveTimer); plus.refreshButtons(); bus.emit('class-state'); }
@@ -80,18 +83,26 @@ export function initClassHub(ctx) {
 
   /* ---------- turning work in ---------- */
   const subId = (aid, who) => aid + '__' + who;
-  async function turnIn(a) {
-    if (!cur) return; ctx.toast('Turning in “' + a.title + '”…');
-    let json; try { json = JSON.stringify(await ctx.serializeProject({ glb: false })); } catch (e) { return ctx.toast('Could not pack up your work.', { err: true }); }
-    if (json.length > MAX) return ctx.toast('This work is too big to turn in. Remove a long sound, a video or a large picture and try again.', { err: true, ms: 8000 });
+  // extra (optional): { title, format, tags, note, name } from the Post-Production area. It is kept on the turn-in record.
+  async function turnIn(a, extra) {
+    if (!cur || !db) return { ok: false, note: 'Join a class first.' }; ctx.toast('Turning in “' + a.title + '”…');
+    let proj; try { proj = await ctx.serializeProject({ glb: false }); } catch (e) { ctx.toast('Could not pack up your work.', { err: true }); return { ok: false, note: 'Could not pack up your work.' }; }
+    const json = JSON.stringify(proj);
+    if (json.length > MAX) { ctx.toast('This work is too big to turn in. Remove a long sound, a video or a large picture and try again.', { err: true, ms: 8000 }); return { ok: false, note: 'This work is too big to turn in.' }; }
     const id = subId(a.id, uid), n = Math.ceil(json.length / CHUNK);
+    // Keep the turned-in version. The review pack does it when it is installed; otherwise the Class Hub keeps its own copy in this browser and notes it in the project.
+    let kept = false; if (ctx.review && ctx.review.onTurnIn) { try { ctx.review.onTurnIn(a); kept = true; } catch (e) { kept = false; } }
+    if (!kept) { try { if (ctx.mediaStore) await ctx.mediaStore.put('turnin:' + cur.code + ':' + id, json); } catch (e) { /* the class copy below is the one that matters */ }
+      const list = Array.isArray(plus.data.turnIns) ? plus.data.turnIns : (plus.data.turnIns = []); list.unshift({ aid: a.id, title: String(a.title || '').slice(0, 80), code: cur.code, at: Date.now(), size: json.length, status: 'Needs review' }); list.length = Math.min(list.length, 20); bus.emit('changed'); }
     const talk = (plus.data.talkLog || []); const flags = talk.filter(t => t.flagged).length;
+    const cut = (v, m) => String(v ?? '').slice(0, m), att = extra ? { title: cut(extra.title, 80), format: cut(extra.format, 40), tags: (Array.isArray(extra.tags) ? extra.tags : []).slice(0, 8).map(t => cut(t, 24)), note: cut(extra.note, 400), name: cut(extra.name, 80) } : null;
     try {
       for (let i = 0; i < n; i++) await db.doc('classes/' + cur.code + '/files/' + id + '~' + i).set({ c: json.slice(i * CHUNK, (i + 1) * CHUNK) });
-      await db.doc('classes/' + cur.code + '/subs/' + id).set({ aid: a.id, uid, name: nameNow(), status: 'submitted', n, size: json.length, talks: talk.length, flags, at: Date.now() });
+      const rec = { aid: a.id, uid, name: nameNow(), status: 'submitted', n, size: json.length, talks: talk.length, flags, at: Date.now() }; if (att) rec.attach = att;
+      await db.doc('classes/' + cur.code + '/subs/' + id).set(rec);
       ctx.toast('Turned in. Your teacher can see it now.');
-    } catch (e) { return ctx.toast('Could not turn it in. Try again in a moment.', { err: true }); }
-    view.draw();
+    } catch (e) { ctx.toast('Could not turn it in. Try again in a moment.', { err: true }); return { ok: false, note: 'Could not turn it in. Try again in a moment.' }; }
+    if (view.open) view.draw(); return { ok: true, note: 'Turned in to “' + a.title + '”.' };
   }
   async function takeBack(a) { try { await db.doc('classes/' + cur.code + '/subs/' + subId(a.id, uid)).update({ status: 'working', at: Date.now() }); ctx.toast('Taken back. Turn it in again when it is ready.'); } catch (e) { ctx.toast('Could not take it back.', { err: true }); } view.draw(); }
   async function loadWork(code, sub) {
@@ -99,8 +110,8 @@ export function initClassHub(ctx) {
     return JSON.parse(parts.join(''));
   }
   async function openWork(sub, a) {
-    if (!confirm('Open ' + sub.name + '’s work? It replaces what is open now. Save your own work first if you need it.')) return;
-    try { const p = await loadWork(cur.code, sub); await ctx.loadProject(p, { quiet: true }); ctx.closeModal(); if (a && a.studio) ctx.goStudio(a.studio); ctx.toast('Showing ' + sub.name + '’s work for “' + (a ? a.title : '') + '”.'); }
+    if (!await askConfirm(ctx, 'It replaces what is open now. Save your own work first if you need it.', { title: 'Open ' + sub.name + '’s work?', ok: 'Open' })) return;
+    try { const p = await loadWork(cur.code, sub); await ctx.loadProject(p, { quiet: true }); ctx.classHub.openSub = { code: cur.code, id: subId(sub.aid, sub.uid), name: sub.name, aid: sub.aid }; /* the review pack pins the teacher's comments to this piece of work */ ctx.closeModal(); if (a && a.studio) ctx.goStudio(a.studio); ctx.toast('Showing ' + sub.name + '’s work for “' + (a ? a.title : '') + '”.'); }
     catch (e) { ctx.toast('Could not open that work.', { err: true }); }
   }
   async function startAssignment(a) {
@@ -109,6 +120,48 @@ export function initClassHub(ctx) {
     try { const s = await db.doc('classes/' + cur.code + '/subs/' + subId(a.id, uid)).get(); if (!s.exists) await db.doc('classes/' + cur.code + '/subs/' + subId(a.id, uid)).set({ aid: a.id, uid, name: nameNow(), status: 'working', at: Date.now() }); } catch (e) { /* optional */ }
     ctx.toast('“' + a.title + '”: when it is ready, open Class and press Turn in.', { ms: 7000 });
   }
+
+
+  /* ---------- requests to publish (O11 J): a student asks, the class teacher approves or sends back ---------- */
+  // Nothing here hosts a page. It keeps the approval record that a publisher must check before it makes anything public.
+  const rnd = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''); };
+  const P = id => db.doc('classes/' + cur.code + '/pubs/' + id);
+  const isTeacher = () => !!(cur && uid && cur.doc && cur.doc.teacher === uid);
+  const pubsOf = async () => { try { const s = await db.collection('classes/' + cur.code + '/pubs').get(); return s.docs.map(d => d.data()).filter(Boolean).sort((a, b) => (b.at || 0) - (a.at || 0)); } catch (e) { return []; } };
+  const publish = {
+    isTeacher,
+    async request(o = {}) {
+      await connect(); if (!db || !uid || !cur || !o.hash) return null;
+      const id = 'p' + Date.now().toString(36) + rnd(4);
+      const rec = { id, requester: uid, name: nameNow(), cls: cur.code, title: String(o.title || 'Untitled').slice(0, 80), kind: String(o.kind || 'site').slice(0, 20), hash: String(o.hash).slice(0, 128), state: 'pending', approver: null, comment: '', at: Date.now(), decidedAt: null, slug: rnd(20) };
+      try { await P(id).set(rec); } catch (e) { return null; }
+      bus.emit('publish-state', rec); return { id, state: 'pending' };
+    },
+    async mine() { await connect(); if (!db || !uid || !cur) return []; return (await pubsOf()).filter(r => r.requester === uid); },
+    async pending() { await connect(); if (!db || !isTeacher()) return []; return (await pubsOf()).filter(r => r.state === 'pending'); },
+    async all() { await connect(); if (!db || !isTeacher()) return []; return pubsOf(); },
+    async get(id) { await connect(); if (!db || !cur) return null; try { const s = await P(id).get(); return s.exists ? s.data() : null; } catch (e) { return null; } },
+    async approve(id) {
+      await connect(); if (!db || !isTeacher()) return false;
+      try { const s = await P(id).get(); if (!s.exists) return false; const r = s.data(); if (!r.hash || r.state !== 'pending') return false;
+        await P(id).update({ state: 'approved', approver: uid, decidedAt: Date.now(), comment: '' }); bus.emit('publish-state', { ...r, state: 'approved' }); return true; } catch (e) { return false; }
+    },
+    async sendBack(id, comment) {
+      await connect(); if (!db || !isTeacher()) return false;
+      try { await P(id).update({ state: 'sentback', approver: uid, decidedAt: Date.now(), comment: String(comment || '').slice(0, 400) }); bus.emit('publish-state', { id, state: 'sentback' }); return true; } catch (e) { return false; }
+    },
+    // the teacher can take any site down; the student can take their own down
+    async unpublish(id) {
+      await connect(); if (!db || !cur || !uid) return false;
+      try { const s = await P(id).get(); if (!s.exists) return false; const r = s.data(); if (!isTeacher() && r.requester !== uid) return false;
+        await P(id).update({ state: 'unpublished', decidedAt: Date.now() }); bus.emit('publish-state', { ...r, state: 'unpublished' }); return true; } catch (e) { return false; }
+    },
+    // an edit after approval: the version no longer matches, so it goes back to a draft that needs a new request
+    async edited(id, hash) { const r = await publish.get(id); if (!r || r.requester !== uid || r.state !== 'approved' || r.hash === hash) return false; try { await P(id).update({ state: 'unpublished', decidedAt: Date.now(), comment: 'Edited after approval. Ask again to publish the new version.' }); return true; } catch (e) { return false; } },
+    // true only with a full approval record for exactly this version
+    isApproved: (r, hash) => !!(r && r.state === 'approved' && r.approver && r.decidedAt && r.hash && r.hash === hash),
+  };
+  const PUB_ST = { pending: 'Waiting', approved: 'Approved', sentback: 'Sent back', unpublished: 'Not public' };
 
   /* ---------- the Class Hub window ---------- */
   const view = { open: false, tab: 'work', sel: null };
@@ -145,12 +198,12 @@ export function initClassHub(ctx) {
           a.notes ? h('p', null, a.notes) : null, a.lesson ? h('p', { class: 'hint' }, 'Starts with the lesson “' + ((LESSONS.find(l => l.id === a.lesson) || {}).title || a.lesson) + '”.') : null,
           s && s.feedback ? h('p', { class: 'ch-fb' }, h('b', null, 'Feedback: '), s.feedback) : null,
           h('div', { class: 'btns' }, h('button', { onclick: () => startAssignment(a) }, st === 'new' ? 'Start' : 'Go to ' + studioName(a.studio)),
-            st === 'submitted' ? h('button', { onclick: () => takeBack(a) }, 'Take back') : h('button', { class: 'primary', onclick: () => turnIn(a) }, st === 'returned' ? 'Turn in again' : 'Turn in')))); });
+            st === 'submitted' ? h('button', { onclick: () => takeBack(a) }, 'Take back') : h('button', { class: 'primary', onclick: () => turnIn(a) }, st === 'returned' ? 'Turn in again' : 'Turn in'), st !== 'submitted' ? h('button', { class: 'ai', 'data-ai': 'critique', 'data-ai-arg': a.studio || '', title: 'Claude reads your project and gives feedback before your teacher sees it' }, 'Check before you turn in') : null))); });
       body.append(h('div', { class: 'btns mp-foot' }, h('button', { onclick: () => { forget(cur.code); leaveView(); view.draw(); } }, 'Leave class'), h('button', { onclick: view.close }, 'Close')));
       return show(body);
     }
     // teacher
-    const tabs = h('div', { class: 'sh-tabs', role: 'tablist' }, ...[['work', 'Assignments'], ['live', 'Live view'], ['new', 'New assignment']].map(([id, t]) => h('button', { role: 'tab', 'aria-selected': String(view.tab === id), class: view.tab === id ? 'on' : '', onclick: () => { view.tab = id; view.sel = null; view.draw(); } }, t)));
+    const tabs = h('div', { class: 'sh-tabs', role: 'tablist' }, ...[['work', 'Assignments'], ['live', 'Live view'], ['pubs', 'Publish requests'], ['new', 'New assignment']].map(([id, t]) => h('button', { role: 'tab', 'aria-selected': String(view.tab === id), class: view.tab === id ? 'on' : '', onclick: () => { view.tab = id; view.sel = null; view.draw(); } }, t)));
     body.append(tabs); const pane = h('div', { class: 'ch-pane' }); body.append(pane, foot);
     if (view.tab === 'new') {
       const t = h('input', { type: 'text', placeholder: 'Title, for example My first animated short', maxLength: 60, 'aria-label': 'Title' });
@@ -164,6 +217,19 @@ export function initClassHub(ctx) {
       return show(body);
     }
     const [members, subs] = await Promise.all([membersOf(cur.code), subsOf(cur.code)]);
+    if (view.tab === 'pubs') {
+      const list = await publish.all();
+      pane.append(h('p', { class: 'hint' }, 'Students ask here before a site can have a public link. Open the work to check it first. You can take a site down at any time.'));
+      if (!list.length) pane.append(h('p', null, 'No requests yet.'));
+      list.forEach(r => { const act = async (fn, msg) => { const ok = await fn(); ctx.toast(ok ? msg : 'That did not save. Try again.', ok ? undefined : { err: true }); view.draw(); };
+        pane.append(h('div', { class: 'ch-card' }, h('div', { class: 'ch-row' }, h('b', null, r.title || 'Untitled'), h('span', { class: 'ch-tag' }, r.name || 'Student'), h('span', { class: 'ch-st ' + (r.state === 'approved' ? 'returned' : r.state === 'pending' ? 'submitted' : 'working') }, PUB_ST[r.state] || r.state), h('span', { class: 'mp-small' }, ago(r.at))),
+          r.comment ? h('p', { class: 'ch-fb' }, h('b', null, 'Note: '), r.comment) : null,
+          h('div', { class: 'btns' },
+            r.state === 'pending' ? h('button', { class: 'primary', onclick: () => act(() => publish.approve(r.id), 'Approved.') }, 'Approve') : null,
+            r.state === 'pending' || r.state === 'approved' ? h('button', { onclick: async () => { const c = await askPrompt(ctx, 'Send back to ' + (r.name || 'the student'), { label: 'What should change?', multiline: true, maxLength: 400, ok: 'Send back' }); if (c == null) return; act(() => publish.sendBack(r.id, c), 'Sent back.'); } }, 'Send back') : null,
+            r.state === 'approved' ? h('button', { onclick: () => act(() => publish.unpublish(r.id), 'Taken down.') }, 'Unpublish') : null))); });
+      return show(body);
+    }
     if (view.tab === 'live') {
       const grid = h('div', { class: 'ch-live' }); pane.append(h('p', { class: 'hint' }, members.length + ' students. Pictures update about every 20 seconds while a student has the class open.'), grid);
       const fill = async () => { const lv = await liveOf(cur.code); grid.replaceChildren(...(members.length ? members : [{ name: 'No students yet', uid: '' }]).map(m => { const l = lv.find(x => x.uid === m.uid); const on = l && Date.now() - l.at < 60000;
@@ -176,7 +242,7 @@ export function initClassHub(ctx) {
       const ss = subs.filter(s => s.aid === a.id), done = ss.filter(s => s.status !== 'working').length, total = Math.max(members.length, ss.length);
       const card = h('div', { class: 'ch-card' }, h('div', { class: 'ch-row' }, h('b', null, a.title), h('span', { class: 'ch-tag' }, studioName(a.studio)), h('span', { class: 'mp-small' }, done + ' of ' + total + ' turned in'),
         h('button', { onclick: () => { view.sel = view.sel === a.id ? null : a.id; view.draw(); } }, view.sel === a.id ? 'Hide' : 'Review'),
-        h('button', { title: 'Remove this assignment', onclick: async () => { if (!confirm('Remove “' + a.title + '”? Turned-in work stays saved.')) return; const nd = { ...(cur.doc.assigns || {}) }; delete nd[a.id]; await C(cur.code).update({ assigns: nd }); cur.doc.assigns = nd; view.draw(); } }, 'Remove')),
+        h('button', { title: 'Remove this assignment', onclick: async () => { if (!await askConfirm(ctx, 'Turned-in work stays saved.', { title: 'Remove “' + a.title + '”?', ok: 'Remove', danger: true })) return; const nd = { ...(cur.doc.assigns || {}) }; delete nd[a.id]; await C(cur.code).update({ assigns: nd }); cur.doc.assigns = nd; view.draw(); } }, 'Remove')),
         h('div', { class: 'ch-bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done }, h('i', { style: 'width:' + (total ? Math.round(done / total * 100) : 0) + '%' })));
       if (view.sel === a.id) {
         const rows = members.map(m => ss.find(s => s.uid === m.uid) || { uid: m.uid, name: m.name, status: 'new' }); ss.forEach(s => { if (!rows.find(r => r.uid === s.uid)) rows.push(s); });
@@ -207,6 +273,9 @@ export function initClassHub(ctx) {
 
   // pick the last class back up
   (async () => { const last = ls.get()[0]; if (!last) return; await connect(); if (!db || !uid) return; for (let i = 0; i < 100 && ctx.booting !== false; i++) await new Promise(r => setTimeout(r, 100));
-    try { const s = await C(last.code).get(); if (s.exists) { const d = s.data(); cur = { code: last.code, role: d.teacher === uid ? 'teacher' : 'student', doc: d }; unsubClass = C(last.code).onSnapshot(x => { if (cur && x.exists) { cur.doc = x.data(); if (view.open && view.tab !== 'new') view.draw(); } }, () => {}); startLive(); plus.refreshButtons(); bus.emit('class-state'); } } catch (e) { /* offline */ } })();
-  ctx.classHub = { open: () => view.show(), get current() { return cur; } };
+    try { const s = await C(last.code).get(); if (s.exists) { const d = s.data(); cur = { code: last.code, role: d.teacher === uid ? 'teacher' : 'student', doc: d }; unsubClass = C(last.code).onSnapshot(x => { if (cur && x.exists) { cur.doc = x.data(); if (view.open && view.tab !== 'new' && view.tab !== 'pubs') view.draw(); } }, () => {}); startLive(); plus.refreshButtons(); bus.emit('class-state'); } } catch (e) { /* offline */ } })();
+  ctx.classHub = { open: () => view.show(), get current() { return cur; }, get db() { return db; }, get uid() { return uid; }, subId, openSub: null, publish,
+    // for the Post-Production area: the assignments this student can turn in to, and a way to turn in with a title, format, tags and a note
+    tasks() { if (!cur || cur.role !== 'student') return []; return Object.values(cur.doc.assigns || {}).filter(Boolean).sort((a, b) => a.at - b.at).map(a => ({ id: a.id, title: a.title, meta: (a.studio ? a.studio : 'any studio') + ' · ' + (cur.doc.name || 'Class'), studio: a.studio || null, due: a.due || null, brief: a.notes || '' })); },
+    async attach(taskId, o = {}) { if (!cur || cur.role !== 'student') return { ok: false, note: 'Join a class to turn work in.' }; const a = (cur.doc.assigns || {})[taskId]; if (!a) return { ok: false, note: 'That assignment is no longer set.' }; return turnIn(a, o); } };
 }

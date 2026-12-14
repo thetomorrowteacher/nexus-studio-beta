@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { ASSETS, CATEGORIES, MATERIAL_PRESETS, procTexture } from './assets.js';
 import { initBlocks } from './blocks.js';
+import { icon } from './chrome.js';
+import { initHud } from './hud.js';
 
 // replaceChildren and append turn null into the text "null"; many callers pass `cond ? node : null`, so drop empty values here once.
 for (const m of ['replaceChildren', 'append']) { const base = Element.prototype[m]; Element.prototype[m] = function (...a) { return base.apply(this, a.filter(x => x != null && x !== false)); }; }
@@ -18,6 +20,7 @@ const deg = r => +(r * 180 / Math.PI).toFixed(2), rad = d => d * Math.PI / 180;
 
 export function buildUI(ctx) {
   const { $, bus } = ctx;
+  initHud(ctx);   // ctx.hud and ctx.shortcuts exist before any studio is built
   bus.on('select', () => { ctx.matTarget = -1; });
 
   /* ---------- tabs ---------- */
@@ -101,12 +104,12 @@ export function buildUI(ctx) {
     h('i', { style: `background:${presetDot(p)};${p.opacity < 1 ? 'opacity:.7;' : ''}${p.emissive && p.ei > 1 ? `box-shadow:0 0 10px ${p.color}` : ''}` }), p.name)));
 
   /* ================= OUTLINER ================= */
-  const ROLE_ICON = { player: '🧍', collectible: '◆', hazard: '⚠', goal: '⚑', trigger: '◎', solid: '▣', ground: '▭' };
+  const ROLE_ICON = { player: 'person', collectible: 'star', hazard: 'warn', goal: 'flag', trigger: 'target', solid: 'cube', ground: 'grid' };
   function drawOutliner() {
     const el = $('outliner'); el.innerHTML = ''; const f = $('out-search').value.trim().toLowerCase(); const sel = ctx.getSelected(); const list = ctx.things().filter(o => !f || o.name.toLowerCase().includes(f));
     if (!list.length) el.append(h('div', { class: 'empty' }, f ? 'No matches' : 'The world is empty.', h('br'), 'Add things from the Assets tab.'));
     list.forEach(o => el.append(h('div', { class: 'orow' + (o === sel ? ' sel' : ''), onclick: () => ctx.select(o), ondblclick: () => ctx.focus(o) },
-      h('span', { title: o.name }, (ROLE_ICON[o.userData.role] || '•') + ' ' + o.name), o.userData.imported ? h('em', { class: 'tag' }, 'imported') : null,
+      h('span', { title: o.name, class: 'out-name' }, icon(ROLE_ICON[o.userData.role] || 'cube'), o.name), o.userData.imported ? h('em', { class: 'tag' }, 'imported') : null,
       h('button', { title: 'Show / hide', 'aria-label': 'toggle visibility', onclick: e => { e.stopPropagation(); o.visible = !o.visible; bus.emit('changed', o); drawOutliner(); } }, o.visible ? '👁' : '🚫'))));
   }
   $('out-search').oninput = drawOutliner;
@@ -151,7 +154,7 @@ export function buildUI(ctx) {
     root.append(sec('Game', G));
     // behaviours
     const beh = o.userData.beh || []; const B = [];
-    beh.forEach((b, i) => B.push(h('div', { class: 'beh' }, row(b.type, h('button', { 'aria-label': 'Remove behaviour', style: 'margin-left:auto;padding:0 7px', onclick: () => { ctx.setProp(o, 'beh', beh.filter((_, j) => j !== i)); renderInspector(); renderAnimate(); } }, '✕')),
+    beh.forEach((b, i) => B.push(h('div', { class: 'beh' }, row(b.type, h('button', { 'aria-label': 'Remove behaviour', style: 'margin-left:auto;padding:0 7px', onclick: () => { ctx.setProp(o, 'beh', beh.filter((_, j) => j !== i)); renderInspector(); renderAnimate(); } }, icon('close'))),
       ...(BEH_PARAMS[b.type] || []).map(([k, mn, mx, st, d]) => { const r = h('input', { type: 'range', min: mn, max: mx, step: st, value: b[k] ?? d }); const val = h('span', { style: 'width:34px;text-align:right;color:var(--dim)' }, (b[k] ?? d));
         r.oninput = () => { b[k] = +r.value; val.textContent = r.value; }; r.onchange = () => { const nb = JSON.parse(JSON.stringify(beh)); nb[i][k] = +r.value; ctx.setProp(o, 'beh', nb); };
         return row(k, r, val); }),
@@ -214,8 +217,8 @@ export function buildUI(ctx) {
     // imported clips
     const clips = ctx.clipsOf.get(o) || [];
     root.append(sec(`Model animations (${clips.length})`, clips.length ? [
-      ...clips.map(c => h('div', { class: 'row' }, h('button', { onclick: () => { ctx.stopClips(o); ctx.playClip(o, c.name); } }, '▶'), h('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis' }, c.name || '(unnamed)'), h('small', { style: 'color:var(--dim)' }, c.duration.toFixed(1) + 's'))),
-      h('div', { class: 'btns' }, h('button', { onclick: () => ctx.stopClips(o) }, '■ Stop')),
+      ...clips.map(c => h('div', { class: 'row' }, h('button', { onclick: () => { ctx.stopClips(o); ctx.playClip(o, c.name); } }, icon('play')), h('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis' }, c.name || '(unnamed)'), h('small', { style: 'color:var(--dim)' }, c.duration.toFixed(1) + 's'))),
+      h('div', { class: 'btns' }, h('button', { onclick: () => ctx.stopClips(o) }, icon('stop'), 'Stop')),
       row('Play on Run', h('select', { onchange: e => ctx.setProp(o, 'autoClip', e.target.value || undefined) }, h('option', { value: '' }, '— none —'), clips.map(c => h('option', { value: c.name, selected: o.userData.autoClip === c.name }, c.name || '(unnamed)')))),
       h('div', { class: 'hint' }, 'Scripts can start one too: ', h('code', null, `obj("${o.name}").clip("${clips[0].name}")`)),
     ] : [h('div', { class: 'hint' }, 'This object has no built-in animations. Import a rigged glb / fbx / dae to get some, or use behaviours and keyframes.')]));
@@ -229,7 +232,7 @@ export function buildUI(ctx) {
       row('Time', tS, tV),
       h('div', { class: 'btns' }, h('button', { onclick: () => { const t = +tS.value; const nk = keys.filter(k => Math.abs(k.t - t) > .01).concat({ t, p: o.position.toArray(), q: o.quaternion.toArray(), s: o.scale.toArray() }).sort((a, b) => a.t - b.t); ctx.setProp(o, 'keys', nk); renderAnimate(); } }, '● Record key here'),
         h('button', { onclick: () => { ctx.setProp(o, 'keys', []); renderAnimate(); } }, 'Clear keys')),
-      ...keys.map((k, i) => h('div', { class: 'row' }, h('span', { style: 'flex:1' }, `◆ ${k.t.toFixed(2)}s`), h('button', { onclick: () => { tS.value = k.t; tS.oninput(); } }, 'go'), h('button', { 'aria-label': 'Delete keyframe', onclick: () => { ctx.setProp(o, 'keys', keys.filter((_, j) => j !== i)); renderAnimate(); } }, '✕'))),
+      ...keys.map((k, i) => h('div', { class: 'row' }, h('span', { style: 'flex:1' }, `${k.t.toFixed(2)} s`), h('button', { onclick: () => { tS.value = k.t; tS.oninput(); } }, 'go'), h('button', { 'aria-label': 'Delete keyframe', onclick: () => { ctx.setProp(o, 'keys', keys.filter((_, j) => j !== i)); renderAnimate(); } }, icon('close')))),
       row('Play on Run', h('input', { type: 'checkbox', checked: !!kb, disabled: !keys.length, onchange: e => { const nb = beh.filter(b => b.type !== 'keys'); if (e.target.checked) nb.push({ type: 'keys', dur, loop: true }); ctx.setProp(o, 'beh', nb); renderInspector(); renderAnimate(); } })),
       kb ? row('Loop', h('input', { type: 'checkbox', checked: kb.loop !== false, onchange: e => { const nb = JSON.parse(JSON.stringify(beh)); nb.find(b => b.type === 'keys').loop = e.target.checked; ctx.setProp(o, 'beh', nb); } })) : null,
     ]));
@@ -252,12 +255,12 @@ export function buildUI(ctx) {
       h('div', { class: 'btns' }, h('button', { onclick: () => { cams.push({ id: 'cam' + Date.now().toString(36), name: 'View ' + (cams.length + 1), pos: ctx.camera.position.toArray(), target: ctx.controls.target.toArray() }); renderWorld(); bus.emit('changed'); } }, 'Save current view')),
       ...cams.map((c, i) => h('div', { class: 'row' }, h('input', { type: 'text', value: c.name, onchange: e => { c.name = e.target.value; bus.emit('changed'); } }),
         h('button', { title: 'Go to view', onclick: () => { ctx.camera.position.set(...c.pos); ctx.controls.target.set(...c.target); } }, '→'), h('button', { title: 'Update to current view', onclick: () => { c.pos = ctx.camera.position.toArray(); c.target = ctx.controls.target.toArray(); bus.emit('changed'); } }, '⟳'),
-        h('button', { 'aria-label': 'Delete view', title: 'Delete', onclick: () => { cams.splice(i, 1); renderWorld(); bus.emit('changed'); } }, '✕')))]));
+        h('button', { 'aria-label': 'Delete view', title: 'Delete', onclick: () => { cams.splice(i, 1); renderWorld(); bus.emit('changed'); } }, icon('close'))))]));
     root.append(sec('Playing the world', [h('div', { class: 'hint', style: 'line-height:1.6' }, 'Place a ', h('b', null, 'Player Start'), ' to walk around: ', h('kbd', null, 'WASD'), ' move · ', h('kbd', null, 'Space'), ' jump · ', h('kbd', null, 'Shift'), ' run · drag to look · ', h('kbd', null, 'Q/E'), ' turn camera. Without a Player Start you fly with the mouse.'),
       h('div', { class: 'btns' }, h('button', { onclick: () => ctx.startPlay() }, 'Run'), h('button', { onclick: () => helpModal() }, 'Help'))]));
     root.append(sec('Project', [h('div', { class: 'btns' }, h('button', { onclick: () => confirmNew() }, 'New project'), h('button', { onclick: () => ctx.buildDemo() }, 'Load demo world'))]));
   }
-  const confirmNew = () => modal(h('div', null, h('h3', null, 'Start a new world?'), h('p', null, 'Anything unsaved will be lost. Use File, Save project file first if you want to keep it.'), h('div', { class: 'btns' }, h('button', { class: 'danger', onclick: () => { closeModal(); ctx.newProject(); } }, 'Yes, clear everything'), h('button', { onclick: closeModal }, 'Cancel'))));
+  const confirmNew = async () => { if (await ctx.confirm('Anything unsaved will be lost. Use File, Save project file first if you want to keep it.', { title: 'Start a new world?', ok: 'Yes, clear everything', danger: true })) ctx.newProject(); };
   bus.on('settings', () => { /* keep sliders honest when presets change */ });
   renderWorld();
 
@@ -265,8 +268,8 @@ export function buildUI(ctx) {
   const blockApi = ctx.blockApi = initBlocks(window.Blockly, ctx);
   ctx.listCameras = () => ctx.project.cameras.map(c => ({ id: c.id, name: c.name }));
   ctx.listBeats = () => ctx.project.story.beats;
-  const theme = Blockly.Theme.defineTheme('nexus', { name: 'nexus', base: Blockly.Themes.Classic, componentStyles: { workspaceBackgroundColour: '#110f13', toolboxBackgroundColour: '#211d25', toolboxForegroundColour: '#f4ede8', flyoutBackgroundColour: '#2b2630', flyoutForegroundColour: '#f4ede8', flyoutOpacity: .97, scrollbarColour: '#4a4152', scrollbarOpacity: .7, insertionMarkerColour: '#ffffff', insertionMarkerOpacity: .3, cursorColour: '#ff7a3d' } });
-  const ws = ctx.ws = Blockly.inject('blockly', { toolbox: blockApi.toolbox(), renderer: 'zelos', theme, sounds: false, media: '', trashcan: false, grid: { spacing: 24, length: 2, colour: '#2b2630', snap: true }, zoom: { wheel: true, startScale: .85, maxScale: 1.5, minScale: .4, controls: false }, move: { scrollbars: true, drag: true, wheel: false } });
+  const theme = Blockly.Theme.defineTheme('nexus', { name: 'nexus', base: Blockly.Themes.Classic, componentStyles: { workspaceBackgroundColour: '#0b0d18', toolboxBackgroundColour: '#101322', toolboxForegroundColour: '#e6ebff', flyoutBackgroundColour: '#151a2c', flyoutForegroundColour: '#e6ebff', flyoutOpacity: .97, scrollbarColour: '#33406a', scrollbarOpacity: .7, insertionMarkerColour: '#ffffff', insertionMarkerOpacity: .3, cursorColour: '#00d4ff' } });
+  const ws = ctx.ws = Blockly.inject('blockly', { toolbox: blockApi.toolbox(), renderer: 'zelos', theme, sounds: false, media: './blockly-media/', trashcan: false, grid: { spacing: 24, length: 2, colour: '#283050', snap: true }, zoom: { wheel: true, startScale: .85, maxScale: 1.5, minScale: .4, controls: false }, move: { scrollbars: true, drag: true, wheel: false } });
   new ResizeObserver(() => Blockly.svgResize(ws)).observe($('blockly'));
   ws.addChangeListener(e => { if (e.isUiEvent) return; bus.emit('changed'); if (!$('blocks-js').hidden) showJS(); });
   ctx.blocks = { save: () => Blockly.serialization.workspaces.save(ws), load: s => { Blockly.Events.disable(); try { s ? Blockly.serialization.workspaces.load(s, ws) : ws.clear(); } finally { Blockly.Events.enable(); } },
@@ -312,30 +315,75 @@ export function buildUI(ctx) {
       const ch = b.choices || (b.choices = []);
       if (!ch.length) ed.append(row('Then', h('select', { onchange: e => upd('next', e.target.value) }, beatOpts(b.next))));
       ed.append(h('div', { class: 'hint' }, ch.length ? 'Choices (the player picks one):' : 'Or give the player choices:'));
-      ch.forEach((c, i) => ed.append(h('div', { class: 'row' }, h('input', { type: 'text', value: c.label, placeholder: 'choice text', onchange: e => { c.label = e.target.value; bus.emit('changed'); } }), h('select', { onchange: e => { c.goto = e.target.value; bus.emit('changed'); } }, beatOpts(c.goto)), h('button', { 'aria-label': 'Delete choice', onclick: () => { ch.splice(i, 1); bus.emit('changed'); drawStory(); } }, '✕'))));
+      ch.forEach((c, i) => ed.append(h('div', { class: 'row' }, h('input', { type: 'text', value: c.label, placeholder: 'choice text', onchange: e => { c.label = e.target.value; bus.emit('changed'); } }), h('select', { onchange: e => { c.goto = e.target.value; bus.emit('changed'); } }, beatOpts(c.goto)), h('button', { 'aria-label': 'Delete choice', onclick: () => { ch.splice(i, 1); bus.emit('changed'); drawStory(); } }, icon('close')))));
       ed.append(h('div', { class: 'btns' }, ch.length < 4 ? h('button', { onclick: () => { ch.push({ label: 'Choice ' + (ch.length + 1), goto: '' }); bus.emit('changed'); drawStory(); } }, '+ Choice') : null,
-        h('button', { onclick: () => { ctx.startPlay(); } }, '▶ Test story'), h('button', { class: 'danger', onclick: () => { st.beats = st.beats.filter(x => x.id !== b.id); st.beats.forEach(x => { if (x.next === b.id) x.next = ''; (x.choices || []).forEach(c => { if (c.goto === b.id) c.goto = ''; }); }); if (st.start === b.id) st.start = st.beats[0]?.id || ''; bus.emit('changed'); drawStory(); } }, 'Delete beat')));
+        h('button', { onclick: () => { ctx.startPlay(); } }, icon('play'), 'Test story'), h('button', { class: 'danger', onclick: () => { st.beats = st.beats.filter(x => x.id !== b.id); st.beats.forEach(x => { if (x.next === b.id) x.next = ''; (x.choices || []).forEach(c => { if (c.goto === b.id) c.goto = ''; }); }); if (st.start === b.id) st.start = st.beats[0]?.id || ''; bus.emit('changed'); drawStory(); } }, 'Delete beat')));
     }
     root.append(list, ed);
   }
   drawStory();
   ctx.drawStory = drawStory;
 
-  /* ================= HELP / MODAL ================= */
-  function modal(node) { const m = $('modal'); $('modal-card').replaceChildren(node); m.hidden = false; }
-  function closeModal() { $('modal').hidden = true; }
-  $('modal').addEventListener('pointerdown', e => { if (e.target === $('modal')) closeModal(); }); window.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden) closeModal(); });
-  function helpModal() {
-    modal(h('div', null, h('h3', null, 'Nexus Studio: digital media production'),
-      h('p', null, 'One app for every core media pathway, from Entry to Mid to Advanced. Plan in the ', h('b', null, 'Pre-Production Workspace'), ' (Whiteboard, Storyboard, Story & World and Script), then make it in Design, Art, Sound, Video or 3D & Games. Use the studio tabs at the top to move between them.'),
-      h('p', null, 'This is the 3D & Games studio. Everything you place is a real 3D object you can colour, animate, script and then walk around in — on a laptop, a phone, or in a VR / AR headset browser.'),
-      h('h5', null, '1 · Build'), h('p', null, 'Drag from ', h('b', null, 'Assets'), ' into the world, or ', h('b', null, 'Import'), ' your own 3D files (glb, gltf, obj, fbx, stl, ply, dae, 3ds, 3mf, amf, usdz, wrl, vtk, pcd, xyz, lwo, vox, svg, kmz) — drop several files together so textures and .mtl / .bin files are found. Keys: ', h('kbd', null, 'W'), h('kbd', null, 'E'), h('kbd', null, 'R'), ' move/rotate/scale, ', h('kbd', null, 'F'), ' focus, ', h('kbd', null, 'Ctrl+D'), ' duplicate, ', h('kbd', null, 'Del'), ' delete, ', h('kbd', null, 'Ctrl+Z'), ' undo.'),
-      h('h5', null, '2 · Customise'), h('p', null, 'In the Inspector change colour, glow, metalness, opacity or add a texture to the whole object or just one part. The Materials tab has one-click futuristic looks (chrome, hologram, carbon fibre, force field…).'),
-      h('h5', null, '3 · Make it do things'), h('p', null, 'Use ', h('b', null, 'Blocks'), ' (drag-and-drop, like Scratch) or ', h('b', null, 'JavaScript'), '. Both use the same commands, and “View code” shows the JavaScript your blocks write. Set an object’s ', h('b', null, 'Role'), ' (collectible, hazard, goal…) to make a game with no code at all. Behaviours and keyframes live in the Animate tab.'),
-      h('h5', null, '4 · Tell a story'), h('p', null, 'The Story tab chains beats of dialogue with branching choices and camera moves. Blocks can react to any beat.'),
-      h('h5', null, '5 · Share'), h('p', null, 'Everyone with this page open edits the same world live (see the Solo button in the top bar; it shows how many people are here). File, Save project file keeps your work; File, Export world as GLB makes a model any AR viewer opens. VR and AR buttons appear on devices that support WebXR.'),
-      h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: closeModal }, 'Got it'))));
+  /* ================= MODAL, CONFIRM, PROMPT, HELP ================= */
+  // The platform refuses the browser's own alert, confirm and prompt, so every question is asked in the page.
+  const FOCUS = 'button:not(:disabled),[href],input:not(:disabled):not([type=hidden]),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])';
+  const focusables = box => [...box.querySelectorAll(FOCUS)].filter(n => n.offsetParent !== null || n === document.activeElement);
+  const trap = (box, e) => { if (e.key !== 'Tab') return; const f = focusables(box); if (!f.length) { e.preventDefault(); return; } const i = f.indexOf(document.activeElement), last = f.length - 1;
+    if (e.shiftKey ? i <= 0 : i === last || i < 0) { e.preventDefault(); f[e.shiftKey ? last : 0].focus(); } };
+  const layer = () => document.getElementById('nx-layer') || document.body;
+  let back = null;
+  function modal(node, o = {}) {
+    const m = $('modal'), card = $('modal-card'); if (m.hidden) back = document.activeElement;
+    card.replaceChildren(node); card.classList.toggle('wide', !!o.wide); card.setAttribute('aria-label', o.label || node.querySelector?.('h3')?.textContent || 'Dialog'); m.hidden = false;
+    requestAnimationFrame(() => { if (!m.hidden && !card.contains(document.activeElement)) (card.querySelector('[autofocus]') || focusables(card)[0] || card).focus(); });
   }
-  $('btn-help').onclick = helpModal; ctx.modal = modal; ctx.closeModal = closeModal;
+  function closeModal() { const m = $('modal'); if (m.hidden) return; m.hidden = true; const b = back; back = null; if (b && b.isConnected && b.focus) { try { b.focus(); } catch (e) { /* gone */ } } }
+  { const card = $('modal-card'); card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.tabIndex = -1; card.addEventListener('keydown', e => trap(card, e)); }
+  $('modal').addEventListener('pointerdown', e => { if (e.target === $('modal')) closeModal(); });
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden && !document.querySelector('.nx-scrim')) closeModal(); });
+
+  // one question at a time on its own layer, above any open dialog; settles with the answer and puts focus back where it was
+  function ask(build, { danger = false, wide = false } = {}) {
+    return new Promise(res => {
+      const prev = document.activeElement; let done = false;
+      const card = h('div', { class: 'nx-dialog nx-panel' + (wide ? ' wide' : '') + (danger ? ' is-danger' : ''), role: danger ? 'alertdialog' : 'dialog', 'aria-modal': 'true', 'data-hud': '', tabindex: '-1' });
+      const scrim = h('div', { class: 'nx-scrim', onpointerdown: e => { if (e.target === scrim) close(null); } }, card);
+      const close = v => { if (done) return; done = true; scrim.remove(); if (prev && prev.isConnected && prev.focus) { try { prev.focus(); } catch (e) { /* gone */ } } res(v); };
+      card.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(null); } else trap(card, e); e.stopPropagation(); });
+      const first = build(card, close); layer().append(scrim); (first || focusables(card)[0] || card).focus();
+    });
+  }
+  let askId = 0;
+  ctx.confirm = (message, { title, ok = 'OK', cancel = 'Cancel', danger = false } = {}) => ask((card, close) => {
+    const id = 'nx-ask-' + (++askId), yes = h('button', { class: danger ? 'danger' : 'primary', onclick: () => close(true) }, ok), no = h('button', { onclick: () => close(false) }, cancel);
+    card.setAttribute('aria-labelledby', id + (title ? 't' : 'm')); card.setAttribute('aria-describedby', id + 'm');
+    card.append(title ? h('h3', { id: id + 't' }, String(title)) : null, h('p', { id: id + 'm', class: title ? 'nx-dialog-text' : 'nx-dialog-text lead' }, String(message ?? '')), h('div', { class: 'btns' }, no, yes));
+    return danger ? no : yes;
+  }, { danger }).then(v => v === true);
+  ctx.prompt = (title, { label, value = '', placeholder = '', multiline = false, ok = 'OK', maxLength = 400 } = {}) => ask((card, close) => {
+    const id = 'nx-ask-' + (++askId), inp = h(multiline ? 'textarea' : 'input', { class: 'nx-prompt-input', id: id + 'i', maxlength: maxLength, placeholder, value: String(value ?? ''), spellcheck: 'true', 'aria-labelledby': id + 't' + (label ? ' ' + id + 'l' : '') });
+    if (multiline) inp.rows = 5; else { inp.type = 'text'; inp.autocomplete = 'off'; }
+    const count = h('span', { class: 'nx-count', 'aria-hidden': 'true' }), tick = () => { count.textContent = inp.value.length > maxLength * .8 ? inp.value.length + ' / ' + maxLength : ''; }; inp.addEventListener('input', tick);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && (!multiline || e.ctrlKey || e.metaKey)) { e.preventDefault(); close(inp.value); } });
+    card.setAttribute('aria-labelledby', id + 't');
+    card.append(h('h3', { id: id + 't' }, String(title ?? '')), label ? h('label', { id: id + 'l', for: id + 'i', class: 'nx-dialog-text' }, String(label)) : null,
+      h('div', { class: 'nx-prompt-row' }, inp, h('button', { class: 'nx-tool', type: 'button', 'data-dictate': '.nx-prompt-input', 'aria-label': 'Dictate', 'data-tip': 'Say it instead of typing' }, icon('mic'))),
+      h('div', { class: 'btns' }, count, multiline ? h('span', { class: 'hint nx-enter-hint' }, 'Ctrl+Enter to finish') : null, h('button', { onclick: () => close(null) }, 'Cancel'), h('button', { class: 'primary', onclick: () => close(inp.value) }, ok)));
+    setTimeout(() => { try { inp.select(); } catch (e) { /* not selectable */ } }, 0); return inp;
+  }, { wide: multiline }).then(v => v == null ? null : String(v));
+
+  function helpModal() {
+    const step = (n, title, ...body) => h('li', null, h('i', { 'aria-hidden': 'true' }, String(n)), h('div', null, h('b', null, title), h('p', null, ...body)));
+    modal(h('div', { class: 'nx-help' }, h('h3', null, 'How Nexus Studio works'),
+      h('p', null, 'One app for every core media pathway, from Entry to Mid to Advanced. Plan in ', h('b', null, 'Pre-Production'), ' (Whiteboard, Storyboard, Story & World, Character Design and Script), then make it in Design, Art, Sound, Video or 3D & Games. The studio tabs at the top move between them, and your work saves on this device as you go.'),
+      h('ol', { class: 'nx-steps' },
+        step(1, 'Build', 'Add things from ', h('b', null, 'Assets'), ', or import your own 3D files with Menu, File, Import files. Drop several files together so textures are found.'),
+        step(2, 'Customise', 'In the Inspector change colour, glow, metal, see-through or add a texture, on the whole object or one part. Materials has one-click looks.'),
+        step(3, 'Make it do things', 'Use ', h('b', null, 'Blocks'), ', plain sentences in ', h('b', null, 'Vibe'), ', or ', h('b', null, 'JavaScript'), '. Give an object a Role (collectible, hazard, goal) to make a game with no code at all.'),
+        step(4, 'Tell a story', 'The Story tab chains dialogue with choices and camera moves. Blocks can react to any beat.'),
+        step(5, 'Share', 'File, Save project file keeps your work. Multiplayer lets your group build in the same world. Export world as GLB makes a model any AR viewer opens.')),
+      h('div', { class: 'btns' }, h('button', { onclick: () => { closeModal(); ctx.shortcuts(); } }, icon('keys'), 'Keyboard shortcuts'), h('button', { onclick: () => { closeModal(); ctx.home('lessons'); } }, icon('cap'), 'Lessons'), h('button', { class: 'primary', onclick: closeModal }, 'Got it'))), { label: 'How Nexus Studio works', wide: true });
+  }
+  $('btn-help').onclick = helpModal; ctx.help = helpModal; ctx.modal = modal; ctx.closeModal = closeModal;
   ctx.refreshInspector = renderInspector;
 }

@@ -1,5 +1,6 @@
 // The learning hub: a Start screen, step-by-step lessons read aloud, scene templates, Present mode and sharing.
 import { h } from './ui.js';
+import { askConfirm } from './commands.js';
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(k => k != null && k !== false));
 import { icon } from './chrome.js';
 import { SCENES, STORIES } from './stories.js';
@@ -117,7 +118,37 @@ export const LESSONS = [
     { t: 'Now drag the picture on the big screen until the part you want is in the middle.', sel: '#video .vd-canvas', start: (c, m) => { m.s = kfStr(c); }, done: (c, m) => kfStr(c) !== m.s },
     { t: 'Click later on the ruler, then press Zoom back out.', sel: () => q('#video button', 'Zoom back out'), start: (c, m) => { m.n = kfN(c, 'scale'); }, done: (c, m) => kfN(c, 'scale') > m.n },
     { t: 'Play it from the start. In, hold, and out again. You can also pinch or scroll on the big screen to change the size.' } ] },
+  // 2D side-scrollers. The tile palette (#g2-palette), its tiles ([data-tile]) and the Levels strip (#g2-levels) belong to the 2D level editor;
+  // a step whose target is not on screen simply shows without a spotlight.
+  { id: 'g2-paint', title: '2D game: paint a level', mins: 5, about: 'Paint ground, coins and a flag on the grid, then play your level.', steps: [
+    { t: 'A side-scroller is a level you run and jump through. You paint it on a grid, one tile at a time.', start: c => to2d(c) },
+    { t: 'This is the tile palette. Click the ground tile to pick it.', sel: () => tileBtn(['sp_grass', 'ground', 'sp_brick']) || document.querySelector('#g2-palette') },
+    { t: 'Now drag across the stage to paint a row of ground for your hero to run on. Leave a small gap to jump over.', sel: '#viewport', start: (c, m) => { to2d(c); m.n = c.things().length; }, done: (c, m) => c.things().length >= m.n + 5 },
+    { t: 'Pick the coin tile and paint three coins above the ground.', sel: () => tileBtn(['sp_coin', 'coin']) || document.querySelector('#g2-palette'), start: (c, m) => { m.n = count(c, isCoin); }, done: (c, m) => count(c, isCoin) >= m.n + 3 },
+    { t: 'Every level needs an end. Pick the goal flag and place it at the far side.', sel: () => tileBtn(['sp_flag', 'goal', 'flag']) || document.querySelector('#g2-palette'), done: c => count(c, o => o.userData.role === 'goal') > 0 },
+    { t: 'Press Run. Move with A and D or the arrow keys, and jump with Space.', sel: '#btn-run', done: c => c.playing },
+    { t: 'Collect the coins and reach the flag. Press Stop when you are done.', sel: '#btn-stop', done: c => !c.playing },
+    { t: 'You painted a level. Make it yours: add platforms to climb, or a second level in the Levels strip.', sel: '#g2-levels' } ] },
+  { id: 'g2-enemy', title: '2D game: an enemy and a checkpoint', mins: 5, about: 'Add a walking enemy to dodge or stomp, and a checkpoint so a mistake is not the end.', steps: [
+    { t: 'Good levels have a little danger and a fair second chance. Let us add both.', start: c => to2d(c) },
+    { t: 'Pick the walker in the tile palette and place it on a long piece of ground. It walks until it meets an edge or a wall, then turns round.', sel: () => tileBtn(['walker']) || document.querySelector('#g2-palette'), start: (c, m) => { m.n = count(c, isWalker); }, done: (c, m) => count(c, isWalker) > m.n },
+    { t: 'Now pick the checkpoint and place it before the hard part. If the hero is hurt, they start again from the last checkpoint they touched.', sel: () => tileBtn(['checkpoint']) || document.querySelector('#g2-palette'), start: (c, m) => { m.n = count(c, o => o.userData.tile === 'checkpoint'); }, done: (c, m) => count(c, o => o.userData.tile === 'checkpoint') > m.n },
+    { t: 'Press Run. Jump on the walker from above to stomp it. Touching it from the side costs a life.', sel: '#btn-run', done: c => c.playing },
+    { t: 'Touch the checkpoint, then press Stop when you are done.', sel: '#btn-stop', done: c => !c.playing },
+    { t: 'Try it: add a coin that is risky to reach, so players must choose between safe and brave.' } ] },
+  { id: 'g2-hero', studio: 'art', title: '2D game: draw your own hero', mins: 6, about: 'Draw a hero in Art with two or more frames and send it to your game as a moving sprite.', steps: [
+    { t: 'Your hero can be your own drawing. Each frame you draw in Art becomes one step of its animation.', start: c => c.goStudio('art') },
+    { t: 'Draw your hero on the page. Keep it simple: a body, a face and legs.', sel: '#art .ar-canvas' },
+    { t: 'Press Copy frame, then change the legs a little so the hero looks like it is running. You need two frames or more.', sel: () => q('#art .ar-fbtns button', 'Copy frame'), done: c => !!(c.art && c.art.frameCount && c.art.frameCount() >= 2) },
+    { t: 'Press Play to see your frames move. Press it again to stop.', sel: () => q('#art .ar-fbtns button', 'Play') || q('#art .ar-fbtns button', 'Stop') },
+    { t: 'Open Send to and choose 2D game sprite. Your frames become a hero you can place in any level.', sel: '#art .nx-send', start: (c, m) => { m.n = sprN(c); }, done: (c, m) => sprN(c) > m.n },
+    { t: 'Here is your game. Find your hero in the tile palette, place it at the start of the level and press Run. When you change the drawing in Art, the game changes too.', sel: '#g2-palette', start: c => { c.goStudio('world'); to2d(c); } } ] },
 ];
+function to2d(c) { try { if (!c.settings.mode2d) c.setMode2d(true); } catch (e) { /* the 2D editor is not here yet */ } }
+function tileBtn(ids) { for (const id of ids) { const el = document.querySelector('#g2-palette [data-tile="' + id + '"]'); if (el) return el; } return null; }
+const isCoin = o => o.userData.role === 'collectible' || /coin/.test(o.userData.tile || o.userData.assetId || '');
+const isWalker = o => o.userData.tile === 'walker' || (Array.isArray(o.userData.beh) && o.userData.beh.some(b => b && (b.type === 'walker' || b.type === 'patrol')));
+function sprN(c) { let n = 0; try { n += c.listAssets().length; const g = c.plus && c.plus.data && c.plus.data.game2d; if (g && Array.isArray(g.sprites)) n += g.sprites.length; if (c.game2d && typeof c.game2d.sprites === 'function') n += c.game2d.sprites().length; } catch (e) { /* not ready */ } return n; }
 
 export function initLearn(ctx) {
   const { $, bus } = ctx;
@@ -179,10 +210,10 @@ export function initLearn(ctx) {
 
   /* ---------- Start screen ---------- */
   const dirty = () => ctx.things().length > 0 && !(ctx.collab && ctx.collab.live);
-  const sure = what => !dirty() || confirm(what + ' replaces the world you have open. Save it first from the File menu if you want to keep it. Continue?');
-  function home(tabId = 'paths') {
+  const sure = async what => !dirty() || await askConfirm(ctx, 'It replaces the world you have open. Save it first from the File menu if you want to keep it.', { title: what + ': start now?', ok: 'Continue' });
+  function home(tabId = 'learn') { if (tabId === 'lessons' || tabId === 'paths') tabId = 'learn';   /* the Core Pathways live on Home, the one start screen */
     const pane = h('div', { class: 'home-pane' });
-    const tabs = [['paths', 'Core Pathways'], ['learn', 'Lessons'], ['stories', 'Story worlds'], ['scenes', 'Scenes'], ['start', 'Start building']];
+    const tabs = [['learn', 'Lessons'], ['stories', 'Story worlds'], ['scenes', 'Scenes'], ['start', 'Start building']];
     const nav = h('div', { class: 'home-tabs', role: 'tablist' }, tabs.map(([id, name]) => h('button', { role: 'tab', 'data-home': id, onclick: () => show(id) }, name)));
     const cardBtn = (title, sub, extra, fn, cls = '') => h('button', { class: 'home-card ' + cls, onclick: fn }, extra, h('b', null, title), h('span', null, sub));
     function show(id) {
@@ -200,20 +231,20 @@ export function initLearn(ctx) {
       if (id === 'learn') fill(pane, h('p', { class: 'hint' }, 'Short lessons that show you one step at a time and read each step aloud. You do every step yourself in your own world.'),
         h('div', { class: 'home-grid' }, LESSONS.map((l, i) => cardBtn(`${i + 1}. ${l.title}`, l.about, h('em', { class: done.has(l.id) ? 'ok' : '' }, done.has(l.id) ? 'Done' : l.mins + ' min'), () => start(l.id)))));
       if (id === 'stories') fill(pane, h('p', { class: 'hint' }, 'Nine worlds from the Nexus Narratives. Meet the character, hear the problem, play the scene, then build your own solution into it.'),
-        h('div', { class: 'home-grid' }, STORIES.map(s => { const sc = SCENES.find(x => x.id === s.scene); return cardBtn(s.title, s.hook, h('i', { class: 'sw', style: `background:linear-gradient(160deg,${sc.swatch[0]} 55%,${sc.swatch[1]} 55%)` }, h('small', null, s.place)), () => { if (!sure('Opening a story world')) return; ctx.closeModal(); ctx.collab && ctx.collab.live && ctx.collab.leave({ quiet: true }); ctx.openStory(s.id); say(s.title + '. ' + s.hook); }, 'tall'); })));
+        h('div', { class: 'home-grid' }, STORIES.map(s => { const sc = SCENES.find(x => x.id === s.scene); return cardBtn(s.title, s.hook, h('i', { class: 'sw', style: `background:linear-gradient(160deg,${sc.swatch[0]} 55%,${sc.swatch[1]} 55%)` }, h('small', null, s.place)), async () => { if (!await sure('Opening a story world')) return; ctx.closeModal(); ctx.collab && ctx.collab.live && ctx.collab.leave({ quiet: true }); ctx.openStory(s.id); say(s.title + '. ' + s.hook); }, 'tall'); })));
       if (id === 'scenes') fill(pane, h('p', { class: 'hint' }, 'A scene changes the whole background: sky, ground and scenery. Whatever you have built stays where it is.'),
         h('div', { class: 'home-grid' }, SCENES.map(sc => cardBtn(sc.name, sc.id === ctx.settings.scene ? 'In use now' : 'Use this scene', h('i', { class: 'sw', style: `background:linear-gradient(160deg,${sc.swatch[0]} 55%,${sc.swatch[1]} 55%)` }), () => { ctx.closeModal(); ctx.applyScene(sc.id); }, 'tall'))));
       if (id === 'start') fill(pane, h('div', { class: 'home-grid' },
-        cardBtn('New empty world', 'A blank studio to build anything.', icon('cube'), () => { if (!sure('Starting a new world')) return; ctx.closeModal(); ctx.collab && ctx.collab.live && ctx.collab.leave({ quiet: true }); ctx.newProject(); }),
+        cardBtn('New empty world', 'A blank studio to build anything.', icon('cube'), async () => { if (!await sure('Starting a new world')) return; ctx.closeModal(); ctx.collab && ctx.collab.live && ctx.collab.leave({ quiet: true }); ctx.newProject(); }),
         cardBtn('Join with a code', 'Build with friends, or open a world someone shared.', icon('person'), () => { ctx.closeModal(); ctx.collab.open(); }),
         cardBtn('Use my Build Map', 'Paste the Build Map you made with ProtoDev and follow it here.', icon('map'), () => { ctx.closeModal(); ctx.openBuildMap && ctx.openBuildMap(); }),
         cardBtn('Open a file', 'A saved project, or a 3D model from Blender, Tinkercad and others.', icon('upload'), () => { ctx.closeModal(); $('btn-import').click(); }),
-        cardBtn('Demo world', 'The space station demo with a robot, coins and a story.', icon('play'), () => { if (!sure('Opening the demo')) return; ctx.closeModal(); ctx.buildDemo(); })));
+        cardBtn('Demo world', 'The space station demo with a robot, coins and a story.', icon('play'), async () => { if (!await sure('Opening the demo')) return; ctx.closeModal(); ctx.buildDemo(); })));
     }
     ctx.modal(h('div', { class: 'home' }, h('h3', null, 'What would you like to do?'), nav, pane, h('div', { class: 'btns mp-foot' }, h('button', { onclick: ctx.closeModal }, 'Close'))));
     show(tabId);
   }
-  ctx.home = home; ctx.startLesson = start;
+  ctx.home = home; ctx.startLesson = start; ctx.openLessons = () => ctx.home('learn');
   $('btn-learn').onclick = () => home('learn');
   $('t-scene').onclick = () => home('scenes');
 
@@ -234,7 +265,7 @@ export function initLearn(ctx) {
   /* ---------- Share ---------- */
   const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   async function shareCode() {
-    let db = null; try { db = window.claude && await window.claude.use('db'); } catch (e) { db = null; }
+    let db = null; try { db = (window.claude && window.claude.use) ? await window.claude.use('db') : null; } catch (e) { db = null; }
     if (!db) { ctx.toast('Share codes need you to be signed in. You can still share a project file.', { err: true }); return null; }
     try {
       const p = await ctx.serializeProject({ glb: false }), json = JSON.stringify(p);
@@ -262,5 +293,5 @@ export function initLearn(ctx) {
   $('btn-share').onclick = share;
 
   /* ---------- first visit: the Start screen instead of a blank stare ---------- */
-  if (!ls.get('nexus.home.seen')) { const wait = setInterval(() => { if (ctx.booting === false) { clearInterval(wait); ls.set('nexus.home.seen', '1'); if ($('modal').hidden) { $('coach').hidden = true; home(); } } }, 300); }
+  if (!ls.get('nexus.home.seen')) { const wait = setInterval(() => { if (ctx.booting === false) { clearInterval(wait); ls.set('nexus.home.seen', '1'); if ($('modal').hidden) { $('coach').hidden = true; if (ctx.homePage) ctx.homePage(); else ctx.home(); } } }, 300); }
 }

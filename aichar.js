@@ -7,6 +7,7 @@
 // Saved per object as userData.talk = { on, char: lore id or '', persona, knows, near, voice }.
 import * as THREE from 'three';
 import { h } from './ui.js';
+import { icon } from './chrome.js';
 
 const DEF = { on: true, char: '', persona: '', knows: '', near: 3, voice: true };
 const FLAG = /\b(kill|suicide|sex|porn|drugs?|gun|address|phone number|password|hate you|stupid|idiot|die)\b/i;
@@ -36,24 +37,25 @@ export function initAIChar(ctx) {
     return `The world is called "${$('proj-name')?.value || 'a student world'}". Things in it: ${names}.${beats ? ' Story beats: ' + beats + '.' : ''}`; };
 
   async function reply(c, history, msg, mode) {
-    let s = null; try { s = window.claude && await window.claude.use('sample'); } catch (e) { s = null; }
-    if (!s) return { text: `(${c.name} can't talk here: AI replies need Nexus to be open in Claude.)`, off: true };
-    const convo = history.slice(-10).map(m => `${m.me ? 'Student' : c.name}: ${m.text}`).join('\n');
+    const ai = ctx.ai && ctx.ai.has && ctx.ai.has('sample') ? ctx.ai : null;   // every Claude call goes through ai.js
+    const tag = t => '<student>' + String(t || '').replace(/<\/?student>/gi, '').slice(0, 400) + '</student>';
+    if (!ai) return { text: `(${c.name} can't talk here: AI replies need Nexus to be open in Claude.)`, off: true };
+    const convo = history.slice(-10).map(m => (m.me ? 'Student: ' + tag(m.text) : c.name + ': ' + m.text)).join('\n');
     const prompt = `You are ${c.name}, a character in a school student's ${mode === 'interview' ? 'story that they are designing' : '3D world, made in a classroom media studio'}.
 ${c.about || 'Invent a friendly, curious personality that fits your name.'}
 ${mode === 'interview' ? 'The student is the writer interviewing you to discover your voice. Answer in character, revealing feelings, wants and fears that fit the notes, so they can write you better.' : worldNote()}
-Rules: stay in character. Reply in 1 to 3 short sentences that a 10 to 15 year old can read. Keep it kind and classroom-safe: no violence detail, romance, or personal questions, and never ask for real names, addresses or contact details. If the student says something unkind or unsafe, gently steer back to the story. Never say you are an AI unless asked directly.
-${convo ? 'Conversation so far:\n' + convo + '\n' : ''}Student: ${msg}
+Rules: stay in character. Reply in 1 to 3 short sentences that a student aged 11 to 18 can read. Keep it kind and classroom-safe: no violence detail, romance, or personal questions, and never ask for real names, addresses or contact details. If the student says something unkind or unsafe, gently steer back to the story. Never say you are an AI unless asked directly.
+${convo ? 'Conversation so far:\n' + convo + '\n' : ''}Student: ${tag(msg)}
 Reply as ${c.name} only, with no name label.`;
-    try { const r = await s(prompt, { modelTier: 'fast', cache: false }); return { text: String(r.text || '').trim().replace(/^"|"$/g, '').slice(0, 600) }; }
-    catch (e) { return { text: `(${c.name} is quiet right now. Try again in a moment.)`, off: true }; }
+    try { const r = await ai.text(prompt, { safe: 'chat', modelTier: 'quick', cache: false, feature: 'aichar', label: c.name + ' is thinking', quiet: true }); return { text: String(r || '').trim().replace(/^"|"$/g, '').slice(0, 600) }; }
+    catch (e) { return { text: e && e.code === 'rate_limited' ? `(${c.name} needs a short rest. Try again in a minute.)` : `(${c.name} is quiet right now. Try again in a moment.)`, off: true }; }
   }
   function log(c, q, a, where) {
     const L = (ctx.plus.data.talkLog ||= []); const flagged = FLAG.test(q) || FLAG.test(a);
     L.push({ at: Date.now(), char: c.name, q: q.slice(0, 400), a: a.slice(0, 600), where, flagged: flagged || undefined }); if (L.length > 300) L.splice(0, L.length - 300);
     bus.emit('changed'); bus.emit('talk-logged', L[L.length - 1]);
   }
-  const speak = (text, on) => { if (!on || !window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.02; speechSynthesis.speak(u); } catch (e) { /* no voice */ } };
+  const speak = (text, on) => { if (!on) return; if (ctx.ai && ctx.ai.has && ctx.ai.has('tts')) { ctx.ai.speak(text).catch(() => {}); return; } if (!window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.02; speechSynthesis.speak(u); } catch (e) { /* no voice */ } };
 
   /* ---------- the chat panel ---------- */
   const panel = h('div', { id: 'ai-talk', class: 'plus-panel', hidden: true, role: 'dialog', 'aria-label': 'Talk to a character' });
@@ -66,13 +68,13 @@ Reply as ${c.name} only, with no name label.`;
     if (chat.o) ctx.rt.api.broadcast && ctx.rt.api.broadcast('talk:' + chat.o.name);
     bus.emit('talk-open', chat);
   }
-  function closeChat() { panel.hidden = true; chat = null; if (ctx.playing) ctx.rt.RT.dialogOpen = false; if (window.speechSynthesis) speechSynthesis.cancel(); }
+  function closeChat() { panel.hidden = true; chat = null; if (ctx.playing) ctx.rt.RT.dialogOpen = false; if (ctx.ai && ctx.ai.stopSpeaking) ctx.ai.stopSpeaking(); if (window.speechSynthesis) speechSynthesis.cancel(); }
   function draw() {
     if (!chat) return; const { c } = chat;
     const list = h('div', { class: 'ai-msgs', 'aria-live': 'polite' }, chat.history.length ? chat.history.map(m => h('p', { class: m.me ? 'me' : 'them' }, h('b', null, m.me ? 'You' : c.name), m.text)) : h('p', { class: 'hint' }, chat.mode === 'interview' ? `Interview ${c.name}. Ask what they want, what they fear, or how they would react to a scene.` : `Say hello to ${c.name}.`));
     const inp = h('input', { type: 'text', maxlength: 300, placeholder: chat.busy ? `${c.name} is thinking…` : 'Type and press Enter', 'aria-label': 'Your message', disabled: chat.busy, onkeydown: e => { e.stopPropagation(); if (e.key === 'Enter') send(inp.value); if (e.key === 'Escape') closeChat(); } });
     const starters = chat.mode === 'interview' ? ['What do you want most?', 'What scares you?', 'Who do you trust?'] : ['Hello!', 'What is this place?', 'Can you help me?'];
-    panel.replaceChildren(h('div', { class: 'ai-head' }, h('span', { class: 'ai-dot' }), h('b', null, c.name), h('span', { class: 'hint' }, chat.mode === 'interview' ? 'Character interview' : 'AI character'), h('button', { class: 'ai-x', 'aria-label': 'Close', title: 'Close (Esc)', onclick: closeChat }, '✕')),
+    panel.replaceChildren(h('div', { class: 'ai-head' }, h('span', { class: 'ai-dot' }), h('b', null, c.name), h('span', { class: 'hint' }, chat.mode === 'interview' ? 'Character interview' : 'AI character'), h('button', { class: 'ai-x', 'aria-label': 'Close', title: 'Close (Esc)', onclick: closeChat }, icon('close'))),
       list, chat.history.length ? null : h('div', { class: 'ai-chips' }, starters.map(s => h('button', { onclick: () => send(s) }, s))),
       h('div', { class: 'ai-row' }, inp, h('button', { class: 'primary', disabled: chat.busy, onclick: () => send(inp.value) }, 'Send')),
       h('div', { class: 'ai-foot hint' }, 'Replies are made by AI and saved with your project for your teacher.'));

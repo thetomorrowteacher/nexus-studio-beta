@@ -1,4 +1,5 @@
-// App chrome: one icon set, the top bar (File menu, ribbon), the status bar and the first-run coach card.
+// App chrome: the one icon registry (icon, addIcons, iconize), the theme switch, the top bar (File menu, ribbon),
+// the status bar and the first-run coach card.
 const P = {
   move: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3',
   rotate: 'M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5',
@@ -56,26 +57,69 @@ const P = {
   board: 'M3 4h18v12H3zM8 20l4-4 4 4M7 12l3-3 2 2 4-4',
 };
 const NS = 'http://www.w3.org/2000/svg';
+// One icon set for every studio: 24 grid, stroke 1.6, round caps. A value is path data, or { d, fill: true } for a solid shape.
+// Other files add theirs with addIcons({ name: 'M…' }) and then use icon(name) or data-icon="name".
+Object.assign(P, {
+  play: { d: P.play, fill: true }, stop: { d: P.stop, fill: true },
+  pause: { d: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', fill: true },
+  more: 'M5 12h.01M12 12h.01M19 12h.01', menu: 'M4 7h16M4 12h16M4 17h16',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5',
+  command: 'M9 6v12M15 6v12M6 9h12M6 15h12M6 9a3 3 0 1 1 3-3M18 9a3 3 0 1 0-3-3M6 15a3 3 0 1 0 3 3M18 15a3 3 0 1 1-3 3',
+  tray: 'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5',
+  keys: 'M3 7h18v10H3zM7 10.5h.01M11 10.5h.01M15 10.5h.01M18 10.5h.01M8 14h8',
+  float: 'M8 8h12v12H8zM4 16V4h12', popout: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  plus: 'M12 5v14M5 12h14', minus: 'M5 12h14',
+  chevLeft: 'M15 6l-6 6 6 6', chevRight: 'M9 6l6 6-6 6',
+  arrowUp: 'M12 19V5M6 11l6-6 6 6', arrowDown: 'M12 5v14M6 13l6 6 6-6',
+  info: 'M12 11v6M12 7.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+  warn: 'M12 4l9.5 16h-19zM12 10v4.5M12 17.5h.01',
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  eyeOff: 'M4 4l16 16M9.9 5.2A9.6 9.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.3 6.6A17 17 0 0 0 2 12s3.6 7 10 7c1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2',
+  palette: 'M12 3a9 9 0 1 0 0 18c1.2 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .9-1.9 2-1.9h2.2A3.8 3.8 0 0 0 21 10.7C21 6.5 17 3 12 3zM7.5 11.5h.01M10 7.5h.01M14.5 7.5h.01',
+  film: 'M4 4h16v16H4zM8 4v16M16 4v16M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01',
+  music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zM20 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z',
+  video: 'M3 6h13v12H3zM16 10l5-3v10l-5-3z',
+  pen: 'M4 20l1-4L16.5 4.5l3 3L8 19zM14 7l3 3', brush: 'M4 20c4 0 5-3 5-5l8-10 3 3-10 8c-2 0-5 1-6 4z',
+  design: 'M4 3h16v18H4zM8 8h8M8 12h8M8 16h4',
+  pointer: 'M5 3l14 8-6 2-2 6z', hand: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6.5a1.5 1.5 0 0 1 3 0V14c0 4-2.5 7-6 7s-5-2-6.5-5L3 13.5c-.6-1.2.9-2.2 1.8-1.3L8 15',
+  zoomIn: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5M8 11h6M11 8v6', zoomOut: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l5 5M8 11h6',
+  fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5M9 9h6v6H9z',
+  mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M9 21h6',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7L12 6.3M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.5M18 14.5a6.5 6.5 0 0 1 3.5 5.5',
+  bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z',
+  flag: 'M5 21V4M5 4h13l-2.5 4L18 12H5', clock: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+  send: 'M4 12h13M12 6l6 6-6 6M21 5v14', export: 'M12 15V4M8 8l4-4 4 4M5 12v7h14v-7',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', live: 'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13',
+  gamepad: 'M7 8h10a4 4 0 0 1 4 4v1.5A3.5 3.5 0 0 1 14.8 15l-.3-.5h-5l-.3.5A3.5 3.5 0 0 1 3 13.5V12a4 4 0 0 1 4-4zM7 12h3M8.5 10.5v3M15.5 11.5h.01M17.5 13h.01',
+  cap: 'M2 9l10-5 10 5-10 5zM6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5M22 9v6',
+  note: 'M5 4h14v11l-5 5H5zM14 20v-5h5', clip: 'M8 12.5l6-6a3 3 0 0 1 4.2 4.2l-8 8a4.5 4.5 0 0 1-6.4-6.4l7.5-7.5',
+  theme: 'M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18',
+});
+export function addIcons(map) { for (const [k, v] of Object.entries(map || {})) { if (typeof v === 'string' ? v : v && typeof v.d === 'string') P[k] = v; } }
+export const hasIcon = name => name in P;
 export function icon(name) {
   const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS(NS, 'path'); p.setAttribute('d', P[name] || P.cube); if (name === 'play' || name === 'stop') p.setAttribute('class', 'fill'); s.append(p); return s;
+  const v = P[name] || P.cube, p = document.createElementNS(NS, 'path'); p.setAttribute('d', typeof v === 'string' ? v : v.d); if (v.fill) p.setAttribute('class', 'fill'); s.append(p); return s;
 }
 export const iconize = root => root.querySelectorAll('[data-icon]').forEach(b => { if (!b.querySelector(':scope > svg.ic')) b.prepend(icon(b.dataset.icon)); });
 
 export function initChrome(ctx) {
   const { $, bus } = ctx; iconize(document);
 
-  /* Light and dark mode: follows the viewer's setting until they choose one here */
+  /* Theme: dark is the default; light is a choice under Menu, View (saved as nexus.theme). Canvases do not change. */
   const root = document.documentElement, TK = 'nexus.theme'; let saved = null; try { saved = localStorage.getItem(TK); } catch (e) { /* private mode */ }
-  const BT = { dark: { workspaceBackgroundColour: '#110f13', toolboxBackgroundColour: '#211d25', toolboxForegroundColour: '#f4ede8', flyoutBackgroundColour: '#2b2630', flyoutForegroundColour: '#f4ede8', scrollbarColour: '#4a4152' },
-    light: { workspaceBackgroundColour: '#f6f1ec', toolboxBackgroundColour: '#f4eee8', toolboxForegroundColour: '#2a2024', flyoutBackgroundColour: '#ebe3dc', flyoutForegroundColour: '#2a2024', scrollbarColour: '#cbbfb4' } };
-  function setTheme(t) {
-    root.dataset.theme = t; $('btn-theme').replaceChildren(icon(t === 'dark' ? 'sun' : 'moon')); $('btn-theme').title = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
-    if (window.Blockly && ctx.ws) ctx.ws.setTheme(Blockly.Theme.defineTheme('nexus-' + t, { name: 'nexus-' + t, base: Blockly.Themes.Classic, componentStyles: { ...BT[t], flyoutOpacity: .97, scrollbarOpacity: .7, insertionMarkerColour: t === 'dark' ? '#ffffff' : '#000000', insertionMarkerOpacity: .3, cursorColour: '#ff7a3d' } }));
+  const BT = { dark: { workspaceBackgroundColour: '#0b0d18', toolboxBackgroundColour: '#101322', toolboxForegroundColour: '#e6ebff', flyoutBackgroundColour: '#151a2c', flyoutForegroundColour: '#e6ebff', scrollbarColour: '#33406a', cursorColour: '#00d4ff', insertionMarkerColour: '#ffffff' },
+    light: { workspaceBackgroundColour: '#f5f7fd', toolboxBackgroundColour: '#ffffff', toolboxForegroundColour: '#0c1330', flyoutBackgroundColour: '#e9edf8', flyoutForegroundColour: '#0c1330', scrollbarColour: '#b4bfdc', cursorColour: '#0077a8', insertionMarkerColour: '#000000' } };
+  function setTheme(t, keep) {
+    t = t === 'light' ? 'light' : 'dark'; root.dataset.theme = t;
+    if (window.Blockly && ctx.ws) { try { ctx.ws.setTheme(Blockly.Theme.defineTheme('nexus-' + t, { name: 'nexus-' + t, base: Blockly.Themes.Classic, componentStyles: { ...BT[t], flyoutOpacity: .97, scrollbarOpacity: .7, insertionMarkerOpacity: .3 } })); } catch (e) { /* Blockly keeps its theme */ } }
+    if (keep) { try { localStorage.setItem(TK, t); } catch (e) { /* ignore */ } }
     bus.emit('theme', t);
   }
-  setTheme('dark'); /* Nexus Studio is dark only (Ennis, 2026-12-08) */
-  $('btn-theme').onclick = () => { const t = 'dark'; setTheme(t); try { localStorage.setItem(TK, t); } catch (e) { /* ignore */ } };
+  ctx.theme = { get: () => root.dataset.theme === 'light' ? 'light' : 'dark', set: t => setTheme(t, true), toggle: () => setTheme(root.dataset.theme === 'light' ? 'dark' : 'light', true) };
+  setTheme(saved === 'light' ? 'light' : 'dark');
 
   /* File menu */
   const fb = $('btn-file'), pop = $('file-pop');
@@ -84,7 +128,7 @@ export function initChrome(ctx) {
   pop.addEventListener('click', () => menu(false));
   document.addEventListener('click', e => { if (!pop.hidden && !pop.contains(e.target)) menu(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { menu(false); fb.focus(); } });
-  $('btn-new').onclick = () => { if (confirm('Start a new, empty project? Your current world will be cleared. Save it first if you want to keep it.')) ctx.newProject(); };
+  $('btn-new').onclick = async () => { if (await ctx.confirm('Your current project will be cleared. Save it first if you want to keep it.', { title: 'Start a new, empty project?', ok: 'Start new project', danger: true })) ctx.newProject(); };
 
   /* Ribbon */
   $('t-dup').onclick = () => ctx.duplicate(); $('t-del').onclick = () => ctx.deleteSelected();
@@ -107,15 +151,17 @@ export function initChrome(ctx) {
   function status() {
     const o = ctx.getSelected && ctx.getSelected(), n = ctx.things().length;
     document.querySelectorAll('.needs-sel').forEach(b => b.disabled = !o); $('t-focus').disabled = !o;
-    count.textContent = n + (n === 1 ? ' object' : ' objects');
-    sel.textContent = o ? o.name : '';
-    tip.textContent = ctx.playing ? 'Playing. Press Esc or Stop to go back to building.'
+    if (count) count.textContent = n + (n === 1 ? ' object' : ' objects');
+    if (sel) sel.textContent = o ? o.name : '';
+    const many = ctx.getSelection ? ctx.getSelection().length : (o ? 1 : 0);
+    ctx.hud && ctx.hud.status('world', [{ k: 'MODE', v: ctx.playing ? 'PLAY' : ctx.settings && ctx.settings.mode2d ? 'BUILD 2D' : 'BUILD 3D', tone: ctx.playing ? 'ok' : 'live' }, { k: 'OBJECTS', v: n }, { k: 'SELECTED', v: o ? (many > 1 ? many + ' objects' : String(o.name).slice(0, 28)) : 'none' }], 'base');
+    if (tip) tip.textContent = ctx.playing ? 'Playing. Press Esc or Stop to go back to building.'
       : o ? 'Drag the coloured handles to move it. Change its look in the Inspector on the right.'
       : n ? 'Click something in the world to select it, or click an asset on the left to add one.'
       : 'Your world is empty. Click an asset on the left to add your first object.';
   }
   let t; const later = () => { clearTimeout(t); t = setTimeout(status, 60); };
-  ['select', 'changed', 'mode', 'project-loaded'].forEach(e => bus.on(e, later)); status();
+  ['select', 'changed', 'mode', 'project-loaded', 'settings'].forEach(e => bus.on(e, later)); status();
   bus.on('mode', () => document.body.classList.toggle('playing', !!ctx.playing));
 
   /* First-run coach */

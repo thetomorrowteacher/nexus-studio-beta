@@ -40,7 +40,27 @@ export function createRuntime(ctx) {
     $('hud-items').style.display = RT.totalCollect ? '' : 'none';
     $('hud-timer').style.display = RT.timerOn ? '' : 'none';
     $('hud-timer').textContent = '⏱ ' + RT.timerT.toFixed(1) + 's';
+    const g = RT.g2, chip = (id, on, text) => { let el = $(id); if (!el) { if (!on) return; el = document.createElement('span'); el.id = id; el.className = 'chip'; $('hud').appendChild(el); } el.style.display = on ? '' : 'none'; if (on) el.textContent = text; };
+    chip('hud-lives', !!g, g ? 'Lives ' + Math.max(0, RT.lives) : ''); chip('hud-level', !!(g && g.count > 1), g ? 'Level ' + (g.level + 1) + ' of ' + g.count : ''); chip('hud-keys', !!(g && RT.keysHeld), 'Keys ' + RT.keysHeld);
+    if (g && g.time > 0) { $('hud-timer').style.display = ''; $('hud-timer').textContent = 'Time ' + Math.max(0, Math.ceil(g.time - RT.levelT)); }
   }
+  /* ---------- 2D levels: lives, checkpoints, stomps, next level (only when the game was made with the 2D level editor) ---------- */
+  const fx = [];
+  function effect(name = 'sparkle', at) { const p = at || (RT.player && RT.player.position); if (!p) return; const n = 26, pos = new Float32Array(n * 3), vel = [], col = { sparkle: 0xffe066, dust: 0xcbbfa8, confetti: 0x40e0ff, boom: 0xff7a3d, hearts: 0xff5d8f }[name] || 0xffffff;
+    for (let i = 0; i < n; i++) { pos[i * 3] = p.x; pos[i * 3 + 1] = p.y + .6; pos[i * 3 + 2] = (p.z || 0) + .2; const a = Math.random() * 6.28, sp = name === 'dust' ? 1.2 : 2 + Math.random() * 3; vel.push([Math.cos(a) * sp, Math.abs(Math.sin(a)) * sp + (name === 'dust' ? 0 : 1.5)]); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const m = new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size: name === 'dust' ? .14 : .2, transparent: true, depthWrite: false })); ctx.scene.add(m); fx.push({ m, vel, t: 0, life: .8 }); }
+  function stepFx(dt) { for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; const a = f.m.geometry.attributes.position; for (let j = 0; j < f.vel.length; j++) { f.vel[j][1] -= 9 * dt; a.array[j * 3] += f.vel[j][0] * dt; a.array[j * 3 + 1] += f.vel[j][1] * dt; } a.needsUpdate = true; f.m.material.opacity = Math.max(0, 1 - f.t / f.life); if (f.t >= f.life) { ctx.scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); fx.splice(i, 1); } } }
+  const clearFx = () => { fx.forEach(f => { ctx.scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); }); fx.length = 0; };
+  function respawn() { teleportPlayer(RT.startPos.x, RT.startPos.y, RT.startPos.z); RT.hurt = RT.time; }
+  function loseLife() { if (RT.over) return; if (!RT.g2) { respawn(); return; } RT.lives--; sound('hit'); effect('boom'); hud(); broadcast('hurt');
+    if (RT.lives <= 0) { const hs = RT.handlers.livesout || []; if (hs.length) hs.forEach(f => safe(f)); else lose('You ran out of lives.'); return; } respawn(); banner(RT.lives === 1 ? 'Last life!' : 'Ouch! ' + RT.lives + ' lives left', 1.4); }
+  const addLife = (n = 1) => { RT.lives = Math.min(99, RT.lives + (+n || 1)); hud(); };
+  function setCheckpoint(o) { const p = o && o.position ? o.position : RT.player && RT.player.position; if (!p) return; RT.startPos.set(p.x, p.y + .05, 0); }
+  function enterLevel(n, first) { const g = ctx.game2d && ctx.game2d.playInfo ? ctx.game2d.playInfo(n) : null; RT.g2 = g; if (!g) return false;
+    if (!first) { ctx.game2d.showLevel(n, true); RT.player = ctx.things().find(o => o.userData.role === 'player' && o.visible) || RT.player; if (RT.player) RT.startPos.copy(RT.player.position); RT.vy = 0; RT.dirty = true; RT.collected = 0; ctx.things().forEach(o => { if (o.visible) { ensureSnap(o); o.userData._rt ||= (o.userData.beh || []).map(b => ({ ...b, _st: {}, _t0: RT.time })); } }); }
+    RT.totalCollect = ctx.things().filter(o => o.userData.role === 'collectible' && o.visible).length; RT.levelT = 0; RT.keysHeld = 0; if (first) RT.lives = g.lives; hud(); if (g.count > 1 || !first) banner(g.name || 'Level ' + (n + 1), 1.6); return true; }
+  function nextLevel() { const g = RT.g2; if (!g || g.level + 1 >= g.count) { win(RT.totalCollect ? `You collected ${RT.collected} of ${RT.totalCollect} items` : 'You reached the goal!'); return false; } sound('powerup'); effect('confetti'); enterLevel(g.level + 1, false); broadcast('level'); return true; }
+  function restartLevel() { if (RT.g2) { respawn(); RT.levelT = 0; } else ctx.restartPlay(); }
   let msgTimer = 0;
   function banner(text, secs = 2) {
     const m = $('hud-msg'); m.textContent = text; m.classList.add('on'); const id = ++msgTimer;
@@ -124,12 +144,17 @@ export function createRuntime(ctx) {
       const dir = Math.sign(Math.cos(Math.PI * ph)) * (tri >= 0 ? 1 : 1); if (st.lastX !== undefined && o.userData.humanoid) { const dx = x - st.lastX; if (Math.abs(dx) > 1e-5) o.rotation.y = p.axis === 'z' ? (dx > 0 ? 0 : Math.PI) : (dx > 0 ? Math.PI / 2 : -Math.PI / 2); } st.lastX = x; },
     rotors: (o, st, t, dt, p) => { st.parts ||= []; if (!st.init) { st.init = 1; o.traverse(c => { if (LIMB.test(c.name)) st.parts.push(c); }); }
       st.parts.forEach((c, i) => c.rotateOnAxis(/Rotor/.test(c.name) ? v3.set(0, 1, 0) : v3.set(i % 2 ? 1 : 0, 0, i % 2 ? 0 : 1).normalize(), (p.speed ?? 3) * dt * (1 + i * .35))); },
+    // 2D enemy: walks along the ground and turns round at a wall or an edge.
+    walker: (o, st, t, dt, p) => { if (RT.dirty) rebuildColliders(); st.dir ||= (p.dir || -1); const sp = p.speed ?? 1.6, nx = o.position.x + st.dir * sp * dt, ax = nx + st.dir * .5, y = o.position.y;
+      const wall = RT.colliders.some(c => c !== o && c.visible && tmpBox.setFromObject(c).intersectsBox(_wb.set(_wa.set(ax - .05, y + .15, -.4), _wc.set(ax + .05, y + .85, .4))));
+      ray.set(v3.set(ax, y + .4, 0), down); ray.far = 1.2; const floor = RT.groundMeshes.length ? ray.intersectObjects(RT.groundMeshes.filter(m => m.visible), false)[0] : null;
+      if (wall || !floor) { st.dir *= -1; return; } o.position.x = nx; o.scale.x = Math.abs(o.scale.x) * (st.dir > 0 ? -1 : 1); },
     idle: (o, st, t) => limbs(o, t, { breathe: 1, armsRest: 1 }),
     walk: (o, st, t, dt, p) => limbs(o, t, { swing: p.amount ?? 1, rate: p.speed ?? 8 }),
     wave: (o, st, t) => limbs(o, t, { wave: 1 }),
     dance: (o, st, t) => { limbs(o, t, { dance: 1 }); },
   };
-  const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+  const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _wb = new THREE.Box3(), _wa = new THREE.Vector3(), _wc = new THREE.Vector3();
   function sampleKeys(o, t) {
     const k = o.userData.keys; if (!k || !k.length) return; const ks = [...k].sort((a, b) => a.t - b.t);
     let i = ks.findIndex(x => x.t > t); if (i < 0) i = ks.length; const a = ks[Math.max(0, i - 1)], b = ks[Math.min(ks.length - 1, i)];
@@ -214,7 +239,7 @@ export function createRuntime(ctx) {
     closeDialog(); broadcast('story:end');
   }
 
-  const api = { obj, wait, frame, __loop, broadcast, broadcastAndWait, sound, note, win, lose, addScore, setScore, startTimer, keyDown, touching, spawn, random, teleportPlayer, cameraMode, cameraTo, stopAll, narrate, ask, startStory,
+  const api = { loseLife, addLife, nextLevel, restartLevel, setCheckpoint: () => setCheckpoint(), effect: n => effect(String(n || 'sparkle')), onStomp: (n, f) => on('stomp', { n, f }), onLivesOut: f => on('livesout', f), getLives: () => RT.lives, getLevel: () => (RT.g2 ? RT.g2.level + 1 : 1), obj, wait, frame, __loop, broadcast, broadcastAndWait, sound, note, win, lose, addScore, setScore, startTimer, keyDown, touching, spawn, random, teleportPlayer, cameraMode, cameraTo, stopAll, narrate, ask, startStory,
     getScore: () => RT.score, getTimer: () => +RT.timerT.toFixed(2), playerSpeed: n => { RT.speed = +n; }, restart: () => ctx.restartPlay(), message: banner, log: (...a) => log('log', ...a), find: n => ctx.byName(n) && thing(ctx.byName(n)), findAll: () => ctx.things().map(thing),
     onStart: f => on('start', f), onClick: (n, f) => on('click', { n, f }), onKey: (k, f) => on('key', { k: String(k).toLowerCase(), f }), onTouch: (a, b, f) => on('touch', { a, b, f, id: RT.handlers.touch?.length || 0 }),
     every: (s, f) => RT.timers.push({ s: Math.max(.05, +s), next: RT.time + Math.max(.05, +s), f, run: RT.runId }), onMessage: (m, f) => on('msg:' + m, f),
@@ -241,13 +266,13 @@ export function createRuntime(ctx) {
   function start() {
     if (RT.running) stop();
     RT.running = true; RT.runId++; RT.time = 0; RT.over = false; RT.score = 0; RT.collected = 0; RT.timerOn = false; RT.timerT = 0; RT.handlers = {}; RT.timers = []; RT.waiters = []; RT.tweens = [];
-    RT.touchState.clear(); RT.snaps.clear(); matSnap.clear(); RT.spawned = []; RT.deleted = new Set(); RT.bubbles = []; RT.dirty = true; warned.clear();
+    RT.touchState.clear(); RT.snaps.clear(); matSnap.clear(); RT.spawned = []; RT.g2 = null; RT.lives = 3; RT.keysHeld = 0; RT.levelT = 0; RT.coyote = 0; RT.jumpBuf = 0; RT.hurt = 0; clearFx(); RT.deleted = new Set(); RT.bubbles = []; RT.dirty = true; warned.clear();
     $('endcard').className = ''; closeDialog(); ctx.select(null); lastYield = performance.now();
     ctx.things().forEach(o => { ensureSnap(o); o.userData._rt = (o.userData.beh || []).map(b => ({ ...b, _st: {}, _t0: 0 })); });
     RT.totalCollect = ctx.things().filter(o => o.userData.role === 'collectible').length;
     RT.player = ctx.things().find(o => o.userData.role === 'player') || null;
     if (RT.player) { RT.startPos.copy(RT.player.position); RT.camYaw = RT.player.rotation.y + Math.PI; RT.camPitch = .3; RT.vy = 0; ctx.camBackup = { p: ctx.camera.position.clone(), t: ctx.controls.target.clone() }; }
-    RT.speed = 5; setCamMode(RT.player ? 'third' : 'orbit');
+    RT.speed = 5; setCamMode(RT.player ? 'third' : 'orbit'); if (ctx.settings.mode2d) { RT.player = ctx.things().find(o => o.userData.role === 'player' && o.visible) || RT.player; if (RT.player) RT.startPos.copy(RT.player.position); enterLevel(ctx.game2d && ctx.game2d.cur ? ctx.game2d.cur() : 0, true); }
     ctx.things().forEach(o => { if (o.userData.autoClip) ctx.playClip(o, o.userData.autoClip); });
     ctx.setBannerMode('play'); hud();
     // compile + run user code (blocks first, then the JS tab)
@@ -268,7 +293,7 @@ export function createRuntime(ctx) {
     RT.snaps.forEach(list => list.forEach(([c, p, q, s, v]) => { c.position.copy(p); c.quaternion.copy(q); c.scale.copy(s); c.visible = v; }));
     matSnap.forEach((s, m) => { s.c && m.color.copy(s.c); s.e && m.emissive.copy(s.e); m.emissiveIntensity = s.ei; m.opacity = s.op; m.transparent = s.tr; m.needsUpdate = true; }); matSnap.clear();
     RT.snaps.clear(); RT.deleted.clear(); RT.bubbles.forEach(b => b.el.remove()); RT.bubbles = []; ctx.things().forEach(o => { delete o.userData._rt; });
-    closeDialog(); $('endcard').className = ''; $('hud-msg').classList.remove('on'); ctx.controls.enabled = true; ctx.stopClips();
+    closeDialog(); $('endcard').className = ''; $('hud-msg').classList.remove('on'); ctx.controls.enabled = true; ctx.stopClips(); clearFx(); RT.g2 = null; ['hud-lives', 'hud-level', 'hud-keys'].forEach(id => { const el = $(id); if (el) el.style.display = 'none'; });
     if (RT.player && ctx.camBackup) { ctx.camera.position.copy(ctx.camBackup.p); ctx.controls.target.copy(ctx.camBackup.t); } RT.player = null;
     ctx.setBannerMode('build');
   }
@@ -319,16 +344,28 @@ export function createRuntime(ctx) {
       if (String(p.userData.assetId || '').startsWith('sp_')) { p.rotation.y = 0; p.scale.x = Math.abs(p.scale.x) * (mx < 0 ? -1 : 1); } else { const target = Math.atan2(mx, mz); let d = target - p.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); p.rotation.y += d * Math.min(1, dt * 12); }
     }
     // vertical
-    if (RT.onGround && (K.has('space') || (flat && (K.has('w') || K.has('up')))) && !RT.dialogOpen && !RT.over) { RT.vy = 7; RT.onGround = false; sound('blip'); }
+    const jumpKey = (K.has('space') || (flat && (K.has('w') || K.has('up')))) && !RT.dialogOpen && !RT.over;
+    if (flat) { // forgiving jumps: 0.1 s of coyote time after leaving a ledge, and a jump pressed 0.1 s early still counts
+      RT.coyote = RT.onGround ? .1 : Math.max(0, RT.coyote - dt); RT.jumpBuf = jumpKey && !RT.jumpHeld ? .1 : Math.max(0, RT.jumpBuf - dt); RT.jumpHeld = jumpKey;
+      if (RT.jumpBuf > 0 && RT.coyote > 0) { RT.vy = RT.g2 ? 12 : 7; RT.onGround = false; RT.coyote = 0; RT.jumpBuf = 0; sound('blip'); if (RT.g2) effect('dust'); }
+      else if (!RT.g2 && RT.onGround && jumpKey) { RT.vy = 7; RT.onGround = false; sound('blip'); }
+    } else if (RT.onGround && jumpKey) { RT.vy = 7; RT.onGround = false; sound('blip'); }
     RT.vy -= 22 * dt; p.position.y += RT.vy * dt;
     ray.set(v3.set(p.position.x, p.position.y + .6, p.position.z), down); ray.far = .6 + Math.max(0, -RT.vy * dt) + .05;
     const hit = RT.groundMeshes.length ? ray.intersectObjects(RT.groundMeshes.filter(m => m.visible && !RT.deleted.has(m)), false)[0] : null;
     if (hit && RT.vy <= 0) { p.position.y = hit.point.y; RT.vy = 0; RT.onGround = true; } else RT.onGround = false;
-    if (p.position.y < -25) { teleportPlayer(RT.startPos.x, RT.startPos.y, RT.startPos.z); }
+    if (p.position.y < (RT.g2 ? RT.g2.minY - 6 : -25)) { if (RT.g2) loseLife(); else teleportPlayer(RT.startPos.x, RT.startPos.y, RT.startPos.z); }
+    if (flat && RT.g2) { p.position.x = Math.max(RT.g2.minX + .4, Math.min(RT.g2.maxX - .4, p.position.x)); p.position.z = 0; }
     // procedural limbs
     if (p.userData.humanoid) { const st = p.userData._pl ||= {}; st.t = (st.t || 0) + dt; limbs(p, st.t, moving && RT.onGround ? { swing: 1, rate: 10 } : (RT.onGround ? { breathe: 1 } : { swing: .15, rate: 4 })); }
     // camera
-    if (flat && RT.camMode !== 'orbit') { const want = new THREE.Vector3(p.position.x, Math.max(3, p.position.y + 2), p.position.z + 30); ctx.camera.position.lerp(want, Math.min(1, dt * 8)); ctx.camera.lookAt(ctx.camera.position.x, ctx.camera.position.y - .6, p.position.z); ctx.controls.target.set(ctx.camera.position.x, ctx.camera.position.y - .6, p.position.z); }
+    if (flat && RT.g2 && RT.camMode !== 'orbit') { // bounded follow camera: a dead zone in the middle, a look-ahead in the walking direction, and it never shows past the level's ends
+      const g = RT.g2, cam = ctx.camera, dist = 30, halfH = Math.tan((cam.fov || 50) * Math.PI / 360) * dist, halfW = halfH * (cam.aspect || 1.6);
+      RT.lookX = (RT.lookX || 0) + ((moving ? Math.sign(mx) * 2.5 : 0) - (RT.lookX || 0)) * Math.min(1, dt * 2.5); let cx = RT.camX ?? p.position.x; const tx = p.position.x + RT.lookX, dz = 1.5; if (tx > cx + dz) cx = tx - dz; else if (tx < cx - dz) cx = tx + dz;
+      cx = g.maxX - g.minX <= halfW * 2 ? (g.minX + g.maxX) / 2 : Math.max(g.minX + halfW, Math.min(g.maxX - halfW, cx)); RT.camX = cx;
+      let cy = RT.camY ?? p.position.y + 2; const ty = p.position.y + 2; if (ty > cy + 2) cy = ty - 2; else if (ty < cy - 1) cy = ty + 1; cy = Math.max(g.minY + halfH - 1, cy); RT.camY = cy;
+      cam.position.lerp(v3.set(cx, cy, dist), Math.min(1, dt * 8)); cam.lookAt(cam.position.x, cam.position.y, 0); ctx.controls.target.set(cam.position.x, cam.position.y, 0); }
+    else if (flat && RT.camMode !== 'orbit') { const want = new THREE.Vector3(p.position.x, Math.max(3, p.position.y + 2), p.position.z + 30); ctx.camera.position.lerp(want, Math.min(1, dt * 8)); ctx.camera.lookAt(ctx.camera.position.x, ctx.camera.position.y - .6, p.position.z); ctx.controls.target.set(ctx.camera.position.x, ctx.camera.position.y - .6, p.position.z); }
     else if (RT.camMode !== 'orbit' && !RT.xr) {
       const head = v3.set(p.position.x, p.position.y + 1.45, p.position.z).clone();
       if (RT.camMode === 'first') { ctx.camera.position.copy(head); ctx.camera.position.y += .12; ctx.camera.lookAt(head.x + fx * Math.cos(RT.camPitch - .3), head.y + .12 + Math.sin(RT.camPitch - .3), head.z + fz * Math.cos(RT.camPitch - .3)); }
@@ -336,10 +373,18 @@ export function createRuntime(ctx) {
     }
     // roles
     const pb = boxOf(p); const eps = .1;
+    if (RT.g2 && RT.keysHeld) for (const c of RT.colliders) if (c.visible && c.userData.tile === 'door' && boxOf(c).expandByScalar(.35).intersectsBox(pb)) { c.visible = false; RT.dirty = true; RT.keysHeld--; sound('powerup'); effect('sparkle', c.position); hud(); break; }
     ctx.things().forEach(o => {
       if (o === p || !o.visible || RT.deleted.has(o)) return; const r = o.userData.role; if (!r || r === 'solid' || r === 'ground' || r === 'player') return;
       if (!boxOf(o).expandByScalar(eps).intersectsBox(pb)) return;
       if (r === 'collectible') { o.visible = false; RT.dirty = true; RT.collected++; addScore(1); sound('coin'); broadcast('collect:' + o.name); if (RT.collected >= RT.totalCollect && RT.totalCollect) broadcast('all-collected'); }
+      else if (r === 'checkpoint') { if (RT.lastCp !== o) { RT.lastCp = o; setCheckpoint(o); sound('powerup'); effect('sparkle', o.position); banner('Checkpoint', 1.2); broadcast('checkpoint'); } }
+      else if (r === 'life') { o.visible = false; RT.dirty = true; addLife(1); sound('powerup'); effect('hearts', o.position); }
+      else if (r === 'key') { o.visible = false; RT.dirty = true; RT.keysHeld++; sound('coin'); hud(); broadcast('key'); }
+      else if (r === 'hazard' && RT.g2) { const enemy = /walker|flyer/.test(o.userData.tile || '') || (o.userData._rt || []).some(b => b.type === 'walker');
+        if (enemy && RT.vy < -1 && p.position.y > o.position.y + .35) { o.visible = false; RT.dirty = true; RT.vy = 8; addScore(2); sound('hit'); effect('boom', o.position); (RT.handlers.stomp || []).filter(h => nameMatch(o, h.n)).forEach(h => safe(h.f)); broadcast('stomp:' + o.name); }
+        else if (!RT.hurt || RT.time - RT.hurt > 1) loseLife(); }
+      else if (r === 'goal' && RT.g2) { if (!RT.over && RT.time - (RT.goalAt || -9) > 1) { RT.goalAt = RT.time; broadcast('goal'); nextLevel(); } }
       else if (r === 'hazard') { if (!RT.hurt || RT.time - RT.hurt > 1) { RT.hurt = RT.time; sound('hit'); teleportPlayer(RT.startPos.x, RT.startPos.y, RT.startPos.z); banner('Ouch! Back to start', 1.5); broadcast('hurt'); } }
       else if (r === 'goal') { if (!RT.over) { win(RT.totalCollect ? `You collected ${RT.collected} of ${RT.totalCollect} items` : 'You reached the goal!'); broadcast('goal'); } }
     });
@@ -347,6 +392,8 @@ export function createRuntime(ctx) {
   function update(dt) {
     if (!RT.running) return;
     dt = Math.min(dt, .05); RT.time += dt; if (RT.timerOn && !RT.over) { RT.timerT += dt; $('hud-timer').textContent = '⏱ ' + RT.timerT.toFixed(1) + 's'; }
+    if (RT.g2 && !RT.over && !RT.dialogOpen) { RT.levelT += dt; if (RT.g2.time > 0) { hud(); if (RT.levelT >= RT.g2.time) { RT.levelT = 0; banner('Out of time!', 1.4); loseLife(); } } }
+    stepFx(dt);
     // behaviours
     stepBehaviors(dt);
     // tweens

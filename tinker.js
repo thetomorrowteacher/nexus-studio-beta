@@ -151,7 +151,7 @@ export function initTinker(ctx) {
     const s = sel(), o = s[0]; $('t-hole').disabled = !o; $('t-hole').classList.toggle('on', !!o && s.every(x => x.userData.hole)); $('t-hole').querySelector('span').textContent = o && s.every(x => x.userData.hole) ? 'Solid' : 'Hole';
     $('t-group').disabled = s.length < 2; $('t-ungroup').disabled = !(o && o.userData.combo); $('t-align').disabled = s.length < 2; $('t-flip').disabled = !o; $('t-lock').disabled = !o; $('t-lock').classList.toggle('on', !!o && !!o.userData.locked);
     ss.value = S.snapOn ? String(S.snap) : 'off'; if (ss.selectedIndex < 0) ss.value = '0.5';
-    if (s.length > 1) $('st-sel').textContent = s.length + ' selected';
+    if (ctx.hud && typeof ctx.hud.status === 'function') ctx.hud.status('world', s.length > 1 ? [{ k: 'GROUP', v: s.length + ' selected' }] : [], 'tinker'); else if (s.length > 1 && $('st-sel')) $('st-sel').textContent = s.length + ' selected';
   }
   bus.on('select', () => setTimeout(sync, 80)); bus.on('settings', sync); sync();
 

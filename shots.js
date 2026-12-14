@@ -7,6 +7,7 @@
 // Saved in plus.data.shots = [{ id, name, keys: [{ cam, secs }], run }].
 import * as THREE from 'three';
 import { h } from './ui.js';
+import { iconize } from './chrome.js';
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -112,7 +113,7 @@ export function initShots(ctx) {
 
   // the button sits with Present and Share on the 3D & Games title bar
   const anchor = $('btn-present'); if (anchor) anchor.after(h('button', { id: 'btn-shots', 'data-icon': 'film', title: 'Shots: camera paths to film into Video or the Storyboard', onclick: () => panel.hidden ? ctx.shots.open() : (panel.hidden = true) }, h('span', null, 'Shots')));
-  if (ctx.icon && $('btn-shots')) { try { $('btn-shots').prepend(ctx.icon('film')); } catch (e) { /* text label is enough */ } }
+  if ($('btn-shots')) { try { iconize($('btn-shots').parentElement); } catch (e) { /* text label is enough */ } }
 
   /* ---------- code ---------- */
   Object.assign(ctx.rt.api, { playShot: n => ctx.shots.play(String(n)) });
