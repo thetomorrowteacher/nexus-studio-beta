@@ -6,6 +6,7 @@
 //   Live cursors: in every studio that does not already have its own (the Whiteboard and the 3D world do), you see the others' pointers,
 //   and in Video the others' playheads.
 import { h } from './ui.js';
+import { askConfirm } from './commands.js';
 
 const PENS = ['#ff4d6d', '#ffb22e', '#3ddc84', '#00d4ff', '#ffffff'];
 
@@ -58,7 +59,7 @@ export function initComments(ctx) {
         canWrite ? reply : null,
         h('button', { onclick: () => goTo(c), title: 'Show where this comment is pinned' }, 'Show'),
         canWrite ? h('button', { onclick: () => { c.done = !c.done; c.doneBy = R.me().name; R.save(); }, title: c.done ? 'Open this comment again' : 'Mark as done' }, c.done ? 'Reopen' : 'Resolve') : null,
-        mine || R.isHost() ? h('button', { class: 'rv-del', onclick: () => { if (!confirm('Delete this comment and its replies?')) return; R.data.comments = L().filter(x => x !== c); if (focus === c.id) setFocus(null); R.save(); }, title: 'Delete' }, 'Delete') : null));
+        mine || R.isHost() ? h('button', { class: 'rv-del', onclick: async () => { if (!(await askConfirm(window.nexus, 'Delete this comment and its replies?', { title: 'Delete comment', ok: 'Delete', danger: true }))) return; R.data.comments = L().filter(x => x !== c); if (focus === c.id) setFocus(null); R.save(); }, title: 'Delete' }, 'Delete') : null));
     return el;
   }
   function draw() {

@@ -53,9 +53,14 @@ export function backdropMask(im, tol, soft) {
 function blurAlpha(a, w, h, r) { const c = cv(w, h), g = c.getContext('2d'), im = g.createImageData(w, h); for (let p = 0; p < a.length; p++) im.data[p * 4 + 3] = a[p]; g.putImageData(im, 0, 0);
   const o = cv(w, h), og = o.getContext('2d'); og.filter = `blur(${r}px)`; og.drawImage(c, 0, 0); const od = og.getImageData(0, 0, w, h).data, out = new Uint8ClampedArray(w * h);
   for (let p = 0; p < out.length; p++) out[p] = Math.min(a[p], od[p * 4 + 3] * 1.15); return out; }
-// Smart removal runs an open-source AI model in the browser (IMG.LY background-removal, AGPL). It downloads once (about 40 MB).
+// Smart removal runs an open-source AI model in the browser. It downloads once.
+// SMART_ENGINE picks the library. 'imgly' = IMG.LY background-removal (AGPL, about 40 MB, any subject): what ships today.
+// 'mediapipe' = bgremove-mp.js (Apache-2.0, about 1 MB, people only), the same segmenter quick.js uses for video. Change this one word to switch;
+// bgremove-mp.js is not loaded at all while this says 'imgly'.
+export const SMART_ENGINE = 'imgly';
 let bgLib = null;
 export async function smartMask(canvas, onProgress) {
+  if (SMART_ENGINE === 'mediapipe') { const { smartMaskMP } = await import('./bgremove-mp.js'); return smartMaskMP(canvas, onProgress); }
   if (!bgLib) bgLib = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm');
   const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
   const out = await bgLib.removeBackground(blob, { output: { format: 'image/png' }, progress: (k, a, b) => onProgress && onProgress(k, b ? a / b : 0) });

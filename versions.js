@@ -8,8 +8,10 @@
 //   Class Hub: turning work in saves a version marked Needs review, so the teacher grades exactly what was handed in.
 import { h } from './ui.js';
 import { flatten } from './share.js';
+import { askConfirm } from './commands.js';
 
-const PART = { video: 'video', art: 'art', design: 'design', sound: 'song', storyboard: 'storyboard', script: 'script', story: 'lore', chars: 'lore', board: 'board', world: '@world' };
+const PART = { video: 'video', art: 'art', design: 'design', sound: 'song', storyboard: 'storyboard', script: 'script', story: 'lore', chars: 'lore', board: 'board', world: '@world', project: '@project' };
+const KEEP_PROJECT = 10;   // named whole-project versions kept (their data lives in project.js's snapshot store, never inside the project file)
 const STATUS = [['draft', 'Draft'], ['review', 'Needs review'], ['changes', 'Changes asked'], ['ok', 'Approved']];
 const MAX_NAMED = 4000000, KEEP_AUTO = 25;
 
@@ -17,16 +19,20 @@ export function initVersions(ctx) {
   const { bus } = ctx, R = ctx.review;
   const VS = () => R.data.versions;
   const partOf = st => PART[st] || null;
+  const sname = st => (st === 'project' ? 'the whole project' : R.studioName(st)), S = () => ctx._snaps || null;
+  const ask = (msg, title, ok, danger) => askConfirm(ctx, msg, { title, ok, danger });
 
   /* ---------- reading and writing a studio's state ---------- */
   async function snap(st) {
     const p = partOf(st); if (!p) return null;
+    if (p === '@project') return S() ? S().now() : null;
     if (p === '@world') { const s = await ctx.serializeProject({ glb: false }); return JSON.stringify({ objects: s.objects, blocks: s.blocks, js: s.js, vibe: s.vibe, settings: s.settings, cameras: s.cameras, buildmap: s.buildmap }); }
     const v = ctx.project[p]; if (v == null) return null;
     return JSON.stringify(v, (k, x) => (k && k[0] === '_') || (p === 'song' && k === 'audio') ? undefined : x);
   }
   async function put(st, data) {
     const p = partOf(st); if (!p || data == null) return;
+    if (p === '@project') { const keep = VS().slice(), pr = JSON.parse(data); await ctx.loadProject(pr, { quiet: true }); const have = new Set(R.data.versions.map(v => v.id)); keep.forEach(v => { if (!have.has(v.id)) R.data.versions.push(v); }); R.save(); return; }
     if (p === '@world') { const base = await ctx.serializeProject({ glb: true }), w = JSON.parse(data); const imported = (base.objects || []).filter(d => d.imported);
       Object.assign(base, w); base.objects = (w.objects || []).concat(imported); await ctx.loadProject(base, { quiet: true }); bus.emit('changed'); return; }
     const v = JSON.parse(data); if (p === 'song' && ctx.project.song && ctx.project.song.audio) v.audio = ctx.project.song.audio;
@@ -41,18 +47,23 @@ export function initVersions(ctx) {
   const latest = st => { const l = forStudio(st); return l[l.length - 1] || null; };
   async function saveVersion(st, note, status = 'draft') {
     if (R.can && !R.can('edit')) { ctx.toast('Only Editors can save versions.'); return null; }
+    if (st === 'project') return saveProject(note, status);
     const data = await snap(st); if (data == null) { ctx.toast('There is nothing in ' + R.studioName(st) + ' to save yet.'); return null; }
     const big = data.length > MAX_NAMED, m = R.me(), n = (forStudio(st).reduce((x, v) => Math.max(x, v.n), 0)) + 1;
     const v = { id: R.uid('v'), st, n, note: String(note || '').slice(0, 140), by: m.name, col: m.color, ts: Date.now(), status, thumb: R.thumb(st, 200), data: big ? null : data, local: big || undefined };
     if (big) { await idbPut('named:' + v.id, data); ctx.toast('This version is big, so it is kept on this device only. Others see its name and picture.', { ms: 7000 }); }
     VS().push(v); R.save(); return v;
   }
-  async function dataOf(v) { if (!v) return null; if (v.data) return v.data; if (v.local) return idbGet('named:' + v.id); return null; }
+  // a named version of the whole project: the card (name, status, picture) is in the project like every other version; the data is a snapshot on this device
+  async function saveProject(note, status = 'draft') { const St = S(); if (!St) return null; const label = String(note || 'Named version').slice(0, 140), id = await St.add(label.slice(0, 60)); if (!id) { ctx.toast('There is nothing to save yet.'); return null; }
+    const m = R.me(), n = (forStudio('project').reduce((x, v) => Math.max(x, v.n), 0)) + 1, v = { id: R.uid('v'), st: 'project', n, note: label, by: m.name, col: m.color, ts: Date.now(), status, thumb: R.thumb(R.studio(), 200) || R.thumb('world', 200), data: null, local: true, snap: id };
+    VS().push(v); const mine = forStudio('project'); while (mine.length > KEEP_PROJECT) { const old = mine.shift(); if (old.snap) await St.remove(old.snap); R.data.versions = VS().filter(x => x !== old); } R.save(); return v; }
+  async function dataOf(v) { if (!v) return null; if (v.snap) return S() ? S().get(v.snap) : null; if (v.data) return v.data; if (v.local) return idbGet('named:' + v.id); return null; }
   async function restore(v) {
     if (R.can && !R.can('edit')) return ctx.toast('Only Editors can restore versions.');
     const d = await dataOf(v); if (!d) return ctx.toast('This version was saved on another device, so it cannot be restored here.', { err: true });
-    if (!confirm('Go back to v' + v.n + (v.note ? ' “' + v.note + '”' : '') + '? What is in ' + R.studioName(v.st) + ' now goes to History first, so you can come back to it.')) return;
-    await autoNow(v.st, true); await put(v.st, d); ctx.closeModal(); ctx.toast(R.studioName(v.st) + ' is back to v' + v.n + '.');
+    ctx.closeModal(); if (!(await ask('Go back to v' + v.n + (v.note ? ' “' + v.note + '”' : '') + '? What is in ' + sname(v.st) + ' now goes to History first, so you can come back to it.', 'Restore a version', 'Restore'))) return false;
+    await autoNow(v.st, true); await put(v.st, d); ctx.toast((v.st === 'project' ? 'The project' : R.studioName(v.st)) + ' is back to v' + v.n + '.'); return true;
   }
   function setStatus(v, s) {
     if ((s === 'ok' || s === 'changes') && !R.isHost()) return ctx.toast('Only the host or the teacher can approve or ask for changes.');
@@ -61,7 +72,18 @@ export function initVersions(ctx) {
     if (s === 'ok' || s === 'changes') R.send('ping', { to: [v.by], st: v.st, txt: 'v' + v.n + (s === 'ok' ? ' was approved.' : ': changes asked.'), cid: '' });
   }
   const hostNames = () => { const r = R.data.roles || {}; return [r.host].filter(Boolean); };
-  R.versions = { save: saveVersion, auto: (st) => autoNow(st, true), latest, forStudio, restore, dataOf, statusName: s => (STATUS.find(x => x[0] === s) || STATUS[0])[1] };
+  R.versions = { project: { list: () => projList(), save: async label => { const v = await saveVersion('project', label); return v ? v.id : null; }, restore: id => projRestore(id), remove: id => projRemove(id) }, save: saveVersion, auto: (st) => autoNow(st, true), latest, forStudio, restore, dataOf, statusName: s => (STATUS.find(x => x[0] === s) || STATUS[0])[1] };
+  // one history: whole-project snapshots that were named before the two histories were merged become version cards (once, for this project only)
+  async function migrate() { const St = S(); if (!St || ctx.booting) return; let list = []; try { list = await St.list(); } catch (e) { return; } const have = new Set(VS().map(v => v.snap).filter(Boolean)), name = (document.getElementById('proj-name') || {}).value || '';
+    let n = forStudio('project').reduce((x, v) => Math.max(x, v.n), 0), added = 0; for (const s of list.slice().reverse()) { if (!s.label || have.has(s.id) || s.name !== name || /^Before /.test(s.label)) continue; VS().push({ id: R.uid('v'), st: 'project', n: ++n, note: s.label, by: R.me().name, col: R.me().color, ts: s.at, status: 'draft', thumb: null, data: null, local: true, snap: s.id }); added++; }
+    if (added) R.save(true); }
+  setTimeout(function go() { if (ctx.booting) return setTimeout(go, 400); migrate(); }, 1200);
+  // what ctx.versions (project.js) and Home's Version history use: named whole-project versions first, then the automatic copies
+  const projList = async () => { const St = S(), autos = St ? await St.list() : [], named = forStudio('project').slice().reverse(), used = new Set(named.map(v => v.snap));
+    return [...named.map(v => ({ id: v.id, at: v.ts, name: (document.getElementById('proj-name') || {}).value || 'Project', bytes: (autos.find(a => a.id === v.snap) || {}).bytes || 0, label: 'v' + v.n + (v.note ? ' · ' + v.note : '') + ' · ' + R.versions.statusName(v.status), status: v.status })), ...autos.filter(a => !used.has(a.id)).map(a => ({ ...a, label: a.label || '' }))]; };
+  const projRestore = async id => { const v = VS().find(x => x.id === id); if (v) return (await restore(v)) === true; const St = S(), data = St ? await St.get(id) : null; if (!data) { ctx.toast('That copy is no longer in this browser.', { err: true }); return false; }
+    ctx.closeModal(); if (!(await ask('Go back to this copy? Your work as it is now is kept in the history first.', 'Restore a copy', 'Restore'))) return false; await St.add('Before restore'); await put('project', data); ctx.toast('Restored.'); return true; };
+  const projRemove = async id => { const v = VS().find(x => x.id === id); if (v) { if (v.snap && S()) await S().remove(v.snap); R.data.versions = VS().filter(x => x !== v); R.save(); } else if (S()) await S().remove(id); };
   R.onTurnIn = a => { const st = a && a.studio && partOf(a.studio) ? a.studio : R.studio(); saveVersion(st, 'Turned in: ' + ((a && a.title) || ''), 'review'); };
 
   /* ---------- automatic history on this device ---------- */
@@ -73,6 +95,7 @@ export function initVersions(ctx) {
   const hKey = st => 'auto:' + projKey() + ':' + st;
   const lastAuto = new Map(); let autoTimer = 0;
   async function autoNow(st, force) {
+    if (st === 'project') { if (force && S()) await S().add(''); return; }   // project.js keeps the automatic whole-project copies itself
     const data = await snap(st); if (data == null || data.length > MAX_NAMED) return; const k = hKey(st);
     if (!force && lastAuto.get(k) === data) return; const list = (await idbGet(k)) || []; if (list.length && list[list.length - 1].data === data) { lastAuto.set(k, data); return; }
     list.push({ ts: Date.now(), by: R.me().name, data, thumb: R.thumb(st, 160) }); while (list.length > KEEP_AUTO) list.shift(); lastAuto.set(k, data); await idbPut(k, list);
@@ -83,7 +106,7 @@ export function initVersions(ctx) {
   /* ---------- what changed ---------- */
   const label = x => (x && (x.name || x.title || x.text || x.label || x.heading || x.kind || x.id)) || 'item';
   function diff(st, a, b) {
-    if (!a || !b) return [];
+    if (!a || !b || st === 'project') return [];
     let A, B; try { A = JSON.parse(a); B = JSON.parse(b); } catch (e) { return []; }
     if (st === 'video') {
       const out = [], ia = new Map((A.clips || []).map(c => [c.id, c])), ib = new Map((B.clips || []).map(c => [c.id, c]));
@@ -109,7 +132,8 @@ export function initVersions(ctx) {
   let tab = 'named';
   async function show(st = R.studio(), keepTab) {
     if (!keepTab) tab = 'named';
-    if (!partOf(st)) return ctx.toast(R.studioName(st) + ' does not keep versions.');
+    if (!partOf(st)) st = 'project';
+    const here = R.studio(), scope = h('div', { class: 'vd-tabs rv-scope', role: 'group', 'aria-label': 'What to look at' }, [partOf(here) && here !== 'project' ? [here, R.studioName(here)] : null, ['project', 'Whole project']].filter(Boolean).map(([k, l]) => h('button', { 'aria-pressed': String(st === k), class: st === k ? 'on' : '', onclick: () => show(k, true) }, l)));
     const tabs = h('div', { class: 'vd-tabs', role: 'tablist' }, [['named', 'Versions'], ['history', 'History on this device'], ['compare', 'Compare']].map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(tab === k), class: tab === k ? 'on' : '', onclick: () => { tab = k; show(st, true); } }, l)));
     let body;
     if (tab === 'named') {
@@ -124,17 +148,18 @@ export function initVersions(ctx) {
               h('button', { onclick: () => restore(v) }, 'Restore'),
               h('button', { onclick: () => { tab = 'compare'; cmp.a = v.id; cmp.b = 'now'; show(st, true); } }, 'Compare with now'),
               R.comments ? h('button', { onclick: () => { ctx.closeModal(); R.comments.toggle(true); } }, 'Comments (' + R.data.comments.filter(c => c.v === v.id && !c.done).length + ')') : null,
-              v.by === R.me().name || R.isHost() ? h('button', { class: 'rv-del', onclick: () => { if (!confirm('Delete v' + v.n + '?')) return; R.data.versions = VS().filter(x => x !== v); R.save(); show(st, true); } }, 'Delete') : null))))) : h('p', { class: 'hint' }, 'No versions yet. Save one when you reach a point you want to share, get reviewed or come back to.')];
+              v.by === R.me().name || R.isHost() ? h('button', { class: 'rv-del', onclick: async () => { ctx.closeModal(); if (await ask('Delete v' + v.n + '? This cannot be undone.', 'Delete version', 'Delete', true)) await projRemove(v.id); show(st, true); } }, 'Delete') : null))))) : h('p', { class: 'hint' }, 'No versions yet. Save one when you reach a point you want to share, get reviewed or come back to.')];
     } else if (tab === 'history') {
-      const list = ((await idbGet(hKey(st))) || []).slice().reverse();
-      body = [h('p', { class: 'hint' }, 'Nexus keeps a copy of ' + R.studioName(st) + ' on this device whenever it changes (at most every 30 seconds, the last ' + KEEP_AUTO + ').'),
+      const used = new Set(VS().map(v => v.snap).filter(Boolean));
+      const list = st === 'project' ? (S() ? (await S().list()).filter(x => !used.has(x.id)).map(x => ({ ts: x.at, by: x.label || '', pid: x.id, thumb: null })) : []) : ((await idbGet(hKey(st))) || []).slice().reverse();
+      body = [h('p', { class: 'hint' }, st === 'project' ? 'Nexus keeps a copy of the whole project on this device as you work (about every three minutes, the last ten).' : 'Nexus keeps a copy of ' + R.studioName(st) + ' on this device whenever it changes (at most every 30 seconds, the last ' + KEEP_AUTO + ').'),
         list.length ? h('div', { class: 'rv-vlist' }, list.map(x => h('div', { class: 'rv-ver' }, x.thumb ? h('img', { src: x.thumb, alt: '' }) : h('i', { class: 'rv-nothumb' }, '⟲'),
           h('div', null, h('b', null, new Date(x.ts).toLocaleString()), h('span', { class: 'rv-when' }, (x.by || '') + ' · ' + R.ago(x.ts)),
-            h('div', { class: 'rv-acts' }, h('button', { onclick: async () => { if (!confirm('Go back to this copy from ' + R.ago(x.ts) + '?')) return; await autoNow(st, true); await put(st, x.data); ctx.closeModal(); ctx.toast('Restored the copy from ' + R.ago(x.ts) + '.'); } }, 'Restore'),
-              h('button', { onclick: async () => { const v = await saveVersion(st, 'From history ' + new Date(x.ts).toLocaleTimeString()); if (v) { v.data = x.data; v.thumb = x.thumb || v.thumb; R.save(); tab = 'named'; show(st, true); } } }, 'Save as a version'))))))
+            h('div', { class: 'rv-acts' }, h('button', { onclick: async () => { if (x.pid) { await projRestore(x.pid); return; } ctx.closeModal(); if (!(await ask('Go back to this copy from ' + R.ago(x.ts) + '?', 'Restore a copy', 'Restore'))) return; await autoNow(st, true); await put(st, x.data); ctx.toast('Restored the copy from ' + R.ago(x.ts) + '.'); } }, 'Restore'),
+              x.pid ? null : h('button', { onclick: async () => { const v = await saveVersion(st, 'From history ' + new Date(x.ts).toLocaleTimeString()); if (v) { v.data = x.data; v.thumb = x.thumb || v.thumb; R.save(); tab = 'named'; show(st, true); } } }, 'Save as a version'))))))
           : h('p', { class: 'hint' }, 'Nothing yet. Copies appear here as you work.')];
     } else body = await compareBody(st);
-    R.modal('Versions · ' + R.studioName(st), tabs, ...body, h('div', { class: 'btns' }, h('button', { onclick: ctx.closeModal }, 'Close')));
+    R.modal('Versions · ' + (st === 'project' ? 'Whole project' : R.studioName(st)), scope, tabs, ...body, h('div', { class: 'btns' }, h('button', { onclick: ctx.closeModal }, 'Close')));
   }
   const cmp = { a: null, b: 'now' };
   async function compareBody(st) {
@@ -153,7 +178,7 @@ export function initVersions(ctx) {
       h('ul', { class: 'rv-diff' }, changes.slice(0, 80).map(([k, s]) => h('li', { class: 'd-' + k }, s)))];
   }
 
-  R.button({ id: 'versions', label: 'Versions', title: 'Versions: save, review, approve and compare; history on this device', show: here => !!partOf(here === 'chardesign' ? 'chars' : here), onclick: () => show(), render: el => { const v = latest(R.studio()); el.textContent = v ? 'v' + v.n + ' · ' + R.versions.statusName(v.status) : 'Versions'; } });
+  R.button({ id: 'versions', label: 'Versions', title: 'Versions: save, review, approve and compare; history on this device', show: () => true, onclick: () => show(), render: el => { const v = latest(R.studio()); el.textContent = v ? 'v' + v.n + ' · ' + R.versions.statusName(v.status) : 'Versions'; } });
   bus.on('review-changed', () => ctx.plus.refreshButtons());
   new MutationObserver(() => ctx.plus.refreshButtons()).observe(document.body, { attributes: true, attributeFilter: ['data-page'] });
   R.versions.show = show;

@@ -9,7 +9,7 @@ const CHAT = ['Hi!', 'Follow me', 'Over here!', 'Need help?', 'Nice!', 'Wait for
 
 export function initLivePlay(ctx) {
   const { bus } = ctx; const plus = ctx.plus;
-  const S = { on: false, host: null, iHost: false, chat: true, scores: new Map(), gone: new Set(), lastScore: -1, seen: new Set(), invite: null };
+  const S = { on: false, host: null, iHost: false, chat: true, scores: new Map(), acc: new Map(), lastQ: '', gone: new Set(), lastScore: -1, seen: new Set(), invite: null };
   const collab = () => ctx.collab;
   const live = () => !!(collab() && collab().live);
   const send = (t, d = {}) => { if (live()) collab().send('lp', { t, ...d }).catch(() => {}); };
@@ -21,7 +21,7 @@ export function initLivePlay(ctx) {
   const findObj = k => (ctx.byNid && ctx.byNid(k)) || ctx.byName(k);
 
   /* ---------- the panel: scoreboard + quick chat ---------- */
-  const board = h('div', { class: 'lp-board', 'aria-live': 'polite' });
+  const board = h('div', { class: 'lp-board', 'aria-live': 'polite', style: 'max-height:40vh;overflow:auto' });   // a class-sized lobby scrolls
   const chips = h('div', { class: 'lp-chips' });
   const feed = h('div', { class: 'lp-feed', 'aria-live': 'polite' });
   const chatToggle = h('label', { class: 'lp-host' }, h('input', { type: 'checkbox', checked: true, onchange: e => { S.chat = e.target.checked; send('chat-on', { on: S.chat }); drawChips(); } }), 'Quick chat on');
@@ -34,8 +34,9 @@ export function initLivePlay(ctx) {
     chips.replaceChildren(...(S.chat ? CHAT.map((c, i) => h('button', { class: 'plus-chip', onclick: () => { send('chat', { i }); say(null, i); } }, c)) : [h('span', { class: 'hint' }, 'The host turned quick chat off.')]));
   }
   function drawBoard() {
+    const mq = RT() && RT().quiz, accOf = id => { const a = id === null ? (mq && mq.asked ? [mq.right, mq.asked] : null) : S.acc.get(id); return a ? ' · ' + a[0] + ' of ' + a[1] + ' right' : ''; };   // answers from question decks, when the game asks any
     const rows = [[null, myName(), (RT() && RT().score) || 0, (collab() && collab().me.color) || '#00D4FF'], ...[...S.scores].map(([id, s]) => [id, nameOf(id), s, colorOf(id)])].sort((a, b) => b[2] - a[2]);
-    board.replaceChildren(...rows.map(([id, n, s, c]) => h('div', { class: 'lp-row' + (id === null ? ' me' : '') }, h('i', { style: 'background:' + c }), h('span', null, n + (id === null ? ' (you)' : '') + ((id === S.host) || (id === null && S.iHost) ? ' ★host' : '')), h('b', null, String(s)))));
+    board.replaceChildren(...rows.map(([id, n, s, c]) => h('div', { class: 'lp-row' + (id === null ? ' me' : '') }, h('i', { style: 'background:' + c }), h('span', null, n + (id === null ? ' (you)' : '') + ((id === S.host) || (id === null && S.iHost) ? ' ★host' : '')), h('b', null, String(s) + accOf(id)))));
   }
   function say(from, i) {
     const t = CHAT[i]; if (!t) return;
@@ -45,12 +46,12 @@ export function initLivePlay(ctx) {
 
   /* ---------- starting and stopping together ---------- */
   function begin(host, chat) {
-    S.on = true; S.host = host; S.chat = chat !== false; S.scores.clear(); S.gone.clear(); S.seen.clear(); S.lastScore = -1;
+    S.on = true; S.host = host; S.chat = chat !== false; S.scores.clear(); S.acc.clear(); S.lastQ = ''; S.gone.clear(); S.seen.clear(); S.lastScore = -1;
     chatToggle.querySelector('input').checked = S.chat; panel.hidden = false; drawChips(); drawBoard(); renderBtn();
   }
   function end() { S.on = false; S.iHost = false; S.host = null; panel.hidden = true; renderBtn(); }
   function hostStart() {
-    if (!live()) { ctx.toast('Start a live session first (Multiplayer), then everyone with the code can play together.'); return collab() && collab().open(); }
+    if (!live()) { const c = collab(); if (c && c.lobby) return c.lobby(); ctx.toast('Start a live session first (Multiplayer), then everyone with the code can play together.'); return c && c.open(); }
     S.iHost = true; begin(null, S.chat);
     if (document.body.dataset.page !== 'world') ctx.goStudio('world');
     if (!ctx.playing) ctx.startPlay();
@@ -70,7 +71,8 @@ export function initLivePlay(ctx) {
   // what to send while playing
   bus.on('frame', () => {
     if (!S.on || !ctx.playing || !live()) return; const R = RT(); if (!R) return;
-    if (R.score !== S.lastScore) { S.lastScore = R.score; send('score', { s: R.score }); drawBoard(); }
+    const qz = R.quiz, qk = qz ? qz.right + '/' + qz.asked : '';
+    if (R.score !== S.lastScore || qk !== S.lastQ) { S.lastScore = R.score; S.lastQ = qk; send('score', qz && qz.asked ? { s: R.score, r: qz.right, q: qz.asked } : { s: R.score }); drawBoard(); }
     for (const o of ctx.things()) {             // something I picked up or removed goes for everyone
       const k = keyOf(o); if (!k || S.seen.has(k)) continue;
       if ((o.userData.role === 'collectible' && !o.visible) || (R.deleted && R.deleted.has(o))) { S.seen.add(k); S.gone.add(k); send('gone', { k }); }
@@ -87,7 +89,7 @@ export function initLivePlay(ctx) {
     else if (d.t === 'stop') { closeInvite(); if (S.on && from === S.host) { end(); if (ctx.playing) ctx.stopPlay(); ctx.toast(nameOf(from) + ' ended the game.'); } }
     else if (d.t === 'joined') { if (S.on) { send('score', { s: (RT() && RT().score) || 0 }); if (S.iHost) send('chat-on', { on: S.chat }); S.gone.forEach(k => send('gone', { k })); } }
     else if (d.t === 'left') { S.scores.delete(from); drawBoard(); }
-    else if (d.t === 'score' && S.on) { S.scores.set(from, +d.s || 0); drawBoard(); }
+    else if (d.t === 'score' && S.on) { S.scores.set(from, +d.s || 0); if (+d.q > 0) S.acc.set(from, [Math.max(0, +d.r | 0), Math.max(1, +d.q | 0)]); drawBoard(); }
     else if (d.t === 'gone' && S.on && ctx.playing && typeof d.k === 'string') { S.seen.add(d.k); S.gone.add(d.k); const o = findObj(d.k); if (o && o.visible) { o.visible = false; const R = RT(); if (R) { R.dirty = true; if (R.deleted) R.deleted.add(o); } } }
     else if (d.t === 'chat' && S.on && S.chat) say(from, d.i | 0);
     else if (d.t === 'chat-on' && from === S.host) { S.chat = !!d.on; drawChips(); }

@@ -6,6 +6,7 @@
 //   Clip locks: when you pick up a clip in Video, the others see your name and colour on it and cannot change it until you
 //     move on (it frees itself after a few seconds without you touching it). Nobody overwrites anybody.
 import { h } from './ui.js';
+import { askConfirm } from './commands.js';
 
 const ACCESS = [['editor', 'Editor', 'Changes anything'], ['commenter', 'Commenter', 'Looks and comments'], ['viewer', 'Viewer', 'Looks only']];
 const CREW = [['', 'Any', 'All clips'], ['cut', 'Cut', 'All clips: order, trims and timing'], ['colour', 'Colour', 'Picture clips and their effects'], ['sound', 'Sound', 'Music and voice clips'], ['titles', 'Titles', 'Words and overlay clips']];
@@ -76,7 +77,7 @@ export function initRoles(ctx) {
       h('div', { class: 'rv-people' }, people.map(row)),
       h('h5', null, 'Rules'),
       h('label', { class: 'rv-check' }, h('input', { type: 'checkbox', checked: !!R.data.rules.approval, disabled: !host, onchange: e => { R.data.rules.approval = e.target.checked; R.save(); } }), 'The host approves a Video version before anyone can save the video'),
-      host && r.host === meName ? h('div', { class: 'btns' }, h('button', { onclick: () => { if (confirm('Hand the host seat back? The next person to open Team can take it.')) { delete r.host; R.save(); show(); } } }, 'Give up the host seat')) : null,
+      host && r.host === meName ? h('div', { class: 'btns' }, h('button', { onclick: async () => { if (await askConfirm(window.nexus, 'Hand the host seat back? The next person to open Team can take it.', { title: 'Give up the host seat', ok: 'Give it up' })) { delete r.host; R.save(); show(); } } }, 'Give up the host seat')) : null,
       h('div', { class: 'btns' }, R.media ? h('button', { onclick: () => R.media.open() }, 'Shared media and phone camera') : null, h('button', { onclick: ctx.closeModal }, 'Close')));
   }
   R.button({ id: 'team', label: 'Team', title: 'Team: who can edit, comment or view, crew roles and rules', onclick: () => show(), render: el => { const a = accessOf(R.me().name), c = crewOf(R.me().name); el.textContent = R.live && (c || a !== 'editor') ? 'Team · ' + (c ? CREW.find(k => k[0] === c)[1] : ACCESS.find(k => k[0] === a)[1]) : 'Team'; el.hidden = !R.live; } });

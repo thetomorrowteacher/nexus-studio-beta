@@ -155,7 +155,7 @@ export function initHud(ctx) {
   const bars = () => document.querySelectorAll('.studio:not([hidden]) > .st-top:not(.nx-nofit), #board:not([hidden]) > .bd-top');
   // the page bar: step down one level at a time (labels, then extras, then the tabs become a picker) until nothing spills
   function fitNav(nav) { const host = getComputedStyle(nav).display === 'contents' ? nav.parentElement : nav; if (!host || !host.clientWidth) return; const was = nav.dataset.fit || '';
-    let lvl = 0; delete nav.dataset.fit; while (lvl < 5 && host.scrollWidth > host.clientWidth + 1) nav.dataset.fit = String(++lvl); return (nav.dataset.fit || '') !== was; }
+    let lvl = 0; delete nav.dataset.fit; while (lvl < 6 && host.scrollWidth > host.clientWidth + 1) nav.dataset.fit = ((nav.dataset.fit || '') + ' ' + (++lvl)).trim(); /* cumulative: "1 2 3", matched with [data-fit~="3"] */ return (nav.dataset.fit || '') !== was; }
   let nq = 0; function fitNavs() { cancelAnimationFrame(nq); nq = requestAnimationFrame(() => { let moved = false; document.querySelectorAll('nav.pages').forEach(n => { if (fitNav(n)) moved = true; }); if (moved && ctx.placeTabs) ctx.placeTabs(); }); }
   addEventListener('resize', fitNavs); bus.on('studio', () => setTimeout(fitNavs, 60)); setInterval(() => { if (!document.hidden) fitNavs(); }, 10000);
   let fq = 0; function fitBars() { cancelAnimationFrame(fq); fq = requestAnimationFrame(() => bars().forEach(b => { fitBar(b); if (!b._mo) { b._mo = new MutationObserver(() => { if (!b._fitting) fitBars(); }); b._mo.observe(b, { childList: true }); } })); }
@@ -197,17 +197,19 @@ export function initHud(ctx) {
   const SVGNS = 'http://www.w3.org/2000/svg';
   const toolIcon = t => { if (t.icon && !/^[Mm][\d\s.-]/.test(t.icon)) return icon(t.icon); const s = document.createElementNS(SVGNS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', t.icon || 'M5 12h14'); s.append(p); return s; };
   const here = () => { const p = B.dataset.page; return p === 'prehome' || p === 'post' ? p : ctx.studio || 'world'; };
-  const stageOf = id => { const root = id === 'world' ? document.getElementById('viewport') : document.getElementById(ROOT[id] || id); if (!root || root.hidden) return null; return root.querySelector('.nx-stage') || root; };
+  const stageOf = id => { const root = id === 'world' ? document.getElementById('viewport') : document.getElementById(ROOT[id] || id); if (!root || root.hidden) return null; if (id === 'sound' && innerWidth < 1100) return root;   // Sound's stage is its track list: on tablets the rail uses the window's side gutter instead
+    return root.querySelector('.nx-stage') || root; };
   const T = () => ctx.tools && typeof ctx.tools.list === 'function' ? ctx.tools : null;
   const safeList = fn => { try { const r = fn(); return Array.isArray(r) ? r : []; } catch (e) { return []; } };
   const railPos = { get: id => { try { const p = JSON.parse(ls.get('nexus.toolrail') || '{}')[id]; return p && typeof p === 'object' ? p : null; } catch (e) { return null; } },
     set: (id, p) => { try { const all = JSON.parse(ls.get('nexus.toolrail') || '{}'); all[id] = p; ls.set('nexus.toolrail', JSON.stringify(all)); } catch (e) { /* not saved */ } } };
   const SIDES = ['left', 'top', 'right', 'bottom', 'free'];
+  const RAIL_NARROW = { sound: { side: 'right', at: .5 }, video: { side: 'right', at: 0 } };   // tablets: beside the picture, never over track headers or a timeline
   const RAIL_HOME = { world: { side: 'free', x: .225, y: .3 }, art: { side: 'bottom', at: .5 }, board: { side: 'bottom', at: .5 } };   // where a studio keeps its own panels on the left
   let rail = null, railFor = null, railSig = '', lastActive = null, strip = null, stripT = 0;
   function placeRail() {
     if (!rail || rail.hidden || rail.classList.contains('is-drag')) return; const st = stageOf(railFor); if (!st) { rail.hidden = true; return; }
-    const r = st.getBoundingClientRect(), p = railPos.get(railFor) || (innerWidth < 900 ? { side: 'top', at: .5 } : RAIL_HOME[railFor]) || { side: 'left', at: .5 }; rail.dataset.side = SIDES.includes(p.side) ? p.side : 'left';
+    const r = st.getBoundingClientRect(), p = railPos.get(railFor) || (innerWidth < 1100 ? (RAIL_NARROW[railFor] || { side: 'top', at: .5 }) : RAIL_HOME[railFor]) || { side: 'left', at: .5 }; rail.dataset.side = SIDES.includes(p.side) ? p.side : 'left';
     const w = rail.offsetWidth, hh = rail.offsetHeight, pad = 12, cl = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v)); let x, y;
     const along = (from, len, size) => cl(from + (len - size) * (p.at == null ? .5 : p.at), from + pad, from + len - size - pad);
     if (p.side === 'top') { x = along(r.left, r.width, w); y = r.top + pad; } else if (p.side === 'bottom') { x = along(r.left, r.width, w); y = r.bottom - hh - pad; }

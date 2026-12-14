@@ -125,7 +125,8 @@ export function initArt(ctx) {
     layers = metas.map(m => { const l = mkLayer(m); l.png = m.png || null; return l; }); li = Math.min(f.al || 0, layers.length - 1);
     let waiting = layers.filter(l => l.png).length; if (waiting) pend = f;
     layers.forEach(l => { if (!l.png) return; const im = new Image(); im.onload = () => { if (F() === f) { l.g.drawImage(im, 0, 0); draw(); layerList(); } if (--waiting === 0 && pend === f) pend = null; }; im.onerror = () => { if (--waiting === 0 && pend === f) pend = null; }; im.src = l.png; });
-    const prev = A.frames[A.cur - 1]; ghostFor = -1; if (prev && prev.png) { ghost.onload = () => { ghostFor = A.cur; draw(); }; ghost.src = prev.png; }
+    const prev = A.frames[A.cur - 1], gi = A.cur; ghostFor = -1; ghost.onload = null;   // a ghost still loading for another frame must not land on this one (undo right after adding frames)
+    if (prev && prev.png) { ghost.onload = () => { if (A.cur !== gi || A.frames[gi - 1] !== prev) return; ghostFor = gi; draw(); }; ghost.src = prev.png; }
     draw(); strip(); layerList();
   }
   function load() { const a = ctx.project.art, fresh = !(a && Array.isArray(a.frames) && a.frames.length); A = fresh ? blank() : a; ctx.project.art = A; undo = []; redoS = []; tellHist(); setDims(); show(A.cur || 0); return fresh; }
@@ -220,7 +221,7 @@ export function initArt(ctx) {
 
   function draw() {
     vg.clearRect(0, 0, W, H); paintBg(vg, true);
-    if (onion && ghostFor === A.cur && !playing) { vg.globalAlpha = .22; vg.drawImage(ghost, 0, 0); shapes(vg, A.frames[A.cur - 1].shapes); vg.globalAlpha = 1; }
+    if (onion && ghostFor === A.cur && A.frames[A.cur - 1] && !playing) { vg.globalAlpha = .22; vg.drawImage(ghost, 0, 0); shapes(vg, A.frames[A.cur - 1].shapes || []); vg.globalAlpha = 1; }
     layers.forEach((l, i) => { if (!l.vis) return; let src = l.c;
       if (i === li && drag && (drag.st && drag.sheet || drag.float || drag.grad)) { tg.clearRect(0, 0, W, H); tg.drawImage(l.c, 0, 0);
         if (drag.st && drag.sheet) applySheet(tg, drag.b);

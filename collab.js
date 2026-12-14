@@ -13,7 +13,7 @@ const PARTS = ['env', 'blocks', 'js', 'vibe', 'story'];
 const COLORS = ['#ff7a3d', '#12a37a', '#7c5cff', '#e0497a', '#2f8fe0', '#c79a12'];
 const LAST = 'nexus.cloud.last', MINE = 'nexus.cloud.projects', NICK = 'nexus.cloud.nick';
 const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
-const MAX_PLAYERS = 6;
+const MAX_PLAYERS = 30;                                         // a class-sized lobby: co-build and play together
 const cleanCode = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 
 export function initCollab(ctx) {
@@ -167,7 +167,7 @@ export function initCollab(ctx) {
     if (!lobby || !lobby.join) return null; let r;
     try { r = await lobby.join('p-' + code.toLowerCase()); } catch (e) { return null; }
     me.t = Date.now(); const since = performance.now();
-    // A project holds six players. Whoever arrived first stays; a seventh keeps a copy but is not live.
+    // A project holds MAX_PLAYERS players. Whoever arrived first stays; one more keeps a copy but is not live.
     const seat = () => { if (!cur || cur.room !== r || performance.now() - since < 2500) return; const order = peersNow.slice().sort((a, b) => ((a.presence && +a.presence.t) || 0) - ((b.presence && +b.presence.t) || 0) || (a.peer < b.peer ? -1 : 1));
       if (order.findIndex(p => p.sameTab) >= MAX_PLAYERS) { ctx.toast('This project already has ' + MAX_PLAYERS + ' players. You have a copy to explore, but it is not live. Try again when someone leaves.', { err: true, ms: 9000 }); leave({ quiet: true }); } };
     setTimeout(seat, 2700);
@@ -223,23 +223,24 @@ export function initCollab(ctx) {
     }, () => { if (cur && cur.ref === ref) { ctx.toast('Lost the connection to the cloud. Your work is still on this device.', { err: true }); } });
     enterRoom(code).then(r => { if (cur && cur.ref === ref) { cur.room = r; share.setRoom(r); setState(); } else if (r) r.leave().catch(() => {}); });
   }
-  async function create() {
+  // create({ lobby: true }) gives a six-digit code that is easy to read out and type on any keyboard; older letter codes still join the same way
+  async function create(opt = {}) {
     if (!db) return ctx.toast('Cloud projects need you to be signed in.', { err: true });
     if (cur) await leave({ quiet: true });
     try {
       let code = '', ref = null;
-      for (let i = 0; i < 6; i++) { code = Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join(''); ref = db.doc('projects/' + code); const s = await ref.get(); if (!s.exists) break; ref = null; }
+      for (let i = 0; i < 6; i++) { code = opt.lobby ? String(100000 + Math.floor(Math.random() * 900000)) : Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join(''); ref = db.doc('projects/' + code); const s = await ref.get(); if (!s.exists) break; ref = null; }
       if (!ref) throw new Error('no free code');
       const m = snapshotLocal(), body = { v: 1, owner: me.uid || '', at: Date.now(), objs: {}, board: {} };
       Object.keys(m).forEach(k => { if (k.startsWith('o:')) body.objs[k.slice(2)] = m[k]; else if (k.startsWith('b:')) body.board[k.slice(2)] = m[k]; else body[k] = m[k]; });
       if (JSON.stringify(body).length > 240000) return ctx.toast('This project is too big for the cloud. Remove some objects or large pictures on the Whiteboard, or share it as a project file.', { err: true, ms: 8000 });
       await ref.set(body); seen = { ...m }; mine = { ...m }; canWrite = true;
       attach(code, ref, true); share.start({ db, code, fresh: true }); await remember(code, $('proj-name').value);
-      ctx.toast('Project saved to the cloud. Join code: ' + code, { ms: 7000 }); return code;
+      if (!opt.quiet) ctx.toast('Project saved to the cloud. Join code: ' + code, { ms: 7000 }); return code;
     } catch (e) { ctx.toast(e && e.code === 'invalid_argument' ? 'You need Contributor access to this page to start a cloud project.' : 'Could not start the project. Try again in a moment.', { err: true }); }
   }
   async function join(raw, { quiet = false } = {}) {
-    const code = cleanCode(raw); if (code.length < 4) { if (!quiet) ctx.toast('Type the join code first, for example K7QM2X.', { err: true }); return false; }
+    const code = cleanCode(raw); if (code.length < 4) { if (!quiet) ctx.toast('Type the join code first, for example 482915 or K7QM2X.', { err: true }); return false; }
     if (!db) { if (!quiet) ctx.toast('Joining needs you to be signed in.', { err: true }); return false; }
     if (cur && cur.code === code) return true;
     try {
@@ -315,9 +316,9 @@ export function initCollab(ctx) {
       body.append(h('p', null, 'This project saves to the cloud by itself. Share the code and anyone who can open this page can work with you live in every studio: the world, the Whiteboard and the rest of Pre-Production, Design, Art, Sound and Video.'),
         h('div', { class: 'mp-codebox' }, h('span', { class: 'mp-code' }, cur.code), h('button', { onclick: async e => { try { await navigator.clipboard.writeText(cur.code); e.target.textContent = 'Copied'; } catch (x) { e.target.textContent = 'Code: ' + cur.code; } } }, 'Copy code')),
         canWrite ? null : h('p', { class: 'hint' }, 'You have view-only access, so your changes are not saved.'),
-        h('h5', null, 'Here now (up to ' + MAX_PLAYERS + ' players)'), players);
+        h('h5', null, 'Here now (up to ' + MAX_PLAYERS + ' players)'), players, h('div', { class: 'btns' }, h('button', { onclick: () => openLobby() }, 'Open the lobby')));
     } else body.append(h('p', null, 'Turn this project into a cloud project. Every studio saves by itself, you can pick it up again on any device, and you get a join code so up to ' + (MAX_PLAYERS - 1) + ' others can work in any studio with you live.'),
-      h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: async () => { if (await create()) openDialog(); } }, 'Save to cloud and get a join code')));
+      h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: async () => { if (await create()) openDialog(); } }, 'Save to cloud and get a join code'), h('button', { onclick: () => openLobby(), title: 'A six-digit code for your class to build and play this world together' }, 'Launch lobby')));
     if (db) body.append(h('h5', null, cur ? 'Join a different project' : 'Join with a code'), h('div', { class: 'row' }, codeIn, h('button', { class: cur ? '' : 'primary', onclick: go }, 'Join')),
       h('h5', null, 'My projects'), mineBox, h('h5', null, 'Your name'), h('div', { class: 'row' }, nick));
     body.append(h('div', { class: 'btns mp-foot' }, cur ? h('button', { onclick: async () => { await leave(); ctx.closeModal(); } }, 'Leave project') : null, h('button', { onclick: ctx.closeModal }, 'Close')));
@@ -352,7 +353,22 @@ export function initCollab(ctx) {
   function hook(topic) { const r = cur && cur.room; if (!r) return; const done = hooked.get(r) || new Set(); if (done.has(topic)) return; done.add(topic); hooked.set(r, done);
     (r._offs = r._offs || []).push(r.on(topic, m => { if (!m || m.sameTab) return; const x = m.data; if (x && x.cid === cid) return; (listeners.get(topic) || []).forEach(f => { try { f(x && x.d !== undefined ? x.d : x, { from: m.peer || m.by || null }); } catch (e) { /* a listener's own error */ } }); })); }
   bus.on('collab-state', () => listeners.forEach((_, t) => hook(t)));
-  ctx.collab = { me, create, join, leave, open: openDialog, get code() { return cur && cur.code; }, get live() { return !!cur; },
+  /* The lobby: one screen with the join code and everyone who is here. The host starts the game for all; until then people can build together. */
+  async function openLobby(opt = {}) {
+    if (!db) { ctx.toast('A lobby needs you to be signed in.', { err: true }); return false; }
+    if (!cur) { const code = await create({ lobby: true, quiet: true }); if (!code) return false; cur.host = true; }
+    const host = !!cur.host || opt.host === true;
+    const players = h('div', { id: 'mp-players', class: 'mp-players', 'aria-live': 'polite' }); drawPlayers(players);
+    const nick = h('input', { type: 'text', value: me.nick, maxLength: 20, placeholder: me.fallback, 'aria-label': 'Your name in the lobby', onchange: e => { me.nick = e.target.value.trim(); ls.set(NICK, me.nick || null); cur && cur.room && cur.room.presence(myPresence({})).catch(() => {}); } });
+    ctx.modal(h('div', { class: 'mp mp-lobby' }, h('h3', null, 'Lobby'),
+      h('p', null, host ? 'Read this code out. Anyone who can open this page types it under Multiplayer, then Join, and lands here. Up to ' + MAX_PLAYERS + ' people can build and play together.' : 'You are in. Build together now, and when the host starts the game you get an invite to play.'),
+      h('div', { class: 'mp-codebox' }, h('span', { class: 'mp-code', 'aria-label': 'Join code ' + cur.code.split('').join(' ') }, cur.code), h('button', { onclick: async e => { try { await navigator.clipboard.writeText(cur.code); e.target.textContent = 'Copied'; } catch (x) { e.target.textContent = 'Code: ' + cur.code; } } }, 'Copy code')),
+      h('h5', null, 'Here now (up to ' + MAX_PLAYERS + ')'), players, h('h5', null, 'Your name'), h('div', { class: 'row' }, nick),
+      h('div', { class: 'btns mp-foot' }, h('button', { onclick: async () => { await leave(); ctx.closeModal(); } }, host ? 'Close the lobby' : 'Leave'), h('button', { onclick: ctx.closeModal }, 'Build together'),
+        host && ctx.livePlay ? h('button', { class: 'primary', onclick: () => { ctx.closeModal(); ctx.livePlay.start(); } }, 'Start the game for everyone') : null)), { label: 'Lobby' });
+    return cur.code;
+  }
+  ctx.collab = { me, create, join, leave, open: openDialog, lobby: openLobby, max: MAX_PLAYERS, get host() { return !!(cur && cur.host); }, get code() { return cur && cur.code; }, get live() { return !!cur; },
     get peers() { return peersNow.map(p => ({ id: p.peer, me: !!p.sameTab, name: nameOf(p), color: colorOf(p), page: (p.presence && p.presence.pg) || null, playing: !!(p.presence && p.presence.play) })); },
     send: (topic, data) => { const r = cur && cur.room; return r ? r.emit(topic, { cid, d: data }) : Promise.reject(new Error('not live')); },
     on: roomOn, sharePart: share.addPart };

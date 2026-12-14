@@ -217,11 +217,14 @@ button.nx-pill.is-add{background:transparent;border-style:dashed;border-color:va
 /* the bar measures itself (hud.js fitNav) and steps down through these levels until everything fits: nothing is ever clipped */
 nav.pages[data-fit] .nx-copilot :is(span,kbd){display:none !important}nav.pages[data-fit] .nx-copilot{width:40px;padding:0;justify-content:center}
 nav.pages[data-fit] .nx-chip[data-nx=save]:not(.is-action) span{display:none !important}
-nav.pages:is([data-fit="2"],[data-fit="3"],[data-fit="4"],[data-fit="5"]) :is([data-cmd=keys],.pg-win){display:none !important}
-nav.pages:is([data-fit="2"],[data-fit="3"],[data-fit="4"],[data-fit="5"]) :is(.nx-proj,#proj-name){width:110px !important;flex-basis:110px}
-nav.pages:is([data-fit="3"],[data-fit="4"],[data-fit="5"]) .pg-brand .nx-word{display:none !important}
-nav.pages:is([data-fit="4"],[data-fit="5"]) :is(.pg-tab,.pg-post,.pg-ind){display:none !important}nav.pages:is([data-fit="4"],[data-fit="5"]) .pg-pick{display:inline-flex !important}
-nav.pages[data-fit="5"] :is(.nx-proj,#proj-name,[data-cmd=redo]){display:none !important}
+nav.pages[data-fit~="2"] :is([data-cmd=keys],.pg-win){display:none !important}
+nav.pages[data-fit~="2"] :is(.pg-tab,.pg-post){padding:0 7px !important}
+nav.pages[data-fit~="3"] .pg-brand .nx-word{display:none !important}
+nav.pages[data-fit~="3"] .plus-btns button{padding:0 9px;font-size:var(--t-sm)}
+nav.pages[data-fit~="4"] :is(.nx-proj,#proj-name){width:110px !important;min-width:110px !important;flex-basis:110px !important}
+nav.pages[data-fit~="4"] :is(.pg-tab,.pg-post){padding:0 5px !important;font-size:var(--t-sm) !important}
+nav.pages[data-fit~="5"] :is(.pg-tab,.pg-post,.pg-ind){display:none !important}nav.pages[data-fit~="5"] .pg-pick{display:inline-flex !important}
+nav.pages[data-fit~="6"] :is(.nx-proj,#proj-name,[data-cmd=redo]){display:none !important}
 /* a studio's top bar always spans the window, so its right-hand tools sit in the same place in every studio */
 :is(.studio,#board)>:is(.st-top,.bd-top){align-self:stretch;max-width:none}
 @media (max-width:900px){.nx-global .nx-chip[data-nx=save]:not(.is-action) span{display:none}.pages .pg-win{display:none}}
@@ -307,7 +310,7 @@ body.dock:not(.phone):not(.tablet):not(.present) #status .nx-status .nx-hint{mar
 body.dock:not(.phone):not(.tablet):not(.present) #status .nx-status .nx-hint:empty{display:none}
 body.dock:not(.phone):not(.tablet):not(.present) #vp-badge.play{top:76px;right:92px}
 @media (max-height:740px){body.dock:not(.phone):not(.tablet):not(.present) #world-actions button{height:38px}body.dock:not(.phone):not(.tablet):not(.present) #world-actions button>span{display:none}body.dock:not(.phone):not(.tablet):not(.present) #dock-rail{max-height:calc(100vh - 24px - 230px)}}
-body.dock:not(.phone):not(.tablet):not(.present) #titlebar .nx-global{flex:0 1 auto;min-width:0}body.dock:not(.phone):not(.tablet):not(.present) #proj-name{flex:0 1 140px;min-width:60px}
+body.dock:not(.phone):not(.tablet):not(.present) #titlebar .nx-global{flex:none}body.dock:not(.phone):not(.tablet):not(.present) #proj-name{flex:0 0 140px;min-width:140px}
 /* tablet and phone: one normal bar; the long tail of actions lives in the menu */
 body:is(.phone,.tablet) #titlebar{overflow:visible;gap:var(--sp1)}
 body:is(.phone,.tablet) #titlebar>nav.pages{display:contents}
@@ -620,7 +623,7 @@ body.motion-off :is(.nx-scanline,.nx-sweep),body.motion-off .post-preview::after
 body.motion-off #nx-boot{display:none}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;animation-delay:0s !important;transition-duration:.01ms !important}
-  .nx-scanline,.nx-sweep,#nx-boot,.post-preview::after{display:none}
+  .nx-scanline,.nx-sweep,#nx-boot,.post-preview::after{display:none}.rv-card.rv-flash{animation:none !important}
 }
 
 .nx-focus-chip{right:104px}
@@ -633,3 +636,28 @@ body.dock:not(.phone):not(.tablet):not(.present) #g2{left:316px;right:92px}
 /* integration: world top-bar chips stay on one line and leave room for the project name */
 #world-live{gap:6px}
 #world-live .chip,#world-live button{white-space:nowrap;padding:0 12px;font-family:var(--f-body)}
+
+/* round 2 (a): the world bar keeps the project name readable (140px) and sheds lower-priority chips first. Multiplayer stays (a lesson points at it, and it is in the File menu too) */
+#titlebar:has(nav.pages[data-fit~="2"]) #world-live>:not(#btn-collab){display:none !important}
+#titlebar:has(nav.pages[data-fit~="3"]) #world-live #btn-collab{max-width:96px;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+#titlebar:has(nav.pages[data-fit~="3"]) #runbox .run{padding:0 14px}
+/* round 2 (c): the review pack (review.css) on the HUD tokens: same panel, chip and motion rules as everything else */
+body #rv-panel{top:68px;border-radius:var(--r4);border:1px solid var(--line2);background:var(--s2);box-shadow:var(--e3);z-index:var(--z-tray)}
+body #rv-panel>header{padding:var(--sp3) var(--sp3) 0;min-height:44px}
+body #rv-panel>header b{background:none;-webkit-background-clip:border-box;background-clip:border-box;color:var(--tx);font:700 var(--t-lg)/1.2 var(--f-display)}
+body .rv-x{min-width:36px;min-height:36px}
+body .rv-card{background:var(--s1);border:1px solid var(--line);border-radius:12px}
+body .rv-card.on{border-color:var(--ac);box-shadow:inset 0 0 0 1px var(--ac)}
+@keyframes nx-flash{0%{opacity:.35}100%{opacity:1}}
+body .rv-card.rv-flash{animation:nx-flash .6s var(--e-out) 2;border-color:var(--ac)}
+body .rv-cur{transition:none}
+body .rv-tag{font:600 var(--t-2xs)/1.6 var(--f-mono);letter-spacing:.04em}
+body .rv-acts button,body .rv-mini{min-height:32px;border-radius:var(--r2)}
+body #rv-composer{border-top:1px solid var(--line);background:var(--s1)}
+body #rv-composer textarea{border-radius:var(--r3);border:1px solid var(--line2);background:var(--s2);color:var(--tx)}
+body #rv-composer textarea:focus-visible{border-color:var(--ac)}
+body #rv-drawbar{border-radius:var(--pill);border:1px solid var(--line2);background:var(--s2);box-shadow:var(--e2)}
+body .rv-pin{box-shadow:0 0 0 2px var(--void)}
+body.rv-open .cb-live{display:none}
+@media (min-width:901px){body.rv-open :is(.nx-frail[data-side=right],.nx-selbar){margin-right:0}}
+body.lowfx #rv-panel{box-shadow:none}

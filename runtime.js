@@ -41,9 +41,28 @@ export function createRuntime(ctx) {
     $('hud-timer').style.display = RT.timerOn ? '' : 'none';
     $('hud-timer').textContent = '⏱ ' + RT.timerT.toFixed(1) + 's';
     const g = RT.g2, chip = (id, on, text) => { let el = $(id); if (!el) { if (!on) return; el = document.createElement('span'); el.id = id; el.className = 'chip'; $('hud').appendChild(el); } el.style.display = on ? '' : 'none'; if (on) el.textContent = text; };
-    chip('hud-lives', !!g, g ? 'Lives ' + Math.max(0, RT.lives) : ''); chip('hud-level', !!(g && g.count > 1), g ? 'Level ' + (g.level + 1) + ' of ' + g.count : ''); chip('hud-keys', !!(g && RT.keysHeld), 'Keys ' + RT.keysHeld);
+    chip('hud-lives', !!g, g ? 'Lives ' + Math.max(0, RT.lives) : ''); chip('hud-level', !!(g && g.count > 1), g ? 'Level ' + (g.level + 1) + ' of ' + g.count : ''); chip('hud-keys', !!(g && RT.keysHeld), 'Keys ' + RT.keysHeld); chip('hud-acc', !!(RT.quiz && RT.quiz.asked), RT.quiz ? 'Answers ' + RT.quiz.right + ' of ' + RT.quiz.asked : '');
     if (g && g.time > 0) { $('hud-timer').style.display = ''; $('hud-timer').textContent = 'Time ' + Math.max(0, Math.ceil(g.time - RT.levelT)); }
   }
+  /* ---------- question decks: answer to act (decks.js keeps the decks and each player's difficulty) ---------- */
+  const QZ = () => (RT.quiz || (RT.quiz = { asked: 0, right: 0, streak: 0, level: 1, busy: false }));
+  async function askDeck(name) {
+    const D = ctx.decks, q = QZ(); if (!D || RT.over || q.busy) return false;
+    const it = D.next(name); if (!it) { banner('No questions yet. Add some in Question decks.', 2.2); return false; }
+    q.busy = true; const run = RT.runId, t0 = RT.time; let pick = -1;
+    try { pick = await showDialog(it.deck, it.q, it.options.map((t, i) => ({ label: t, value: i }))); } finally { q.busy = false; closeDialog(); }
+    if (!RT.running || RT.runId !== run) return false;
+    const ok = pick === it.answer; q.asked++; if (ok) { q.right++; q.streak++; } else q.streak = 0; q.level = D.mark(it, ok); q.last = { deck: it.deck, ok, secs: +(RT.time - t0).toFixed(1) };
+    sound(ok ? 'coin' : 'hit'); if (ok) effect('sparkle'); banner(ok ? (q.streak > 2 ? q.streak + ' in a row!' : 'Correct!') : 'The answer was: ' + it.options[it.answer], ok ? 1.2 : 2.8); hud();
+    (RT.handlers.answer || []).filter(h => h.w === (ok ? 'right' : 'wrong') && (!h.d || /^(any deck|any|\*)$/i.test(h.d) || String(h.d).toLowerCase() === it.deck.toLowerCase())).forEach(h => safe(h.f));
+    broadcast(ok ? 'answer:right' : 'answer:wrong'); return ok;
+  }
+  const accuracy = () => { const q = QZ(); return q.asked ? Math.round(100 * q.right / q.asked) : 100; };
+  // a question gate or ? block: touching it asks; a right answer opens it
+  function quizGates(pb) { if (RT.dialogOpen || RT.over || (RT.quiz && RT.quiz.busy)) return;
+    for (const o of ctx.things()) { const d = o.userData.quiz || (o.userData.tile === 'question' ? '*' : null); if (!d || !o.visible || RT.deleted.has(o) || (o.userData._qz || 0) > RT.time) continue;
+      if (!boxOf(o).expandByScalar(.4).intersectsBox(pb)) continue; o.userData._qz = RT.time + 1.5;
+      askDeck(d).then(ok => { o.userData._qz = RT.time + 1.5; if (ok && RT.running) { o.visible = false; RT.dirty = true; addScore(1); effect('confetti', o.position); broadcast('gate:' + o.name); } }); break; } }
   /* ---------- 2D levels: lives, checkpoints, stomps, next level (only when the game was made with the 2D level editor) ---------- */
   const fx = [];
   function effect(name = 'sparkle', at) { const p = at || (RT.player && RT.player.position); if (!p) return; const n = 26, pos = new Float32Array(n * 3), vel = [], col = { sparkle: 0xffe066, dust: 0xcbbfa8, confetti: 0x40e0ff, boom: 0xff7a3d, hearts: 0xff5d8f }[name] || 0xffffff;
@@ -239,7 +258,7 @@ export function createRuntime(ctx) {
     closeDialog(); broadcast('story:end');
   }
 
-  const api = { loseLife, addLife, nextLevel, restartLevel, setCheckpoint: () => setCheckpoint(), effect: n => effect(String(n || 'sparkle')), onStomp: (n, f) => on('stomp', { n, f }), onLivesOut: f => on('livesout', f), getLives: () => RT.lives, getLevel: () => (RT.g2 ? RT.g2.level + 1 : 1), obj, wait, frame, __loop, broadcast, broadcastAndWait, sound, note, win, lose, addScore, setScore, startTimer, keyDown, touching, spawn, random, teleportPlayer, cameraMode, cameraTo, stopAll, narrate, ask, startStory,
+  const api = { askDeck, onAnswer: (d, w, f) => on('answer', { d: String(d == null ? '' : d), w: /wrong|incorrect|false/i.test(String(w)) ? 'wrong' : 'right', f }), getAccuracy: accuracy, getStreak: () => QZ().streak, getQuestionLevel: () => QZ().level, getAnswered: () => QZ().asked, loseLife, addLife, nextLevel, restartLevel, setCheckpoint: () => setCheckpoint(), effect: n => effect(String(n || 'sparkle')), onStomp: (n, f) => on('stomp', { n, f }), onLivesOut: f => on('livesout', f), getLives: () => RT.lives, getLevel: () => (RT.g2 ? RT.g2.level + 1 : 1), obj, wait, frame, __loop, broadcast, broadcastAndWait, sound, note, win, lose, addScore, setScore, startTimer, keyDown, touching, spawn, random, teleportPlayer, cameraMode, cameraTo, stopAll, narrate, ask, startStory,
     getScore: () => RT.score, getTimer: () => +RT.timerT.toFixed(2), playerSpeed: n => { RT.speed = +n; }, restart: () => ctx.restartPlay(), message: banner, log: (...a) => log('log', ...a), find: n => ctx.byName(n) && thing(ctx.byName(n)), findAll: () => ctx.things().map(thing),
     onStart: f => on('start', f), onClick: (n, f) => on('click', { n, f }), onKey: (k, f) => on('key', { k: String(k).toLowerCase(), f }), onTouch: (a, b, f) => on('touch', { a, b, f, id: RT.handlers.touch?.length || 0 }),
     every: (s, f) => RT.timers.push({ s: Math.max(.05, +s), next: RT.time + Math.max(.05, +s), f, run: RT.runId }), onMessage: (m, f) => on('msg:' + m, f),
@@ -266,7 +285,7 @@ export function createRuntime(ctx) {
   function start() {
     if (RT.running) stop();
     RT.running = true; RT.runId++; RT.time = 0; RT.over = false; RT.score = 0; RT.collected = 0; RT.timerOn = false; RT.timerT = 0; RT.handlers = {}; RT.timers = []; RT.waiters = []; RT.tweens = [];
-    RT.touchState.clear(); RT.snaps.clear(); matSnap.clear(); RT.spawned = []; RT.g2 = null; RT.lives = 3; RT.keysHeld = 0; RT.levelT = 0; RT.coyote = 0; RT.jumpBuf = 0; RT.hurt = 0; clearFx(); RT.deleted = new Set(); RT.bubbles = []; RT.dirty = true; warned.clear();
+    RT.touchState.clear(); RT.snaps.clear(); matSnap.clear(); RT.spawned = []; RT.g2 = null; RT.quiz = null; ctx.things().forEach(o => { delete o.userData._qz; }); RT.lives = 3; RT.keysHeld = 0; RT.levelT = 0; RT.coyote = 0; RT.jumpBuf = 0; RT.hurt = 0; clearFx(); RT.deleted = new Set(); RT.bubbles = []; RT.dirty = true; warned.clear();
     $('endcard').className = ''; closeDialog(); ctx.select(null); lastYield = performance.now();
     ctx.things().forEach(o => { ensureSnap(o); o.userData._rt = (o.userData.beh || []).map(b => ({ ...b, _st: {}, _t0: 0 })); });
     RT.totalCollect = ctx.things().filter(o => o.userData.role === 'collectible').length;
@@ -372,7 +391,7 @@ export function createRuntime(ctx) {
       else { const d = RT.camDist, cp = Math.cos(RT.camPitch); const want = new THREE.Vector3(head.x + sy * cp * d, head.y + Math.sin(RT.camPitch) * d, head.z + cyw * cp * d); ctx.camera.position.lerp(want, Math.min(1, dt * 10)); ctx.camera.lookAt(head); ctx.controls.target.copy(head); }
     }
     // roles
-    const pb = boxOf(p); const eps = .1;
+    const pb = boxOf(p); const eps = .1; quizGates(pb);
     if (RT.g2 && RT.keysHeld) for (const c of RT.colliders) if (c.visible && c.userData.tile === 'door' && boxOf(c).expandByScalar(.35).intersectsBox(pb)) { c.visible = false; RT.dirty = true; RT.keysHeld--; sound('powerup'); effect('sparkle', c.position); hud(); break; }
     ctx.things().forEach(o => {
       if (o === p || !o.visible || RT.deleted.has(o)) return; const r = o.userData.role; if (!r || r === 'solid' || r === 'ground' || r === 'player') return;

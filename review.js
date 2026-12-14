@@ -35,7 +35,7 @@ ctx.loadProject = async (p, o) => { ctx.project.review = norm(p && p.review ? JS
 if (newP) ctx.newProject = (...a) => { ctx.project.review = blank(); const r = newP(...a); bus.emit('review-changed'); return r; };
 (function restore() {
   if (ctx.booting) return setTimeout(restore, 100);
-  let p = null; try { p = JSON.parse(localStorage.getItem('nexus.autosave.v1') || 'null'); } catch (e) { p = null; }
+  let p = null; try { p = JSON.parse((ctx.autosaveText && ctx.autosaveText()) || localStorage.getItem('nexus.autosave.v1') || 'null'); } catch (e) { p = null; }
   const R = ctx.project.review; if (p && p.review && !R.comments.length && !R.versions.length) { ctx.project.review = norm(p.review); bus.emit('review-changed'); }
 })();
 // shared live: share.js flattens ctx.project.review like a studio part

@@ -14,6 +14,7 @@ const TILES = [
   { id: 'heart', asset: 'sp_heart', name: 'Extra life', kind: 'pickup', ch: 'H' },
   { id: 'key', asset: 'sp_key', name: 'Key', kind: 'pickup', ch: 'K' },
   { id: 'door', asset: 'sp_door', name: 'Locked door', kind: 'solid', ch: 'D' },
+  { id: 'question', asset: 'sp_question', name: 'Question block (answer to pass)', kind: 'solid', ch: '?' },
   { id: 'checkpoint', asset: 'sp_checkpoint', name: 'Checkpoint', kind: 'goal', ch: 'C' },
   { id: 'walker', asset: 'sp_walker', name: 'Walker (enemy)', kind: 'enemy', ch: 'E' },
   { id: 'flyer', asset: 'sp_flyer', name: 'Flyer (enemy)', kind: 'enemy', ch: 'F' },
@@ -22,7 +23,7 @@ const TILES = [
   { id: 'tree', asset: 'sp_tree', name: 'Tree', kind: 'scenery', ch: 'T' },
   { id: 'cloud', asset: 'sp_cloud', name: 'Cloud', kind: 'scenery', ch: 'c' }
 ];
-const ALIAS = { empty: '.', air: '.', sky: '.', sp_grass: 'ground', grass: 'ground', sp_dirt: 'ground', dirt: 'ground', platform: 'ground', sp_brick: 'brick', sp_cloudstep: 'oneway', ledge: 'oneway', sp_spike: 'spike', spikes: 'spike', hazard: 'spike', sp_coin: 'coin', life: 'heart', sp_hero: 'start', player: 'start', hero: 'start', sp_flag: 'goal', flag: 'goal', finish: 'goal', enemy: 'walker', bat: 'flyer', sp_tree: 'tree', sp_cloud: 'cloud' };
+const ALIAS = { empty: '.', air: '.', sky: '.', sp_grass: 'ground', grass: 'ground', sp_dirt: 'ground', dirt: 'ground', platform: 'ground', sp_question: 'question', quiz: 'question', sp_brick: 'brick', sp_cloudstep: 'oneway', ledge: 'oneway', sp_spike: 'spike', spikes: 'spike', hazard: 'spike', sp_coin: 'coin', life: 'heart', sp_hero: 'start', player: 'start', hero: 'start', sp_flag: 'goal', flag: 'goal', finish: 'goal', enemy: 'walker', bat: 'flyer', sp_tree: 'tree', sp_cloud: 'cloud' };
 const BGS = [['hills', 'Green hills'], ['city', 'City at dusk'], ['cave', 'Cave'], ['space', 'Space'], ['none', 'No backdrop']];
 const SOLID = new Set(['ground', 'brick', 'oneway', 'door']), DANGER = new Set(['spike', 'walker', 'flyer']);
 const byId = id => TILES.find(t => t.id === id), clamp = (v, a, b) => Math.max(a, Math.min(b, Math.round(+v) || 0));
@@ -91,7 +92,7 @@ export function initGame2d(ctx) {
   const place = (id, cx, cy, n, L, log) => { const t = byId(id) || (String(id).startsWith('spr:') ? { id, asset: 'sp_sprite', kind: 'player' } : null); if (!t || cx < 0 || cy < 0 || cx >= L.w || cy >= L.h) return null;
     for (const o of at(L, n, cx, cy)) { if (o.userData.tile === id) return null; ctx.removeObject(o, { silent: true }); log && log.push({ o, add: false }); }
     if (id === 'start' || id === 'goal' || t.kind === 'player') tilesOf(n).filter(o => (id === 'goal' ? o.userData.tile === 'goal' : o.userData.role === 'player')).forEach(o => { ctx.removeObject(o, { silent: true }); log && log.push({ o, add: false }); });
-    const o = ctx.addAsset(t.asset, { pos: cellPos(L, cx, cy), silent: true }); if (!o) return null; o.userData.tile = id; o.userData.level = n;
+    const o = ctx.addAsset(t.asset, { pos: cellPos(L, cx, cy), silent: true }); if (!o) return null; o.userData.tile = id; o.userData.level = n; if (id === 'question') o.userData.quiz = '*';
     if (t.asset === 'sp_sprite') { o.userData.sprite = id.slice(4); o.userData.role = 'player'; const s = sprites().find(x => x.id === o.userData.sprite); if (s) o.name = s.name; applySprite(o); }
     log && log.push({ o, add: true }); return o; };
   const erase = (cx, cy, n, L, log) => { let k = 0; for (const o of at(L, n, cx, cy)) { ctx.removeObject(o, { silent: true }); log && log.push({ o, add: false }); k++; } return k; };

@@ -137,14 +137,23 @@ export function initProject(ctx) {
   const flush = () => { clearTimeout(timer); timer = 0; if (saving) { again = true; return saving; } saving = write().finally(() => { saving = null; if (again) { again = false; flush(); } }); return saving; };
   const dirty = () => { if (ctx.playing || ctx.booting) return; if (!timer && !saving) say('dirty'); clearTimeout(timer); timer = setTimeout(flush, 1500); };
   ctx.saveNow = () => (ctx.booting ? Promise.resolve(false) : flush());
+  /* Whole-project snapshots: the storage (ten automatic, ten named) lives here; the ONE version history that people see is
+     versions.js (review pack), which lists these under "Whole project" beside each studio's named versions. ctx.versions is a
+     facade over that model so Home's Version history and anything older keep working; it falls back to the raw store when the review pack is absent. */
+  const snaps = ctx._snaps = { list: async () => (await dbGet(SNAPS)) || [], get: id => dbGet(id), now: async () => { await flush(); return lastJson || null; },
+    add: async (label, json) => { const s = json || (await flush(), lastJson); return s ? snapshot(s, String(label || 'Named version').slice(0, 60)) : null; },
+    remove: async id => { const list = ((await dbGet(SNAPS)) || []).filter(x => x.id !== id); await dbPut(id, undefined); await dbPut(SNAPS, list); bus.emit('versions'); } };
+  ctx.autosaveText = () => lastJson;
+  const RV = () => (ctx.review && ctx.review.versions && ctx.review.versions.project ? ctx.review.versions.project : null);
   ctx.versions = {
-    list: async () => (await dbGet(SNAPS)) || [],
-    snapshot: async label => { await flush(); return lastJson ? snapshot(lastJson, String(label || 'Named version').slice(0, 60)) : null; },
-    get: id => dbGet(id),
-    restore: async id => { const s = await dbGet(id); if (!s) { ctx.toast('That version is no longer in this browser.', { err: true }); return false; }
+    list: async () => { const r = RV(); return r ? r.list() : snaps.list(); },
+    snapshot: async label => { const r = RV(); return r ? r.save(label) : snaps.add(label); },
+    get: id => snaps.get(id),
+    restore: async id => { const r = RV(); if (r) return r.restore(id); const s = await dbGet(id); if (!s) { ctx.toast('That version is no longer in this browser.', { err: true }); return false; }
       if (!(await askConfirm(ctx, 'Go back to this version? Your work as it is now is kept in the version list first.', { title: 'Restore a version', ok: 'Restore' }))) return false;
       if (lastJson || (await flush(), lastJson)) await snapshot(lastJson, 'Before restore'); await ctx.loadProject(JSON.parse(s), { quiet: true }); ctx.toast('Version restored.'); dirty(); return true; },
-    remove: async id => { const list = ((await dbGet(SNAPS)) || []).filter(x => x.id !== id); await dbPut(id, undefined); await dbPut(SNAPS, list); bus.emit('versions'); }
+    remove: async id => { const r = RV(); return r ? r.remove(id) : snaps.remove(id); },
+    open: () => { const r = ctx.review && ctx.review.versions; if (r && r.show) r.show('project'); }
   };
   // Recent projects for the Home page, with no size limit: A's home.js can move from localStorage to this.
   ctx.recents = {

@@ -5,7 +5,7 @@ const BEHAVIORS = 'spin|float|pulse|sway|orbit|patrol|rotors|walk|wave|dance|idl
 export const CATS = [
   { id: 'events', name: 'Events', colour: '#f5b400' }, { id: 'motion', name: 'Motion', colour: '#4c97ff' }, { id: 'looks', name: 'Looks', colour: '#9966ff' },
   { id: 'sound', name: 'Sound', colour: '#d65cd6' }, { id: 'control', name: 'Control', colour: '#ffab19' }, { id: 'sensing', name: 'Sensing', colour: '#2fbfe0' },
-  { id: 'game', name: 'Game', colour: '#ff6680' }, { id: 'story', name: 'Story', colour: '#e8508a' },
+  { id: 'game', name: 'Game', colour: '#ff6680' }, { id: 'quiz', name: 'Questions', colour: '#7c5cff' }, { id: 'story', name: 'Story', colour: '#e8508a' },
 ];
 const COLORS = [['cyan', '#25e4ff'], ['magenta', '#ff3df0'], ['amber', '#ffb22e'], ['lime', '#39ff88'], ['red', '#ff4455'], ['blue', '#3b7bff'], ['purple', '#9b5cff'], ['gold', '#ffcc33'], ['white', '#ffffff'], ['grey', '#8c98a8'], ['black', '#15171b'], ['orange', '#ff7a1a'], ['pink', '#ff8ac8']];
 const colourOf = id => CATS.find(c => c.id === id).colour;
@@ -15,7 +15,7 @@ export function initBlocks(Blockly, ctx) {
   const Order = Blockly.JavaScript.Order || gen.ORDER || {};
   const O = { NONE: Order.NONE ?? 99, ATOMIC: Order.ATOMIC ?? 0, CALL: Order.FUNCTION_CALL ?? 2, AWAIT: Order.AWAIT ?? 4 };
   gen.INFINITE_LOOP_TRAP = 'await __loop();\n';
-  gen.addReservedWords('loseLife,addLife,nextLevel,restartLevel,setCheckpoint,effect,onStomp,onLivesOut,getLives,getLevel,obj,wait,frame,broadcast,broadcastAndWait,spawn,sound,note,message,win,lose,restart,getScore,setScore,addScore,getTimer,startTimer,keyDown,touching,ask,narrate,startStory,cameraTo,cameraMode,teleportPlayer,playerSpeed,stopAll,log,random,onStart,onClick,onKey,onTouch,every,onMessage,world,THREE,story,game,__loop');
+  gen.addReservedWords('askDeck,onAnswer,getAccuracy,getStreak,getQuestionLevel,getAnswered,loseLife,addLife,nextLevel,restartLevel,setCheckpoint,effect,onStomp,onLivesOut,getLives,getLevel,obj,wait,frame,broadcast,broadcastAndWait,spawn,sound,note,message,win,lose,restart,getScore,setScore,addScore,getTimer,startTimer,keyDown,touching,ask,narrate,startStory,cameraTo,cameraMode,teleportPlayer,playerSpeed,stopAll,log,random,onStart,onClick,onKey,onTouch,every,onMessage,world,THREE,story,game,__loop');
   const registry = [];
 
   const dd = list => list.map(x => [x, x]);
@@ -59,6 +59,8 @@ export function initBlocks(Blockly, ctx) {
             case 'cam': push(new Blockly.FieldDropdown(dynOptions(() => ctx.listCameras().map(c => [c.name, c.id]))), t.n); break;
             case 'beat': push(new Blockly.FieldDropdown(dynOptions(() => ctx.listBeats().map(b => [b.title || b.id, b.id]))), t.n); break;
             case 'asset': push(new Blockly.FieldDropdown(dynOptions(() => ctx.listAssets().map(a => [a.name, a.id]))), t.n); break;
+            case 'deck': push(new Blockly.FieldDropdown(dynOptions(() => (ctx.decks ? ctx.decks.names() : []).map(n => [n, n]))), t.n); break;
+            case 'deckany': push(new Blockly.FieldDropdown(dynOptions(() => [['any deck', 'any deck'], ...(ctx.decks ? ctx.decks.names() : []).map(n => [n, n])])), t.n); break;
             case 'col': push(new Blockly.FieldDropdown(COLORS), t.n); break;
             case 'msg': push(new Blockly.FieldTextInput(t.d || 'message1'), t.n); break;
             case 'key': push(new Blockly.FieldDropdown(dd(KEYS.split('|'))), t.n); break;
@@ -148,6 +150,15 @@ export function initBlocks(Blockly, ctx) {
   def('game', 'g_win', 'you win! {text:T=Mission complete}', 'stmt', ({ v }) => `win(${v('T')});\n`);
   def('game', 'g_lose', 'game over {text:T=Try again}', 'stmt', ({ v }) => `lose(${v('T')});\n`);
   def('game', 'g_restart', 'restart game', 'stmt', () => `restart();\n`);
+  /* Question decks: answer to act */
+  def('quiz', 'q_onanswer', 'when player answers {deckany:D} {dd:W=correctly|wrongly} {do:DO}', 'hat', ({ f, q, s }) => `onAnswer(${q(f('D'))}, ${q(f('W') === 'wrongly' ? 'wrong' : 'right')}, async () => {\n${s('DO')}});\n`);
+  def('quiz', 'q_ask', 'ask a question from {deck:D}', 'stmt', ({ f, q }) => `await askDeck(${q(f('D'))});\n`);
+  def('quiz', 'q_askok', 'player answers a question from {deck:D} correctly', 'value', ({ f, q }) => `(await askDeck(${q(f('D'))}))`, { out: 'Boolean', order: O.ATOMIC });
+  def('quiz', 'q_gate', 'answer from {deck:D} to open {obj:OBJ}', 'stmt', ({ f, q, ob }) => `if (await askDeck(${q(f('D'))})) ${ob('OBJ')}.hide();\n`);
+  def('quiz', 'q_accuracy', 'player accuracy %', 'value', () => `getAccuracy()`, { out: 'Number' });
+  def('quiz', 'q_streak', 'right answers in a row', 'value', () => `getStreak()`, { out: 'Number' });
+  def('quiz', 'q_level', 'question level (1 to 3)', 'value', () => `getQuestionLevel()`, { out: 'Number' });
+  def('quiz', 'q_count', 'questions answered', 'value', () => `getAnswered()`, { out: 'Number' });
   /* 2D levels */
   def('events', 'ev_stomp', 'when player stomps {obj:OBJ} {do:DO}', 'hat', ({ f, q, s }) => `onStomp(${q(f('OBJ'))}, async () => {\n${s('DO')}});\n`);
   def('events', 'ev_livesout', 'when lives run out {do:DO}', 'hat', ({ s }) => `onLivesOut(async () => {\n${s('DO')}});\n`);
