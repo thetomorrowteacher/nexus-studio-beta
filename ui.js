@@ -56,7 +56,7 @@ export function buildUI(ctx) {
   let catSel = 'All', q = '';
   function drawAssets() {
     const g = $('asset-grid'); g.innerHTML = '';
-    ASSETS.filter(a => (catSel === 'All' || a.cat === catSel) && (!q || a.name.toLowerCase().includes(q))).forEach(a => {
+    ASSETS.filter(a => !a.hidden && (catSel === 'All' || a.cat === catSel) && (!q || a.name.toLowerCase().includes(q))).forEach(a => {
       const img = h('img', { alt: '', width: 64, height: 64 }); if (thumbs.has(a.id)) img.src = thumbs.get(a.id); else thumbQ.push([a, img]);
       g.append(h('div', { class: 'asset', role: 'button', draggable: 'true', title: `${a.name} — click to add, or drag into the world`, tabindex: 0,
         onclick: () => ctx.addAsset(a.id), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.addAsset(a.id); } },
@@ -224,20 +224,22 @@ export function buildUI(ctx) {
     ] : [h('div', { class: 'hint' }, 'This object has no built-in animations. Import a rigged glb / fbx / dae to get some, or use behaviours and keyframes.')]));
     // keyframes
     const keys = o.userData.keys || []; const dur = o.userData.keyDur || 2; const kb = beh.find(b => b.type === 'keys');
-    const tS = h('input', { type: 'range', min: 0, max: dur, step: .05, value: 0 }); const tV = h('span', { style: 'width:42px;text-align:right;color:var(--dim)' }, '0.0s');
-    tS.oninput = () => { tV.textContent = (+tS.value).toFixed(2) + 's'; if (keys.length && !previewing) { ctx.rt.sampleKeys(o, +tS.value); bus.emit('transform', o); } };
+    const t0 = Math.min(dur, +(ctx.animTime || 0)); const tS = h('input', { type: 'range', min: 0, max: dur, step: .05, value: t0, 'aria-label': 'Keyframe time' }); const tV = h('span', { style: 'width:42px;text-align:right;color:var(--dim)' }, t0.toFixed(2) + 's');
+    tS.oninput = () => { tV.textContent = (+tS.value).toFixed(2) + 's'; ctx.animTime = +tS.value; bus.emit('anim-time', ctx.animTime); if (keys.length && !previewing) { ctx.rt.sampleKeys(o, +tS.value); bus.emit('transform', o); } };
     root.append(sec(`Keyframes (${keys.length})`, [
       h('div', { class: 'hint' }, 'Pose the object (move / rotate / scale it), scrub the time slider, then record a key. The object glides between keys.'),
       row('Length (s)', h('input', { type: 'number', min: .5, step: .5, value: dur, onchange: e => { const v = Math.max(.5, +e.target.value); ctx.setProp(o, 'keyDur', v); if (kb) { const nb = JSON.parse(JSON.stringify(beh)); nb.find(b => b.type === 'keys').dur = v; ctx.setProp(o, 'beh', nb); } renderAnimate(); } })),
       row('Time', tS, tV),
-      h('div', { class: 'btns' }, h('button', { onclick: () => { const t = +tS.value; const nk = keys.filter(k => Math.abs(k.t - t) > .01).concat({ t, p: o.position.toArray(), q: o.quaternion.toArray(), s: o.scale.toArray() }).sort((a, b) => a.t - b.t); ctx.setProp(o, 'keys', nk); renderAnimate(); } }, '● Record key here'),
+      h('div', { class: 'btns' }, h('button', { onclick: () => { const t = +tS.value; const nk = keys.filter(k => Math.abs(k.t - t) > .01).concat({ t, p: o.position.toArray(), q: o.quaternion.toArray(), s: o.scale.toArray(), pose: ctx.pose3d ? ctx.pose3d.capture(o) : undefined, e: (keys.find(k => Math.abs(k.t - t) <= .01) || {}).e }).sort((a, b) => a.t - b.t); ctx.setProp(o, 'keys', nk); renderAnimate(); } }, '● Record key here'),
         h('button', { onclick: () => { ctx.setProp(o, 'keys', []); renderAnimate(); } }, 'Clear keys')),
       ...keys.map((k, i) => h('div', { class: 'row' }, h('span', { style: 'flex:1' }, `${k.t.toFixed(2)} s`), h('button', { onclick: () => { tS.value = k.t; tS.oninput(); } }, 'go'), h('button', { 'aria-label': 'Delete keyframe', onclick: () => { ctx.setProp(o, 'keys', keys.filter((_, j) => j !== i)); renderAnimate(); } }, icon('close')))),
       row('Play on Run', h('input', { type: 'checkbox', checked: !!kb, disabled: !keys.length, onchange: e => { const nb = beh.filter(b => b.type !== 'keys'); if (e.target.checked) nb.push({ type: 'keys', dur, loop: true }); ctx.setProp(o, 'beh', nb); renderInspector(); renderAnimate(); } })),
       kb ? row('Loop', h('input', { type: 'checkbox', checked: kb.loop !== false, onchange: e => { const nb = JSON.parse(JSON.stringify(beh)); nb.find(b => b.type === 'keys').loop = e.target.checked; ctx.setProp(o, 'beh', nb); } })) : null,
     ]));
+    if (ctx.pose3d) root.append(...ctx.pose3d.animateUI(o, { dur }));   // skeleton, timing graph, onion skin, motion trail
   }
   ['select', 'clip'].forEach(e => bus.on(e, renderAnimate));
+  bus.on('prop', (o, k) => { if ((k === 'keys' || k === 'rig') && o === ctx.getSelected()) setTimeout(renderAnimate, 0); });
   bus.on('mode', m => { if (m === 'play') { previewing = false; renderAnimate(); } });
 
   /* ================= WORLD TAB ================= */

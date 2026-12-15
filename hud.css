@@ -917,3 +917,7 @@ body.ws-noside .nt-body.has-margin,body.ws-zero:not(.ws-peek-side) .nt-body.has-
 #viewport .sculpt-bar .sc-val{min-width:30px;font-variant-numeric:tabular-nums;color:var(--dim,#a3add0)}
 #viewport .sculpt-bar .sc-sym{display:inline-flex;align-items:center;gap:4px}
 #viewport.sculpting #gl{cursor:crosshair}
+/* round 10: rig, draw in 3D, timing graph */
+#viewport.posing #gl,#viewport.drawing3d #gl{cursor:crosshair}
+#viewport .sculpt-bar .hint{color:var(--dim,#a3add0);font-size:11px;max-width:260px}
+#animate canvas.kf-graph{width:100%;height:auto;display:block;margin:4px 0 6px;border-radius:8px;background:rgba(6,12,28,.55);border:1px solid var(--line,#222a45);cursor:pointer}

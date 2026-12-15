@@ -183,8 +183,9 @@ export function createRuntime(ctx) {
   function sampleKeys(o, t) {
     const k = o.userData.keys; if (!k || !k.length) return; const ks = [...k].sort((a, b) => a.t - b.t);
     let i = ks.findIndex(x => x.t > t); if (i < 0) i = ks.length; const a = ks[Math.max(0, i - 1)], b = ks[Math.min(ks.length - 1, i)];
-    const f = b.t === a.t ? 0 : ease((t - a.t) / (b.t - a.t));
+    const raw = b.t === a.t ? 0 : (t - a.t) / (b.t - a.t), f = ctx.keyEase ? ctx.keyEase(a.e, raw) : ease(raw);   // each key picks how it eases into the next (pose3d.js)
     o.position.set(...a.p).lerp(v3.set(...b.p), f); o.quaternion.set(...a.q).slerp(_q2.set(...b.q), f); o.scale.set(...a.s).lerp(v3.set(...b.s), f);
+    if (ctx.pose3d && (a.pose || b.pose)) ctx.pose3d.blend(o, a.pose, b.pose, f);
   }
   B.keys = (o, st, t, dt, p) => { const dur = Math.max(.1, p.dur || 2); sampleKeys(o, p.loop === false ? Math.min(t, dur) : t % dur); };
   function off(o, st, x, y, z) { o.position.x += x - (st.x || 0); o.position.y += y - (st.y || 0); o.position.z += z - (st.z || 0); st.x = x; st.y = y; st.z = z; }
