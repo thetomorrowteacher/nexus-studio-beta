@@ -88,7 +88,10 @@ export function createRuntime(ctx) {
   function endCard(title, text, kind) {
     if (RT.over) return; RT.over = true; sound(kind === 'win' ? 'win' : 'hit');
     $('end-title').textContent = title; $('end-text').textContent = text || ''; $('endcard').className = 'on ' + kind;
+    ctx.bus.emit('play-end', playStats(kind));
   }
+  // how this play went, for results.js: told once when the game ends (win / lose) or when the player stops before that
+  const playStats = kind => { const q = RT.quiz || { asked: 0, right: 0 }; return { kind, finished: kind === 'win', over: kind !== 'stop', score: RT.score, correct: q.right, incorrect: q.asked - q.right, level: RT.g2 ? RT.g2.level + 1 : 1, secs: +RT.time.toFixed(1) }; };
 
   /* ---------- Thing handles (what scripts touch) ---------- */
   const things = new WeakMap();
@@ -195,6 +198,8 @@ export function createRuntime(ctx) {
 
   /* ---------- geometry helpers ---------- */
   function boxOf(o) { return tmpBox.clone().setFromObject(o); }
+  // a painted sprite can carry a hitbox (playable.js): the part of the picture that counts. Fractions from the picture's top-left.
+  function hitBoxOf(o) { const b = boxOf(o), hb = ctx.game2d && ctx.game2d.hitOf ? ctx.game2d.hitOf(o) : null; if (!hb) return b; const W = b.max.x - b.min.x, H = b.max.y - b.min.y, fx = o.scale.x < 0 ? 1 - hb.x - hb.w : hb.x, x0 = b.min.x + fx * W, y1 = b.max.y - hb.y * H; b.min.x = x0; b.max.x = x0 + hb.w * W; b.max.y = y1; b.min.y = y1 - hb.h * H; return b; }
   function boxTouch(a, b) { if (!a.visible || !b.visible) return false; return boxOf(a).intersectsBox(boxOf(b)); }
 
   /* ---------- scripting API ---------- */
@@ -206,7 +211,7 @@ export function createRuntime(ctx) {
   const __loop = async () => { const n = performance.now(); if (n - lastYield > 25) { await frame(); lastYield = performance.now(); } };
   const broadcast = m => { (RT.handlers['msg:' + m] || []).forEach(f => safe(f)); };
   const broadcastAndWait = m => Promise.all((RT.handlers['msg:' + m] || []).map(f => Promise.resolve().then(f).catch(e => log('error', e.message))));
-  const sound = n => (SND[n] || SND.blip)();
+  const sound = n => { if (ctx.chip && !SND[n] && ctx.chip.playSfx(n)) return; (SND[n] || SND.blip)(); };   // a sound effect made in the chiptune maker wins over the fallback blip
   const note = async (m, s = .5) => { tone(440 * Math.pow(2, (m - 69) / 12), s, 'triangle', 0, .2); await wait(s); };
   const win = t => endCard('You win!', t, 'win'); const lose = t => endCard('Game over', t, 'lose');
   const addScore = n => { RT.score += +n; hud(); }; const setScore = n => { RT.score = +n; hud(); };
@@ -258,7 +263,7 @@ export function createRuntime(ctx) {
     closeDialog(); broadcast('story:end');
   }
 
-  const api = { askDeck, onAnswer: (d, w, f) => on('answer', { d: String(d == null ? '' : d), w: /wrong|incorrect|false/i.test(String(w)) ? 'wrong' : 'right', f }), getAccuracy: accuracy, getStreak: () => QZ().streak, getQuestionLevel: () => QZ().level, getAnswered: () => QZ().asked, loseLife, addLife, nextLevel, restartLevel, setCheckpoint: () => setCheckpoint(), effect: n => effect(String(n || 'sparkle')), onStomp: (n, f) => on('stomp', { n, f }), onLivesOut: f => on('livesout', f), getLives: () => RT.lives, getLevel: () => (RT.g2 ? RT.g2.level + 1 : 1), obj, wait, frame, __loop, broadcast, broadcastAndWait, sound, note, win, lose, addScore, setScore, startTimer, keyDown, touching, spawn, random, teleportPlayer, cameraMode, cameraTo, stopAll, narrate, ask, startStory,
+  const api = { playTune: (n, vol) => !!(ctx.chip && ctx.chip.play(String(n == null ? '' : n), { volume: vol == null ? .6 : +vol })), stopTune: () => { if (ctx.chip) ctx.chip.stop(); }, askDeck, onAnswer: (d, w, f) => on('answer', { d: String(d == null ? '' : d), w: /wrong|incorrect|false/i.test(String(w)) ? 'wrong' : 'right', f }), getAccuracy: accuracy, getStreak: () => QZ().streak, getQuestionLevel: () => QZ().level, getAnswered: () => QZ().asked, loseLife, addLife, nextLevel, restartLevel, setCheckpoint: () => setCheckpoint(), effect: n => effect(String(n || 'sparkle')), onStomp: (n, f) => on('stomp', { n, f }), onLivesOut: f => on('livesout', f), getLives: () => RT.lives, getLevel: () => (RT.g2 ? RT.g2.level + 1 : 1), obj, wait, frame, __loop, broadcast, broadcastAndWait, sound, note, win, lose, addScore, setScore, startTimer, keyDown, touching, spawn, random, teleportPlayer, cameraMode, cameraTo, stopAll, narrate, ask, startStory,
     getScore: () => RT.score, getTimer: () => +RT.timerT.toFixed(2), playerSpeed: n => { RT.speed = +n; }, restart: () => ctx.restartPlay(), message: banner, log: (...a) => log('log', ...a), find: n => ctx.byName(n) && thing(ctx.byName(n)), findAll: () => ctx.things().map(thing),
     onStart: f => on('start', f), onClick: (n, f) => on('click', { n, f }), onKey: (k, f) => on('key', { k: String(k).toLowerCase(), f }), onTouch: (a, b, f) => on('touch', { a, b, f, id: RT.handlers.touch?.length || 0 }),
     every: (s, f) => RT.timers.push({ s: Math.max(.05, +s), next: RT.time + Math.max(.05, +s), f, run: RT.runId }), onMessage: (m, f) => on('msg:' + m, f),
@@ -284,6 +289,7 @@ export function createRuntime(ctx) {
 
   function start() {
     if (RT.running) stop();
+    ctx.bus.emit('play-start');
     RT.running = true; RT.runId++; RT.time = 0; RT.over = false; RT.score = 0; RT.collected = 0; RT.timerOn = false; RT.timerT = 0; RT.handlers = {}; RT.timers = []; RT.waiters = []; RT.tweens = [];
     RT.touchState.clear(); RT.snaps.clear(); matSnap.clear(); RT.spawned = []; RT.g2 = null; RT.quiz = null; ctx.things().forEach(o => { delete o.userData._qz; }); RT.lives = 3; RT.keysHeld = 0; RT.levelT = 0; RT.coyote = 0; RT.jumpBuf = 0; RT.hurt = 0; clearFx(); RT.deleted = new Set(); RT.bubbles = []; RT.dirty = true; warned.clear();
     $('endcard').className = ''; closeDialog(); ctx.select(null); lastYield = performance.now();
@@ -298,6 +304,7 @@ export function createRuntime(ctx) {
     const code = ctx.getCode();
     try {
       const fn = compile(code); fn(api).catch(e => log('error', e.message || e));
+      if (ctx.objScript) ctx.things().forEach(o => { const src = ctx.objScript.codeFor(o); if (!src) return; try { compile(src)(api).catch(e => log('error', o.name + ': ' + (e.message || e))); } catch (e) { log('error', o.name + ' has a mistake in its code: ' + (e.message || e)); } });   // each object's own blocks / JavaScript
       (RT.handlers.start || []).forEach(f => safe(f));
       if (ctx.project.story.beats.length && ctx.project.story.auto) safe(() => startStory(ctx.project.story.start || ctx.project.story.beats[0].id));
       log('info', 'Running — ' + (RT.player ? 'WASD to move, Space to jump, drag to look' : 'no Player Start placed, using the free camera'));
@@ -306,6 +313,7 @@ export function createRuntime(ctx) {
   }
   function stop() {
     if (!RT.running) return;
+    if (!RT.over) { try { ctx.bus.emit('play-end', playStats('stop')); } catch (e) { /* results are optional */ } }
     RT.running = false; RT.runId++; RT.waiters = []; RT.tweens = []; RT.timers = []; RT.handlers = {};
     window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKeyUp); RT.keys.clear();
     RT.spawned.forEach(o => ctx.removeObject(o, { silent: true })); RT.spawned = [];
@@ -354,7 +362,9 @@ export function createRuntime(ctx) {
     const spd = RT.speed * (K.has('shift') ? 1.6 : 1);
     const feet = () => p.position.y;
     const blocked = (x, z) => {
-      const y0 = feet() + .4, y1 = feet() + 1.6; const pb = new THREE.Box3(new THREE.Vector3(x - .3, y0, z - .3), new THREE.Vector3(x + .3, y1, z + .3));
+      let y0 = feet() + .4, y1 = feet() + 1.6, hw = .3, ox = 0; const hbx = ctx.game2d && ctx.game2d.hitOf && ctx.game2d.hitOf(p) ? hitBoxOf(p) : null;
+      if (hbx) { hw = Math.max(.1, (hbx.max.x - hbx.min.x) / 2); ox = (hbx.min.x + hbx.max.x) / 2 - p.position.x; y1 = Math.max(y0 + .2, hbx.max.y); }   // a sprite with a hitbox is as wide and tall as its box
+      const pb = new THREE.Box3(new THREE.Vector3(x + ox - hw, y0, z - .3), new THREE.Vector3(x + ox + hw, y1, z + .3));
       return RT.colliders.some(c => c !== p && c.visible && boxOf(c).intersectsBox(pb));
     };
     if (moving) {
@@ -391,7 +401,7 @@ export function createRuntime(ctx) {
       else { const d = RT.camDist, cp = Math.cos(RT.camPitch); const want = new THREE.Vector3(head.x + sy * cp * d, head.y + Math.sin(RT.camPitch) * d, head.z + cyw * cp * d); ctx.camera.position.lerp(want, Math.min(1, dt * 10)); ctx.camera.lookAt(head); ctx.controls.target.copy(head); }
     }
     // roles
-    const pb = boxOf(p); const eps = .1; quizGates(pb);
+    const pb = hitBoxOf(p); const eps = .1; quizGates(pb);
     if (RT.g2 && RT.keysHeld) for (const c of RT.colliders) if (c.visible && c.userData.tile === 'door' && boxOf(c).expandByScalar(.35).intersectsBox(pb)) { c.visible = false; RT.dirty = true; RT.keysHeld--; sound('powerup'); effect('sparkle', c.position); hud(); break; }
     ctx.things().forEach(o => {
       if (o === p || !o.visible || RT.deleted.has(o)) return; const r = o.userData.role; if (!r || r === 'solid' || r === 'ground' || r === 'player') return;

@@ -20,6 +20,8 @@ function ask(build) {
     const first = build(card, close); (document.body).append(scrim); (first || card.querySelector('button')).focus();
   });
 }
+// Keeps every control in a dialog body at least 44px tall (touch target), also after the body redraws itself.
+export function touchTargets(body) { const fit = () => body.querySelectorAll('button,select,input:not([type=checkbox]):not([type=range]):not([type=color]):not([type=radio]),summary').forEach(b => { if (!b.dataset.tiny && !b.style.minHeight) b.style.minHeight = '44px'; }); fit(); try { new MutationObserver(fit).observe(body, { childList: true, subtree: true }); } catch (e) { /* older browsers: the first pass is enough */ } return body; }
 export function askConfirm(ctx, message, o = {}) {
   if (typeof ctx.confirm === 'function') return Promise.resolve(ctx.confirm(message, o)).then(Boolean, () => false);
   return ask((card, close) => { const ok = h('button', { class: o.danger ? 'danger' : 'primary', onclick: () => close(true) }, o.ok || 'OK');

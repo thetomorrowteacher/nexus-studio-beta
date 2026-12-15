@@ -49,16 +49,16 @@ export function initLivePlay(ctx) {
     S.on = true; S.host = host; S.chat = chat !== false; S.scores.clear(); S.acc.clear(); S.lastQ = ''; S.gone.clear(); S.seen.clear(); S.lastScore = -1;
     chatToggle.querySelector('input').checked = S.chat; panel.hidden = false; drawChips(); drawBoard(); renderBtn();
   }
-  function end() { S.on = false; S.iHost = false; S.host = null; panel.hidden = true; renderBtn(); }
+  function end() { if (!S.iHost && S.game && ctx.results) ctx.results.setGame(null); S.game = null; S.on = false; S.iHost = false; S.host = null; panel.hidden = true; renderBtn(); }
   function hostStart() {
     if (!live()) { const c = collab(); if (c && c.lobby) return c.lobby(); ctx.toast('Start a live session first (Multiplayer), then everyone with the code can play together.'); return c && c.open(); }
     S.iHost = true; begin(null, S.chat);
     if (document.body.dataset.page !== 'world') ctx.goStudio('world');
     if (!ctx.playing) ctx.startPlay();
-    send('start', { chat: S.chat });
+    send('start', { chat: S.chat, game: (ctx.results && ctx.results.game()) || null });   // which published game this is, so each player's own device can report its result
   }
-  function hostStop() { end(); send('stop'); if (ctx.playing) ctx.stopPlay(); }
-  function join() { closeInvite(); const inv = S.invite || {}; begin(inv.from, inv.chat); if (document.body.dataset.page !== 'world') ctx.goStudio('world'); if (!ctx.playing) ctx.startPlay(); send('joined'); }
+  function hostStop() { if (ctx.playing) ctx.stopPlay(); end(); send('stop'); }   // stop first: each player's result is taken while the scoreboard is still up
+  function join() { closeInvite(); if (ctx.results) ctx.results.setGame(S.game ? { ...S.game, local: false } : null); const inv = S.invite || {}; begin(inv.from, inv.chat); if (document.body.dataset.page !== 'world') ctx.goStudio('world'); if (!ctx.playing) ctx.startPlay(); send('joined'); }
 
   function closeInvite() { const el = document.getElementById('lp-invite'); if (el) el.remove(); }
   function showInvite(from, chat) {
@@ -85,8 +85,8 @@ export function initLivePlay(ctx) {
   // what arrives
   const hook = () => { const c = collab(); if (!c || hook.done === c) return; hook.done = c; c.on('lp', (d, { from }) => {
     if (!d || typeof d.t !== 'string') return;
-    if (d.t === 'start') { if (S.on) return; showInvite(from, d.chat); }
-    else if (d.t === 'stop') { closeInvite(); if (S.on && from === S.host) { end(); if (ctx.playing) ctx.stopPlay(); ctx.toast(nameOf(from) + ' ended the game.'); } }
+    if (d.t === 'start') { if (S.on) return; S.game = d.game && typeof d.game === 'object' ? d.game : null; showInvite(from, d.chat); }
+    else if (d.t === 'stop') { closeInvite(); if (S.on && from === S.host) { if (ctx.playing) ctx.stopPlay(); end(); ctx.toast(nameOf(from) + ' ended the game.'); } }
     else if (d.t === 'joined') { if (S.on) { send('score', { s: (RT() && RT().score) || 0 }); if (S.iHost) send('chat-on', { on: S.chat }); S.gone.forEach(k => send('gone', { k })); } }
     else if (d.t === 'left') { S.scores.delete(from); drawBoard(); }
     else if (d.t === 'score' && S.on) { S.scores.set(from, +d.s || 0); if (+d.q > 0) S.acc.set(from, [Math.max(0, +d.r | 0), Math.max(1, +d.q | 0)]); drawBoard(); }
@@ -114,5 +114,7 @@ export function initLivePlay(ctx) {
   const anchor = ctx.$('btn-collab'); if (anchor) anchor.before(btn);
   function renderBtn() { btn.textContent = S.on ? (S.iHost ? 'End game' : 'Leave game') : 'Play together'; btn.classList.toggle('on', S.on); btn.classList.toggle('off', !live()); }
   renderBtn();
-  ctx.livePlay = { get on() { return S.on; }, start: hostStart, stop: hostStop };
+  // where this player stands on the live scoreboard right now
+  const standing = () => { const mine = (RT() && RT().score) || 0, others = [...S.scores.values()]; return { rank: 1 + others.filter(s => s > mine).length, of: others.length + 1 }; };
+  ctx.livePlay = { get on() { return S.on; }, start: hostStart, stop: hostStop, standing };
 }

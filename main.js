@@ -41,6 +41,16 @@ import { initPreProd } from './preprod.js';
 import { initPostProd } from './postprod.js';
 import { initGame2d } from './game2d.js';
 import { initDecks } from './decks.js';
+import { initResults } from './results.js';
+import { initVars } from './vars.js';
+import { initLinks } from './links.js';
+import { initRecover } from './recover.js';
+import { initRename } from './rename.js';
+import { initBundles } from './bundles.js';
+import { initObjScript } from './objscript.js';
+import { initPlayable } from './playable.js';
+import { initChiptune } from './chiptune.js';
+import { initPlaytest } from './playtest.js';
 
 const $ = id => document.getElementById(id);
 const bus = (() => { const m = {}; return { on: (e, f) => (m[e] ||= []).push(f), emit: (e, ...a) => (m[e] || []).slice().forEach(f => { try { f(...a); } catch (x) { console.error(e, x); } }) }; })();
@@ -356,6 +366,6 @@ bus.on('select', () => ctx.tools.changed('world'));
   bus.on('mode', m => { if (m === 'play') lastErr = null; });
   ctx.code = { source: kind => { try { if (kind === 'js') return $('js-code').value || ''; if (kind === 'blocks') return ctx.blocks && ctx.blocks.code ? ctx.blocks.code() : (ctx.getCode ? ctx.getCode() : ''); if (kind === 'graph') return ctx.graph && ctx.graph.describe ? ctx.graph.describe() : ''; if (kind === 'vibe') return ctx.vibe ? ctx.vibe.source || '' : ''; return ctx.getCode ? ctx.getCode() : ''; } catch (e) { return ''; } }, lastError: () => (lastErr ? { ...lastErr } : null) };
 }
-{ const g2 = () => (ctx.plus && ctx.plus.objKeys ? (initGame2d(ctx), initDecks(ctx)) : setTimeout(g2, 30)); g2(); } // plus.js (which owns the saved per-object keys) loads after this file
+{ const g2 = () => (ctx.plus && ctx.plus.objKeys ? (initGame2d(ctx), initDecks(ctx), initResults(ctx), initVars(ctx), initLinks(ctx), initRecover(ctx), initRename(ctx), initBundles(ctx), initObjScript(ctx), initPlayable(ctx), initChiptune(ctx), initPlaytest(ctx)) : setTimeout(g2, 30)); g2(); } // plus.js (which owns the saved per-object keys) loads after this file
 ctx.applySettings('lab'); ctx.setTool('translate'); resize();
 ctx.boot();

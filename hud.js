@@ -167,11 +167,12 @@ export function initHud(ctx) {
     const here = ctx.studio || 'world', all = ctx.commands ? [...ctx.commands.values()].filter(c => c.keys) : [];
     const uniq = rows => { const seen = new Set(); return rows.filter(([k, l]) => { const id = k + '|' + l; if (seen.has(id)) return false; seen.add(id); return true; }); };
     const everywhere = uniq([...SHARED_KEYS, ...all.filter(c => (c.studio || '*') === '*').map(c => [c.keys, c.label])].filter((r, i, a) => a.findIndex(x => x[0] === r[0]) === i));
-    const tl = ctx.tools && ctx.tools.list ? (() => { try { return ctx.tools.list(here).filter(t => t.key).map(t => [t.key, t.name]); } catch (e) { return []; } })() : [];   // tool keys come from the registry, so the overlay, the rail and the strip never disagree
-    const mine = uniq([...tl, ...all.filter(c => c.studio === here && !String(c.id || '').startsWith('tool:')).map(c => [c.keys, c.label]), ...(here === 'world' ? WORLD_KEYS : [])]);
+    const tl = ctx.tools && ctx.tools.list ? (() => { try { return ctx.tools.list(here).map(t => [ctx.keymap ? ctx.keymap.keyFor(t.id, t.key) : t.key, t.name]).filter(r => r[0]); } catch (e) { return []; } })() : [];   // tool keys come from the registry, so the overlay, the rail and the strip never disagree
+    const mine = uniq([...(ctx.keymap ? ctx.keymap.rows(here) : []), ...tl, ...all.filter(c => c.studio === here && !String(c.id || '').startsWith('tool:')).map(c => [c.keys, c.label]), ...(here === 'world' ? WORLD_KEYS : [])]);
     const col = (title, rows, none) => el('section', { class: 'nx-keys-col' }, el('h4', { class: 'nx-head' }, el('b', { text: title }), el('span', { class: 'nx-readout' }, el('span', { text: rows.length + ' keys' }))),
       rows.length ? el('dl', { class: 'nx-keys' }, rows.map(([k, l]) => [el('dt', null, String(k).split(' / ').map(x => el('kbd', { class: 'nx-kbd', text: keyLabel(x) }))), el('dd', { text: l })])) : el('p', { class: 'hint', text: none }));
     ctx.modal(el('div', { class: 'nx-shortcuts' }, el('h3', { text: 'Keyboard shortcuts' }),
+      ctx.keymap ? el('div', { class: 'nx-keys-profile' }, (() => { const p = ctx.keymap.picker(); p.querySelector('select').addEventListener('change', () => setTimeout(() => { ctx.closeModal(); shortcuts(); }, 0)); return p; })(), el('span', { class: 'hint', text: ctx.keymap.get() === 'nexus' ? 'These are the Nexus keys.' : 'Showing ' + ctx.keymap.name() + ' keys. The Nexus keys they do not replace still work.' })) : null,
       el('div', { class: 'nx-keys-cols' }, col('Everywhere', everywhere), col(NAMES[here] || here, mine, 'Hover over any tool in this studio to see its key.')),
       el('div', { class: 'btns' }, el('button', { class: 'primary', onclick: () => ctx.closeModal() }, 'Done'), el('button', { onclick: () => { ctx.closeModal(); ctx.help && ctx.help(); } }, 'How Nexus Studio works'))), { label: 'Keyboard shortcuts', wide: true });
   }

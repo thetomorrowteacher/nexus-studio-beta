@@ -15,7 +15,7 @@ export function initBlocks(Blockly, ctx) {
   const Order = Blockly.JavaScript.Order || gen.ORDER || {};
   const O = { NONE: Order.NONE ?? 99, ATOMIC: Order.ATOMIC ?? 0, CALL: Order.FUNCTION_CALL ?? 2, AWAIT: Order.AWAIT ?? 4 };
   gen.INFINITE_LOOP_TRAP = 'await __loop();\n';
-  gen.addReservedWords('askDeck,onAnswer,getAccuracy,getStreak,getQuestionLevel,getAnswered,loseLife,addLife,nextLevel,restartLevel,setCheckpoint,effect,onStomp,onLivesOut,getLives,getLevel,obj,wait,frame,broadcast,broadcastAndWait,spawn,sound,note,message,win,lose,restart,getScore,setScore,addScore,getTimer,startTimer,keyDown,touching,ask,narrate,startStory,cameraTo,cameraMode,teleportPlayer,playerSpeed,stopAll,log,random,onStart,onClick,onKey,onTouch,every,onMessage,world,THREE,story,game,__loop');
+  gen.addReservedWords('playTune,stopTune,me,askDeck,onAnswer,getAccuracy,getStreak,getQuestionLevel,getAnswered,loseLife,addLife,nextLevel,restartLevel,setCheckpoint,effect,onStomp,onLivesOut,getLives,getLevel,obj,wait,frame,broadcast,broadcastAndWait,spawn,sound,note,message,win,lose,restart,getScore,setScore,addScore,getTimer,startTimer,keyDown,touching,ask,narrate,startStory,cameraTo,cameraMode,teleportPlayer,playerSpeed,stopAll,log,random,onStart,onClick,onKey,onTouch,every,onMessage,world,THREE,story,game,__loop');
   const registry = [];
 
   const dd = list => list.map(x => [x, x]);
@@ -23,8 +23,9 @@ export function initBlocks(Blockly, ctx) {
     const names = ctx.listObjectNames();
     const cur = this && this.getValue ? this.getValue() : null;
     const list = [...extra, ...names.filter(n => !extra.includes(n))];
-    if (cur && !list.includes(cur)) list.push(cur);
-    return list.length ? list.map(n => [n, n]) : [['(none)', '']];
+    if (cur && cur !== '@me' && !list.includes(cur)) list.push(cur);
+    const opts = list.map(n => [n, n]); if (ctx.blockScope || cur === '@me') opts.unshift(['this object', '@me']);   // per-object workspaces (objscript.js)
+    return opts.length ? opts : [['(none)', '']];
   };
   const dynOptions = (fn) => function () {
     const l = fn(); const cur = this && this.getValue ? this.getValue() : null;
@@ -59,6 +60,7 @@ export function initBlocks(Blockly, ctx) {
             case 'cam': push(new Blockly.FieldDropdown(dynOptions(() => ctx.listCameras().map(c => [c.name, c.id]))), t.n); break;
             case 'beat': push(new Blockly.FieldDropdown(dynOptions(() => ctx.listBeats().map(b => [b.title || b.id, b.id]))), t.n); break;
             case 'asset': push(new Blockly.FieldDropdown(dynOptions(() => ctx.listAssets().map(a => [a.name, a.id]))), t.n); break;
+            case 'tune': push(new Blockly.FieldDropdown(dynOptions(() => (ctx.chip ? ctx.chip.tunes().map(t => [t.name, t.name]) : []))), t.n); break;
             case 'deck': push(new Blockly.FieldDropdown(dynOptions(() => (ctx.decks ? ctx.decks.names() : []).map(n => [n, n]))), t.n); break;
             case 'deckany': push(new Blockly.FieldDropdown(dynOptions(() => [['any deck', 'any deck'], ...(ctx.decks ? ctx.decks.names() : []).map(n => [n, n])])), t.n); break;
             case 'col': push(new Blockly.FieldDropdown(COLORS), t.n); break;
@@ -66,7 +68,7 @@ export function initBlocks(Blockly, ctx) {
             case 'key': push(new Blockly.FieldDropdown(dd(KEYS.split('|'))), t.n); break;
             case 'dd': push(new Blockly.FieldDropdown(dd(t.d.split('|'))), t.n); break;
             case 'beh': push(new Blockly.FieldDropdown(dd(BEHAVIORS.split('|'))), t.n); break;
-            case 'snd': push(new Blockly.FieldDropdown(dd(SOUNDS.split('|'))), t.n); break;
+            case 'snd': push(new Blockly.FieldDropdown(function () { const own = ctx.chip ? ctx.chip.sfxNames() : [], cur = this && this.getValue ? this.getValue() : null, list = [...SOUNDS.split('|'), ...own.filter(n => !SOUNDS.split('|').includes(n))]; if (cur && !list.includes(cur)) list.push(cur); return dd(list); }), t.n); break;   // plus the sound effects made in the chiptune maker
             default: throw new Error('bad token ' + t.k);
           }
         }
@@ -128,6 +130,8 @@ export function initBlocks(Blockly, ctx) {
 
   /* ---- Sound ---- */
   def('sound', 's_play', 'play sound {snd:S=coin}', 'stmt', ({ f, q }) => `sound(${q(f('S'))});\n`);
+  def('sound', 's_tune', 'play chiptune {tune:T}', 'stmt', ({ f, q }) => `playTune(${q(f('T'))});\n`);
+  def('sound', 's_tunestop', 'stop the chiptune', 'stmt', () => `stopTune();\n`);
   def('sound', 's_note', 'play note {num:N=60} for {num:T=0.5} secs', 'stmt', ({ v }) => `await note(${v('N')}, ${v('T')});\n`);
 
   /* ---- Control ---- */

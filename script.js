@@ -139,7 +139,8 @@ export function initScript(ctx) {
   }
   ctx.openScript = () => { if (ctx.playing) ctx.stopPlay(); open = true; root.hidden = false; sync(); draw(); };
   ctx.closeScript = () => { open = false; root.hidden = true; };
-  ctx.script = Object.assign(ctx.script || {}, { text: () => { sync(); return asText(); }, toStoryboard: () => { sync(); return toStoryboard(); }, setLines, fromText, types: KINDS.slice(), undo: () => stack.undo(), redo: () => stack.redo() });
+  ctx.script = Object.assign(ctx.script || {}, { where: () => { sync(); const list = sceneLines(), ci = at(cur); let n = 0; list.forEach((s, i) => { if (at(s.id) <= ci) n = i + 1; }); const s = list[n - 1]; return n ? { scene: n, label: s && s.text ? s.text.slice(0, 40) : '' } : {}; },
+    goto: o => { if (!open) return false; o = o || {}; const l = o.line ? S.lines.find(x => x.id === o.line) : o.scene != null ? sceneLines()[Math.round(+o.scene) - 1] : S.lines[0]; if (!l) return false; cur = l.id; focus(l.id); const el = page.querySelector('[data-id="' + l.id + '"]'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' }); return true; }, text: () => { sync(); return asText(); }, toStoryboard: () => { sync(); return toStoryboard(); }, setLines, fromText, types: KINDS.slice(), undo: () => stack.undo(), redo: () => stack.redo() });
   Object.defineProperty(ctx.script, 'lines', { configurable: true, get() { return S ? S.lines : (ctx.project.script && ctx.project.script.lines) || []; } });
   if (ctx.addCommand) { ctx.addCommand({ id: 'script:storyboard', label: 'Make a storyboard from the script', studio: 'script', run: () => { sync(); return toStoryboard(); } });
     ctx.addCommand({ id: 'script:type', label: 'Change what a script line is', studio: 'script', keys: 'Tab', run: () => {} }); ctx.addCommand({ id: 'script:next', label: 'Next script line', studio: 'script', keys: 'Enter', run: () => {} }); }

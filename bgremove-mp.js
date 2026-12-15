@@ -1,9 +1,6 @@
 // Nexus Studio — background removal for pictures with MediaPipe (Apache-2.0), the same library and model quick.js uses for video.
-// NOT ENABLED. imagetools.js loads this file only when its SMART_ENGINE constant is 'mediapipe'; nothing else imports it.
-// Same contract as imagetools.smartMask: (canvas, onProgress) -> Uint8ClampedArray of alpha (0–255), one value per pixel of the canvas.
-// Limits to know before switching: the selfie model finds people. For pictures with no person the mask is mostly empty, and this
-// function says so by throwing { code: 'no-subject' } so the caller can keep its colour-based removal instead. Download is about 1 MB
-// of model plus the vision runtime (against about 40 MB for the current library).
+// Loaded by imagetools.smartMask the first time it is needed. (canvas, onProgress) -> Uint8ClampedArray of alpha (0–255), one value per pixel.
+// The selfie model finds people. With no person in the picture this throws { code: 'no-subject' } so the caller can offer the hand tools.
 const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21';
 const SEG_MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
 let seg = null, loading = null;

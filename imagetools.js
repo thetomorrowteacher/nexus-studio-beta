@@ -53,20 +53,11 @@ export function backdropMask(im, tol, soft) {
 function blurAlpha(a, w, h, r) { const c = cv(w, h), g = c.getContext('2d'), im = g.createImageData(w, h); for (let p = 0; p < a.length; p++) im.data[p * 4 + 3] = a[p]; g.putImageData(im, 0, 0);
   const o = cv(w, h), og = o.getContext('2d'); og.filter = `blur(${r}px)`; og.drawImage(c, 0, 0); const od = og.getImageData(0, 0, w, h).data, out = new Uint8ClampedArray(w * h);
   for (let p = 0; p < out.length; p++) out[p] = Math.min(a[p], od[p * 4 + 3] * 1.15); return out; }
-// Smart removal runs an open-source AI model in the browser. It downloads once.
-// SMART_ENGINE picks the library. 'imgly' = IMG.LY background-removal (AGPL, about 40 MB, any subject): what ships today.
-// 'mediapipe' = bgremove-mp.js (Apache-2.0, about 1 MB, people only), the same segmenter quick.js uses for video. Change this one word to switch;
-// bgremove-mp.js is not loaded at all while this says 'imgly'.
-export const SMART_ENGINE = 'imgly';
-let bgLib = null;
-export async function smartMask(canvas, onProgress) {
-  if (SMART_ENGINE === 'mediapipe') { const { smartMaskMP } = await import('./bgremove-mp.js'); return smartMaskMP(canvas, onProgress); }
-  if (!bgLib) bgLib = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm');
-  const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-  const out = await bgLib.removeBackground(blob, { output: { format: 'image/png' }, progress: (k, a, b) => onProgress && onProgress(k, b ? a / b : 0) });
-  const bmp = await createImageBitmap(out), c = cv(canvas.width, canvas.height), g = c.getContext('2d'); g.drawImage(bmp, 0, 0, c.width, c.height);
-  const d = g.getImageData(0, 0, c.width, c.height).data, a = new Uint8ClampedArray(c.width * c.height); for (let p = 0; p < a.length; p++) a[p] = d[p * 4 + 3]; return a;
-}
+// Smart removal runs in the browser with MediaPipe's image segmenter (Apache-2.0), the same one quick.js uses for video: bgremove-mp.js,
+// loaded the first time it is needed (about 1 MB of model). It finds people. With no person in the picture it throws { code: 'no-subject' };
+// callers must catch that and offer the hand tools, never just fail.
+export const SMART_ENGINE = 'mediapipe';
+export async function smartMask(canvas, onProgress) { const { smartMaskMP } = await import('./bgremove-mp.js'); return smartMaskMP(canvas, onProgress); }
 export function applyAlpha(src, a) { const c = copyOf(src), g = c.getContext('2d'), im = g.getImageData(0, 0, c.width, c.height), d = im.data; for (let p = 0; p < a.length; p++) d[p * 4 + 3] = d[p * 4 + 3] * a[p] / 255; g.putImageData(im, 0, 0); return c; }
 
 /* ---------- spot healing: fill the painted area from its surroundings ---------- */

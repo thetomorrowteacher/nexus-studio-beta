@@ -35,7 +35,8 @@ export function initComments(ctx) {
   const names = () => [...new Set([R.me().name, ...R.peers().map(p => p.name), ...Object.keys((R.data.roles && R.data.roles.people) || {}), ...L().map(c => c.by)].filter(Boolean))];
   function rich(txt) {           // @mentions in bold, everything else as text
     const ns = names().sort((a, b) => b.length - a.length), out = []; let s = String(txt || '');
-    while (s.length) { const i = s.indexOf('@'); if (i < 0) { out.push(s); break; } out.push(s.slice(0, i)); const n = ns.find(x => s.slice(i + 1, i + 1 + x.length).toLowerCase() === x.toLowerCase()); if (n) { out.push(h('b', { class: 'rv-at' }, '@' + n)); s = s.slice(i + 1 + n.length); } else { out.push('@'); s = s.slice(i + 1); } }
+    const push = t => { if (typeof t === 'string' && ctx.link && t.includes('[[')) out.push(...ctx.link.render(t)); else out.push(t); };   // [[links]] become buttons that jump there
+    while (s.length) { const i = s.indexOf('@'); if (i < 0) { push(s); break; } push(s.slice(0, i)); const n = ns.find(x => s.slice(i + 1, i + 1 + x.length).toLowerCase() === x.toLowerCase()); if (n) { out.push(h('b', { class: 'rv-at' }, '@' + n)); s = s.slice(i + 1 + n.length); } else { out.push('@'); s = s.slice(i + 1); } }
     return out;
   }
   const where = c => {
