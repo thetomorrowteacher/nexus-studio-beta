@@ -55,6 +55,12 @@ import { initScreenplay } from './screenplay.js';
 import { initBible } from './bible.js';
 import { initWritingRoom } from './writingroom.js';
 import { initCompile } from './compile.js';
+import { initMotion } from './motion.js';
+import { initRig } from './rig.js';
+import { initSmart } from './smart.js';
+import { initGrade } from './grade.js';
+import { initCut } from './cutmode.js';
+import { initModifiers } from './modifiers.js';
 
 const $ = id => document.getElementById(id);
 const bus = (() => { const m = {}; return { on: (e, f) => (m[e] ||= []).push(f), emit: (e, ...a) => (m[e] || []).slice().forEach(f => { try { f(...a); } catch (x) { console.error(e, x); } }) }; })();
@@ -370,6 +376,6 @@ bus.on('select', () => ctx.tools.changed('world'));
   bus.on('mode', m => { if (m === 'play') lastErr = null; });
   ctx.code = { source: kind => { try { if (kind === 'js') return $('js-code').value || ''; if (kind === 'blocks') return ctx.blocks && ctx.blocks.code ? ctx.blocks.code() : (ctx.getCode ? ctx.getCode() : ''); if (kind === 'graph') return ctx.graph && ctx.graph.describe ? ctx.graph.describe() : ''; if (kind === 'vibe') return ctx.vibe ? ctx.vibe.source || '' : ''; return ctx.getCode ? ctx.getCode() : ''; } catch (e) { return ''; } }, lastError: () => (lastErr ? { ...lastErr } : null) };
 }
-{ const g2 = () => (ctx.plus && ctx.plus.objKeys ? (initGame2d(ctx), initDecks(ctx), initResults(ctx), initVars(ctx), initLinks(ctx), initRecover(ctx), initRename(ctx), initBundles(ctx), initObjScript(ctx), initPlayable(ctx), initChiptune(ctx), initPlaytest(ctx), initScreenplay(ctx), initBible(ctx), initWritingRoom(ctx), initCompile(ctx)) : setTimeout(g2, 30)); g2(); } // plus.js (which owns the saved per-object keys) loads after this file
+{ const g2 = () => (ctx.plus && ctx.plus.objKeys ? (initGame2d(ctx), initDecks(ctx), initResults(ctx), initVars(ctx), initLinks(ctx), initRecover(ctx), initRename(ctx), initBundles(ctx), initObjScript(ctx), initPlayable(ctx), initChiptune(ctx), initPlaytest(ctx), initScreenplay(ctx), initBible(ctx), initWritingRoom(ctx), initCompile(ctx), initMotion(ctx), initRig(ctx), initSmart(ctx), initGrade(ctx), initCut(ctx), initModifiers(ctx)) : setTimeout(g2, 30)); g2(); } // plus.js (which owns the saved per-object keys) loads after this file
 ctx.applySettings('lab'); ctx.setTool('translate'); resize();
 ctx.boot();

@@ -899,3 +899,12 @@ body.ws-noside .nt-body.has-margin,body.ws-zero:not(.ws-peek-side) .nt-body.has-
 .nt-body{box-sizing:border-box;width:100%}.nt-body>*{min-width:0;box-sizing:border-box}
 .nt-list .nt-mark .btns button{width:auto;flex-direction:row;align-items:center;border:1px solid var(--line2);min-height:36px;padding:0 12px}
 #notes :is(.nt-side,.nt-margin){width:auto;max-width:none;flex:none}
+
+/* Video: room for the docked tool rail beside the monitors (set by hud.js placeRail) */
+#video .vd-mons[data-rail=right]{padding-right:var(--rail-room,76px)}#video .vd-mons[data-rail=left]{padding-left:var(--rail-room,76px)}#video .vd-mons[data-rail=top]{padding-top:var(--rail-room,76px)}#video .vd-mons[data-rail=bottom]{padding-bottom:var(--rail-room,76px)}
+.nx-frail.is-wrap{display:grid;grid-auto-flow:column;justify-items:center;align-items:center;gap:4px}
+
+/* 3D modifier stack (modifiers.js) */
+.mod-sec .mod-item{border:1px solid var(--line);border-radius:var(--r3);padding:8px;margin:8px 0;background:var(--s1)}.mod-sec .mod-item.off{opacity:.6}
+.mod-sec .mod-head{display:flex;align-items:center;gap:4px;margin-bottom:4px}.mod-sec .mod-head b{flex:1;font-weight:600}.mod-sec .tool.mini{min-width:28px;height:28px;padding:0 6px;font-size:12px}
+.mod-sec .mod-note{color:var(--warn,#ffcc66)}

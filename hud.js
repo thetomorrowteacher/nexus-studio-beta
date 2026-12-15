@@ -211,12 +211,15 @@ export function initHud(ctx) {
   function placeRail() {
     if (!rail || rail.hidden || rail.classList.contains('is-drag')) return; const st = stageOf(railFor); if (!st) { rail.hidden = true; return; }
     const r = st.getBoundingClientRect(), p = railPos.get(railFor) || (innerWidth < 1100 ? (RAIL_NARROW[railFor] || { side: 'top', at: .5 }) : RAIL_HOME[railFor]) || { side: 'left', at: .5 }; rail.dataset.side = SIDES.includes(p.side) ? p.side : 'left';
+    { const side = rail.dataset.side, tall = railFor === 'video' && (side === 'left' || side === 'right'); rail.classList.remove('is-wrap'); rail.style.gridTemplateRows = '';   /* Video on short screens: a rail taller than the monitors folds into two columns instead of hanging over the timeline */
+      if (tall && rail.offsetHeight > r.height - 24) { rail.classList.add('is-wrap'); rail.style.gridTemplateRows = `repeat(${Math.max(2, Math.floor((r.height - 36) / 48))}, auto)`; } }
     const w = rail.offsetWidth, hh = rail.offsetHeight, pad = 12, cl = (v, a, b) => Math.max(a, Math.min(Math.max(a, b), v)); let x, y;
     const along = (from, len, size) => cl(from + (len - size) * (p.at == null ? .5 : p.at), from + pad, from + len - size - pad);
     if (p.side === 'top') { x = along(r.left, r.width, w); y = r.top + pad; } else if (p.side === 'bottom') { x = along(r.left, r.width, w); y = r.bottom - hh - pad; }
     else if (p.side === 'right') { x = r.right - w - pad; y = along(r.top, r.height, hh); } else if (p.side === 'free') { x = cl(r.left + (p.x || 0) * r.width, 4, innerWidth - w - 4); y = cl(r.top + (p.y || 0) * r.height, 4, innerHeight - hh - 4); }
     else { x = r.left + pad; y = along(r.top, r.height, hh); }
     rail._x = Math.round(x); rail._y = Math.round(y); rail.style.transform = `translate(${rail._x}px,${rail._y}px)`;
+    if (railFor === 'video') { const side = rail.dataset.side, room = (side === 'top' || side === 'bottom' ? hh : w) + 18 + 'px'; if (st.dataset.rail !== side || st.style.getPropertyValue('--rail-room') !== room) { st.dataset.rail = side; st.style.setProperty('--rail-room', room); requestAnimationFrame(placeRail); } }   // Video: the monitors make room for a docked rail, so it never covers the picture
   }
   function showStrip(t) {
     if (!t) return; clearTimeout(stripT); strip?.remove(); const st = stageOf(railFor); if (!st) return; const r = st.getBoundingClientRect();

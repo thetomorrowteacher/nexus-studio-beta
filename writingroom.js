@@ -21,7 +21,9 @@ export function proseToScript(text, o = {}) {
   const heading = para => { const low = para.toLowerCase(), found = places.find(p => low.includes(String(p).toLowerCase())); const ext = /\b(outside|street|forest|field|sky|garden|beach|road|yard|park|river|mountain|roof|woods|desert|sea|lake)\b/.test(low), time = /\b(night|midnight|moon|stars|dark)\b/.test(low) ? 'NIGHT' : /\b(morning|dawn|sunrise)\b/.test(low) ? 'MORNING' : /\b(evening|sunset|dusk)\b/.test(low) ? 'EVENING' : 'DAY';
     return { loc: found || '', text: (ext ? 'EXT. ' : 'INT. ') + String(found || 'SOMEWHERE').toUpperCase() + ' – ' + time }; };
   const tagAfter = new RegExp('^\\s*,?\\s*(?:(' + SAY + ')\\s+(?:the\\s+)?([A-Z][\\w’\'-]+)|([A-Z][\\w’\'-]+|he|she|they)\\s+(' + SAY + '))(\\s+\\w+ly)?\\s*[.,]?', 'i'), tagBefore = new RegExp('([A-Z][\\w’\'-]+|[Hh]e|[Ss]he|[Tt]hey)\\s+(' + SAY + ')(\\s+\\w+ly)?\\s*[,:]?\\s*$');
-  String(text || '').replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(p => p.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).slice(0, 400).forEach(para => {
+  const SLUG = /^(INT\.?\/EXT|EXT\.?\/INT|INT|EXT|I\/E)[.\s]\s*\S.*$/i;   /* a heading the writer typed themselves (INT. LAB - DAY) is kept as it is */
+  String(text || '').replace(/\r\n?/g, '\n').replace(/^[ \t]*((?:INT|EXT|I\/E)[./][^\n]*)$/gim, '\n$1\n').split(/\n\s*\n/).map(p => p.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).slice(0, 400).forEach(para => {
+    if (SLUG.test(para) && para.length < 90) { out.push({ type: 'scene', text: para.toUpperCase().replace(/\s+-\s+/, ' – ') }); started = true; place = para; lastWho = prevWho = ''; return; }
     const brk = /^(chapter\b.*|part\b.*|\*\s*\*\s*\*|#+\s.*|-{3,})$/i.test(para), hd = heading(para);
     if (brk) { started = false; return; }
     if (!started || (hd.loc && hd.loc !== place)) { out.push({ type: 'scene', text: hd.text }); place = hd.loc || place; started = true; lastWho = prevWho = ''; }
