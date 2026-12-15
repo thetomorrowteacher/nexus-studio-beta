@@ -157,6 +157,7 @@ export function initDesign(ctx) {
     const rows = it ? [{ label: 'Duplicate', hint: 'Ctrl+D', run: dup }, { label: 'Delete', hint: 'Del', run: del }, '-', { label: 'Bring forward', hint: 'Ctrl+]', run: () => order(1) }, { label: 'Send back', hint: 'Ctrl+[', run: () => order(-1) }, { label: 'Bring to front', run: () => order('top') }, { label: 'Send to back', run: () => order('bottom') }, '-', { label: it.lock ? 'Unlock' : 'Lock', run: () => { it.lock = !it.lock; if (!it.lock) delete it.lock; commit(); } }, { label: 'Hide', run: () => { it.hide = true; sel = null; commit(); } }, it.t === 'text' ? { label: 'Edit the words', run: () => editText(it) } : null].filter(Boolean)
       : [{ label: 'Add text', hint: 'T', run: () => quick('text') }, { label: 'Add a rectangle', hint: 'R', run: () => quick('rect') }, { label: 'Add a circle', hint: 'O', run: () => quick('ellipse') }, { label: 'Fit the page in view', hint: 'Ctrl+0', run: () => setZoom(0) }];
     if (tg.length) { rows.push('-', { head: 'Send this page to' }); tg.forEach(t => rows.push({ label: t.label, run: () => ctx.library.send(id, t.studio) })); }
+    if (ctx.link) rows.push('-', { label: 'Copy link to here', hint: 'page ' + (pg + 1), run: () => ctx.link.copyHere() });
     popMenu(cv, rows, { at: [x, y] }); }
   function toVideo() { ctx.videoAdd({ kind: 'image', data: pageCanvas(pg).toDataURL('image/jpeg', .9), name: 'Design page ' + (pg + 1), dur: 4 }); ctx.goStudio('video'); }
 
@@ -310,6 +311,7 @@ export function initDesign(ctx) {
   ctx.openDesign = () => { if (ctx.playing) ctx.stopPlay(); open = true; root.hidden = false; load(); draw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => open && render()); };
   ctx.closeDesign = () => { if (proto) proto.stop(); open = false; root.hidden = true; };
   ctx.design = { get state() { return D; }, get sel() { return sel; }, get page() { return pg; }, select: id => { sel = id; draw(); }, pageCanvas: i => { ensure(); return pageCanvas(i); }, addItem: it => { ensure(); return addItem(it); }, commit,
+    addPages: list => { ensure(); const ok = (Array.isArray(list) ? list : []).filter(p => p && Array.isArray(p.items)).slice(0, 40); if (!ok.length) return 0; D.pages.splice(pg + 1, 0, ...ok.map(p => ({ bg: p.bg || '#ffffff', items: p.items, ...(p.name ? { name: String(p.name).slice(0, 40) } : {}) }))); pg++; sel = null; commit(); return ok.length; },
     renamables: kind => { ensure(); return kind === 'pages' ? D.pages.map((p, i) => ({ id: 'p' + i, name: p.name || 'Page ' + (i + 1) })) : P().items.slice().reverse().map(it => ({ id: it.id, name: nameOf(it) })); },
     renameMany: (kind, map) => { ensure(); let n = 0; if (kind === 'pages') D.pages.forEach((p, i) => { if (map['p' + i]) { p.name = String(map['p' + i]).slice(0, 40); n++; } }); else P().items.forEach(it => { if (map[it.id]) { it.name = String(map[it.id]).slice(0, 40); n++; } }); if (n) commit(); return n; },
     where: () => ({ page: pg + 1 }), goPage: n => { if (!open) return false; ensure(); const i = Math.round(+n || 1) - 1; if (!D.pages[i]) return false; pg = i; sel = null; draw(); return true; },

@@ -24,12 +24,12 @@ export function initVideo(ctx) {
   const fileIn = h('input', { type: 'file', accept: 'image/*,video/*,audio/*', multiple: true, hidden: true, onchange: e => { addFiles([...e.target.files]); e.target.value = ''; } });
 
   /* ---------- state ---------- */
-  const snapS = () => JSON.stringify({ fmt: V.fmt, clips: V.clips, media: V.media, tk: V.tk, markers: V.markers });
+  const snapS = () => JSON.stringify({ fmt: V.fmt, clips: V.clips, media: V.media, tk: V.tk, markers: V.markers, vo: V.vo, gradeRef: V.gradeRef });   /* vo (voiceover cues) and gradeRef (colour reference) are optional */
   const store = () => { ctx.project.video = V; bus.emit('changed'); };
   // light = a field edit: redraw the timeline only, so the button the user is about to click is not replaced under the pointer
   const hist = () => { ctx.history && ctx.history.changed('video'); };
   const commit = light => { undo.push(last); if (undo.length > 50) undo.shift(); redo = []; layout(); last = snapS(); store(); hist(); if (light === true && open) { drawTools(); drawTL(); sync(); render(); } else drawAll(); };
-  const restore = s => { const d = JSON.parse(s); V.fmt = d.fmt; V.clips = d.clips; V.media = d.media; V.tk = d.tk || {}; V.markers = d.markers || []; last = s; if (!V.clips.includes(sel)) sel = V.clips.find(c => sel && c.id === sel.id) || null; store(); hist(); drawAll(); };
+  const restore = s => { const d = JSON.parse(s); V.fmt = d.fmt; V.clips = d.clips; V.media = d.media; V.tk = d.tk || {}; V.markers = d.markers || []; if (d.vo) V.vo = d.vo; else delete V.vo; if (d.gradeRef) V.gradeRef = d.gradeRef; else delete V.gradeRef; last = s; if (!V.clips.includes(sel)) sel = V.clips.find(c => sel && c.id === sel.id) || null; store(); hist(); drawAll(); };
   function load() { const v = ctx.project.video; V = v && Array.isArray(v.clips) ? v : { fmt: '16:9', clips: [], media: [] }; ctx.project.video = V; V.tk = V.tk || {}; V.markers = V.markers || []; if (!Array.isArray(V.media)) V.media = [];   /* a shared video with no files yet arrives without a media list */ sel = null; t = 0; undo = []; redo = []; closeSrc(true); layout(); last = snapS(); V.media.forEach(ready); hist(); }
   bus.on('project-loaded', () => { if (ctx.project.video !== V) { pause(); load(); if (open) drawAll(); } });
   bus.on('vars', k => { if (k === 'fonts' && open && !playing) drawAll(); });
@@ -115,6 +115,7 @@ export function initVideo(ctx) {
   function toggleKey(c, key, tc) { c.kf = c.kf || {}; const a = c.kf[key] = c.kf[key] || [], k = kfAt(c, key, tc); if (k) a.splice(a.indexOf(k), 1); else { a.push([+tc.toFixed(2), kv(c, key, tc)]); a.sort((p, q) => p[0] - q[0]); } if (!a.length) delete c.kf[key]; }
   const slotsOf = c => { if (!c.fx) c.fx = []; if (c.look) { c.fx.push(slotOf('look-' + c.look)); c.look = null; } return c.fx; };
   function paintClip(c, k, W, H, tc) {
+    if (c.gen) { if (ctx.video.gen) { g.save(); try { ctx.video.gen(g, c, W, H, tc, t); } catch (e) { /* a broken generator draws nothing */ } g.restore(); } return; }   /* particles, puppets, smart templates: drawn by motion.js, saved as a text clip so older copies still open the file */
     if (c.kind === 'text') { if (c.bg) { g.fillStyle = c.bg; g.fillRect(0, 0, W, H); } const p = clamp(tc / .6, 0, 1), e = 1 - Math.pow(1 - p, 3), an = c.anim || ''; g.save(); let cc = c;
       if (an === 'rise') { g.globalAlpha *= e; g.translate(0, (1 - e) * H * .08); } else if (an === 'drop') { g.globalAlpha *= e; g.translate(0, -(1 - e) * H * .12); }
       else if (an === 'pop') { const sc = p < 1 ? .4 + e * .6 + Math.sin(p * Math.PI) * .12 : 1; g.translate(W / 2, H / 2); g.scale(sc, sc); g.translate(-W / 2, -H / 2); }
@@ -125,8 +126,10 @@ export function initVideo(ctx) {
     if (c.kind === 'image' && el && el.complete && el.naturalWidth) fit(el, el.naturalWidth, el.naturalHeight, W, H, k === 'main'); else if (c.kind === 'video' && el && el.readyState >= 2) fit(el, el.videoWidth, el.videoHeight, W, H, true); else { g.fillStyle = '#2a2024'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'; g.font = `600 ${W / 36}px Geist, sans-serif`; g.textAlign = 'center'; g.fillText(el ? 'Loading…' : 'This clip needs its file again. Import "' + ((mediaOf(c) || {}).name || 'file') + '".', W / 2, H / 2); }
   }
   // Draw one clip, with its effects, into a layer; then place the layer on the frame with its motion.
-  function clipLayer(L, c, k, W, H, tc) { return drawFx(L, slotsOf(c), ctx.plugins.video, gg => { const o = g; g = gg; try { paintClip(c, k, W, H, tc); } finally { g = o; } }, W, H, t, tc, c.dur); }
-  function stamp(L, c, W, H, tc, alpha) { G.save(); G.globalAlpha = clamp(alpha * kv(c, 'op', tc), 0, 1); const sc = kv(c, 'scale', tc), rot = kv(c, 'rot', tc); G.translate(W / 2 + kv(c, 'x', tc) * W, H / 2 + kv(c, 'y', tc) * H); G.rotate(rot * Math.PI / 180); G.scale(sc, sc); G.drawImage(L, -W / 2, -H / 2); G.restore(); }
+  function clipLayer(L, c, k, W, H, tc) { const out = drawFx(L, slotsOf(c), ctx.plugins.video, gg => { const o = g; g = gg; try { paintClip(c, k, W, H, tc); } finally { g = o; } }, W, H, t, tc, c.dur); if (!ctx.video.post || !(c.grade || c.mock)) return out; try { return ctx.video.post(out, c, k, W, H, tc, t) || out; } catch (e) { return out; } }
+  // behaviours and expressions (motion.js) change a value only as it is drawn; the saved base and keyframes stay as the student set them
+  const mvv = (c, key, tc) => { const v = kv(c, key, tc); if (!ctx.video.mod) return v; try { const r = ctx.video.mod(c, key, v, tc, t); return Number.isFinite(r) ? r : v; } catch (e) { return v; } };
+  function stamp(L, c, W, H, tc, alpha) { G.save(); G.globalAlpha = clamp(alpha * mvv(c, 'op', tc), 0, 1); const sc = mvv(c, 'scale', tc), rot = mvv(c, 'rot', tc); G.translate(W / 2 + mvv(c, 'x', tc) * W, H / 2 + mvv(c, 'y', tc) * H); G.rotate(rot * Math.PI / 180); G.scale(sc, sc); G.drawImage(L, -W / 2, -H / 2); G.restore(); }
   function render() {
     const [W, H] = FORMATS[V.fmt]; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     G.globalAlpha = 1; G.fillStyle = '#000'; G.fillRect(0, 0, W, H);
@@ -251,6 +254,7 @@ export function initVideo(ctx) {
       r.peaks = pk; if (open && !dragging) { drawTL(); if (src && src.m === m) drawSrc(); }
     } catch (e) { /* a file with no sound we can read simply has no waveform */ }
   }
+  function levelAt(time) { let mx = 0; for (const c of V.clips) { if (time < c.start || time >= c.start + c.dur || !(c.kind === 'audio' || c.kind === 'video' || c.kind === 'song') || tk(c.track).mute) continue; const r = R.get(c.media), pk = r && r.peaks; if (!pk) { const m = mediaOf(c); if (m) peaksFor(m); continue; } const i = Math.floor(((c.in || 0) + (time - c.start) * (c.speed || 1)) * PK), a = (pk[i] || 0) * (c.vol == null ? 1 : c.vol); if (a > mx) mx = a; } return mx; }
   function wave(cvs, m, c) { const r = m && R.get(m.id), pk = r && r.peaks; if (!pk) return; const w = cvs.width, hh = cvs.height, g2 = cvs.getContext('2d'), sp = c.speed || 1, vol = c.vol ?? 1; g2.clearRect(0, 0, w, hh); g2.fillStyle = 'rgba(255,255,255,.78)';
     for (let x = 0; x < w; x++) { const v = (pk[Math.floor(((c.in || 0) + x / w * c.dur * sp) * PK)] || 0) * vol, bh = Math.max(1, Math.min(hh, v * hh)); g2.fillRect(x, (hh - bh) / 2, 1, bh); } }
   function meter() {
@@ -380,19 +384,20 @@ export function initVideo(ctx) {
     kfEd.refresh(); }
   function drawProps() { hist2(); drawKf();
     const c = sel; if (!c) return props.replaceChildren(h('h4', null, 'Inspector'), h('p', { class: 'hint' }, 'Select a clip on the timeline to change it. Drag a clip to move it, even to another track. Drag its ends to trim it.'));
-    const vis = c.kind !== 'audio' && c.kind !== 'song', snd = c.kind === 'video' || c.kind === 'audio', tabsFor = [['clip', c.kind === 'text' ? 'Text' : 'Clip'], vis && ['motion', 'Motion'], snd && ['audio', 'Audio'], vis && ['fx', 'Effects' + (slotsOf(c).length ? ' ' + c.fx.length : '')]].filter(Boolean);
+    const isTxt = c.kind === 'text' && !c.gen, more = ctx.video.tabs ? ctx.video.tabs(c) || [] : [];   /* more: inspector tabs from motion.js and grade.js, [{ id, label, render(c) }] */
+    const vis = c.kind !== 'audio' && c.kind !== 'song', snd = c.kind === 'video' || c.kind === 'audio', tabsFor = [['clip', isTxt ? 'Text' : 'Clip'], vis && ['motion', 'Motion'], snd && ['audio', 'Audio'], vis && ['fx', 'Effects' + (slotsOf(c).length ? ' ' + c.fx.length : '')], ...more.map(x => [x.id, x.label])].filter(Boolean);
     if (!tabsFor.some(x => x[0] === ptab)) ptab = 'clip';
     const num = (label, key, min, max, step, unit) => h('label', { class: 'vd-row' }, h('span', null, label), h('input', { type: 'range', min, max, step, value: c[key] ?? 0, oninput: e => { c[key] = +e.target.value; e.target.nextSibling.textContent = c[key] + unit; if (key === 'dur') { layout(); drawTL(); } render(); }, onchange: () => commit(true) }), h('em', null, (c[key] ?? 0) + unit));
     const sw = (key, list) => h('div', { class: 'vd-sw', role: 'group' }, list.map(col => h('button', { class: 'bd-sw' + (c[key] === col ? ' on' : ''), style: 'background:' + col, 'aria-label': 'Colour ' + col, 'aria-pressed': String(c[key] === col), onclick: () => { c[key] = col; commit(); } })));
-    const m = mediaOf(c), name = c.kind === 'text' ? 'Words' : (m ? m.name : 'Clip'); let body;
+    const m = mediaOf(c), name = c.gen ? (c.name || 'Motion clip') : c.kind === 'text' ? 'Words' : (m ? m.name : 'Clip'); let body;
     if (ptab === 'clip') body = [
-      c.kind === 'text' ? h('div', { class: 'vd-wordsbox' }, h('textarea', { class: 'vd-words', rows: 3, 'aria-label': 'Words', value: c.text, oninput: e => { c.text = e.target.value; render(); }, onchange: () => commit(true), onblur: () => { if (snapS() !== last) commit(true); } }),
+      isTxt ? h('div', { class: 'vd-wordsbox' }, h('textarea', { class: 'vd-words', rows: 3, 'aria-label': 'Words', value: c.text, oninput: e => { c.text = e.target.value; render(); }, onchange: () => commit(true), onblur: () => { if (snapS() !== last) commit(true); } }),
         h('span', { class: 'vd-wordsbtns', style: 'display:flex;gap:6px;margin-top:4px' }, h('button', { class: 'nx-tool', 'data-tts': '.vd-words', 'aria-label': 'Read aloud', title: 'Read these words aloud' }, 'Read aloud'), h('button', { class: 'nx-tool', 'data-dictate': '.vd-words', 'aria-label': 'Dictate', title: 'Say the words instead of typing them' }, 'Dictate'))) : null,
-      c.kind === 'text' ? h('label', { class: 'vd-row' }, h('span', null, 'Colour'), sw('color', INK)) : null,
-      c.kind === 'text' && c.bg ? h('label', { class: 'vd-row' }, h('span', null, 'Background'), sw('bg', INK.slice(1).concat('#000000'))) : null,
-      c.kind === 'text' ? num('Size', 'size', 24, 160, 4, '') : null,
-      c.kind === 'text' ? h('label', { class: 'vd-row' }, h('span', null, 'Place'), h('select', { onchange: e => { c.pos = e.target.value; commit(); } }, ['top', 'center', 'bottom'].map(p => h('option', { value: p, selected: p === c.pos }, p === 'center' ? 'Middle' : p[0].toUpperCase() + p.slice(1))))) : null,
-      c.kind === 'text' ? h('label', { class: 'vd-row' }, h('span', null, 'Animate'), h('select', { 'aria-label': 'Text animation', onchange: e => { c.anim = e.target.value; commit(); seek(c.start); play(); } }, TEXT_ANIMS.map(([k2, l]) => h('option', { value: k2, selected: k2 === (c.anim || '') }, l)))) : null,
+      isTxt ? h('label', { class: 'vd-row' }, h('span', null, 'Colour'), sw('color', INK)) : null,
+      isTxt && c.bg ? h('label', { class: 'vd-row' }, h('span', null, 'Background'), sw('bg', INK.slice(1).concat('#000000'))) : null,
+      isTxt ? num('Size', 'size', 24, 160, 4, '') : null,
+      isTxt ? h('label', { class: 'vd-row' }, h('span', null, 'Place'), h('select', { onchange: e => { c.pos = e.target.value; commit(); } }, ['top', 'center', 'bottom'].map(p => h('option', { value: p, selected: p === c.pos }, p === 'center' ? 'Middle' : p[0].toUpperCase() + p.slice(1))))) : null,
+      isTxt ? h('label', { class: 'vd-row' }, h('span', null, 'Animate'), h('select', { 'aria-label': 'Text animation', onchange: e => { c.anim = e.target.value; commit(); seek(c.start); play(); } }, TEXT_ANIMS.map(([k2, l]) => h('option', { value: k2, selected: k2 === (c.anim || '') }, l)))) : null,
       num('Length', 'dur', .5, Math.min(60, maxDur(c)), .1, ' s'),
       snd ? h('label', { class: 'vd-row' }, h('span', null, 'Speed'), h('select', { 'aria-label': 'Playback speed', onchange: e => { const o = c.speed || 1, n = +e.target.value; c.speed = n; c.dur = clamp(c.dur * o / n, .3, maxDur(c)); commit(); } }, [[.25, 'Quarter speed'], [.5, 'Half speed'], [1, 'Normal'], [1.5, '1.5 times'], [2, 'Double'], [4, '4 times']].map(([v, l]) => h('option', { value: v, selected: v === (c.speed || 1) }, l)))) : null,
       num('Fade in', 'fadeIn', 0, 2, .1, ' s'), num('Fade out', 'fadeOut', 0, 2, .1, ' s'),
@@ -409,6 +414,7 @@ export function initVideo(ctx) {
         btn('Zoom back out', () => zoomKeys(c, 0), 'Adds keyframes that go back to the full picture over half a second from the playhead'),
         btn('Clear motion', () => { if (c.kf) MOTION.forEach(m => delete c.kf[m[0]]); c.m = {}; commit(); }, 'Remove all keyframes and put the clip back in the middle'))];
     else if (ptab === 'audio') body = [num('Volume', 'vol', 0, 1, .05, ''), num('Fade in', 'fadeIn', 0, 2, .1, ' s'), num('Fade out', 'fadeOut', 0, 2, .1, ' s'), h('p', { class: 'hint' }, 'The track this clip sits on also has its own volume, mute and solo, in the track header.')];
+    else if (more.some(x => x.id === ptab)) body = [].concat(more.find(x => x.id === ptab).render(c));
     else body = [rack(ctx, { title: 'Effects', slots: slotsOf(c), lib: ctx.plugins.video, changed: st => { render(); if (st) { commit(true); drawKf(); } }, empty: 'No effects yet. Add colour correction, blur, glow, green screen and more. They apply from top to bottom.' })];
     props.replaceChildren(...[h('h4', { title: name }, name), h('div', { class: 'vd-tabs', role: 'tablist', 'aria-label': 'Inspector' }, tabsFor.map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(ptab === k), class: ptab === k ? 'on' : '', onclick: () => { ptab = k; drawProps(); } }, l))), ...body.flat()].filter(Boolean));
   }
@@ -499,7 +505,7 @@ export function initVideo(ctx) {
     lanes.style.width = w + 'px'; lanes.classList.toggle('razor', tool === 'razor'); head();
   }
   function clipEl(c) {
-    const m = mediaOf(c), name = c.kind === 'text' ? (c.text || 'Words') : (c.name || (m ? m.name : 'Clip')), wpx = Math.max(10, c.dur * pps), pic = c.kind === 'video' || c.kind === 'image', snd = c.kind === 'video' || c.kind === 'audio';
+    const m = mediaOf(c), name = c.kind === 'text' ? (c.text || c.name || 'Words') : (c.name || (m ? m.name : 'Clip')), wpx = Math.max(10, c.dur * pps), pic = c.kind === 'video' || c.kind === 'image', snd = c.kind === 'video' || c.kind === 'audio';
     let strip = null; if (pic && m && wpx > 40) { strip = h('div', { class: 'vd-strip' }); if (c.kind === 'image') { if (m.data) strip.style.backgroundImage = 'url("' + m.data + '")'; } else { const n = Math.min(30, Math.ceil(wpx / TW)); for (let i = 0; i < n; i++) { const tm = Math.round(((c.in || 0) + i * TW / pps * (c.speed || 1)) * 2) / 2, key = thumb(m, tm); strip.append(h('img', { alt: '', draggable: 'false', 'data-th': key, src: thumbs.get(key) || 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' })); } } }
     let wv = null; if (snd && m && wpx > 16) { wv = h('canvas', { class: 'vd-wave', width: Math.min(2400, Math.round(wpx)), height: c.kind === 'video' ? 16 : 34 }); wave(wv, m, c); }
     const el = h('div', { class: 'vd-clip k-' + c.kind + (c === sel ? ' on' : ''), tabindex: '0', role: 'button', 'aria-label': name + ', ' + c.dur.toFixed(1) + ' seconds', style: `left:${HW + c.start * pps}px;width:${wpx}px` }, strip, h('span', { class: 'vd-nm' }, (c.trans ? '⧓ ' : '') + name + ((c.speed || 1) !== 1 ? ' · ' + c.speed + '×' : '') + (c.fx && c.fx.length ? ' · fx' : '') + (c.grp ? ' · group' : '')), wv,
@@ -560,6 +566,7 @@ export function initVideo(ctx) {
     renameMany: (kind, map) => { stale(); let n = 0; V.clips.forEach(c => { if (map[c.id]) { c.name = String(map[c.id]).slice(0, 60); n++; } }); if (n) commit(); return n; }, selected: selInfo, setTranscript, transcript, transcriptCaptions: id => transcriptCaptions(clipById(id) || sel), addMarkers, markers: () => { stale(); return V.markers.map(m => ({ id: m.id, t: m.t, label: m.label || '' })); }, cuts: () => { stale(); return cuts(); }, exportBlob, frameAt, songStart: () => { stale(); return songStart(); }, roll: d => nudgeEdit('roll', d), slip: d => nudgeEdit('slip', d), slide: d => nudgeEdit('slide', d), group: () => groupSel(), trimStart: () => trimTo(false), trimEnd: () => trimTo(true), fade: fadeSel, speed: speedSel, addTitles, addCaptions, summary, captionsFromScript, rippleDelete: rippleDel, undo: () => doUndo(), redo: () => doRedo(), get state() { return V; }, get t() { return t; }, get tool() { return tool; }, seek, play, pause, addTitle, addText, split, total, pickType, setTool, openSrc, useSrc, get src() { return src; }, zoom: setPps,
     // for the review pack (review.js and its modules): the edit list, redraws and files. Hooks it may set: guard(c), deco(c, el), ruler(el, HW, pps), fetchAsset(m), beforeExport()
     get sel() { return sel; }, select: c => { sel = c || null; drawAll(); }, commit, drawAll: () => drawAll(), render: () => render(), get open() { return open; }, get playing() { return playing; }, get pps() { return pps; }, HW, FORMATS, TRACKS,
+    levelAt, setFormat: k => { if (!FORMATS[k] || k === V.fmt) return false; V.fmt = k; commit(); return true; }, get format() { return V.fmt; }, drawProps: () => { if (open) drawProps(); }, showTab: k => { ptab = k; if (open) drawProps(); },
     canvas: cv, root, lanes, byTrack, layout, mediaOf, place, uid, splitAt, under, kv, setMotion, getFile, attachBlob, hasFile, exportVideo, addTab: x => { xtabs.push(x); if (open) drawMedia(); }, drawMedia: () => { if (open) drawMedia(); }, snapshot: () => snapS(), restore: s => { undo.push(last); restore(s); }, file: m => { const r = R.get(m.id); return r && r.url ? fetch(r.url).then(x => x.blob()) : getFile(m.id); } };
   /* one undo for the whole app, the shared library, and the shortcut list */
   ctx.history && ctx.history.register('video', { undo: () => { doUndo(); hist(); }, redo: () => { doRedo(); hist(); }, canUndo: () => undo.length > 0, canRedo: () => redo.length > 0, ownKeys: true });

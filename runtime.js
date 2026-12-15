@@ -1,5 +1,6 @@
 // Play-mode engine: scripting API, behaviours, player controller, game rules, story engine, HUD, sound.
 import * as THREE from 'three';
+import { createSystem, PRESETS } from './particles.js';
 
 const $ = id => document.getElementById(id);
 const RAD = Math.PI / 180;
@@ -65,10 +66,12 @@ export function createRuntime(ctx) {
       askDeck(d).then(ok => { o.userData._qz = RT.time + 1.5; if (ok && RT.running) { o.visible = false; RT.dirty = true; addScore(1); effect('confetti', o.position); broadcast('gate:' + o.name); } }); break; } }
   /* ---------- 2D levels: lives, checkpoints, stomps, next level (only when the game was made with the 2D level editor) ---------- */
   const fx = [];
-  function effect(name = 'sparkle', at) { const p = at || (RT.player && RT.player.position); if (!p) return; const n = 26, pos = new Float32Array(n * 3), vel = [], col = { sparkle: 0xffe066, dust: 0xcbbfa8, confetti: 0x40e0ff, boom: 0xff7a3d, hearts: 0xff5d8f }[name] || 0xffffff;
-    for (let i = 0; i < n; i++) { pos[i * 3] = p.x; pos[i * 3 + 1] = p.y + .6; pos[i * 3 + 2] = (p.z || 0) + .2; const a = Math.random() * 6.28, sp = name === 'dust' ? 1.2 : 2 + Math.random() * 3; vel.push([Math.cos(a) * sp, Math.abs(Math.sin(a)) * sp + (name === 'dust' ? 0 : 1.5)]); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const m = new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size: name === 'dust' ? .14 : .2, transparent: true, depthWrite: false })); ctx.scene.add(m); fx.push({ m, vel, t: 0, life: .8 }); }
-  function stepFx(dt) { for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; const a = f.m.geometry.attributes.position; for (let j = 0; j < f.vel.length; j++) { f.vel[j][1] -= 9 * dt; a.array[j * 3] += f.vel[j][0] * dt; a.array[j * 3 + 1] += f.vel[j][1] * dt; } a.needsUpdate = true; f.m.material.opacity = Math.max(0, 1 - f.t / f.life); if (f.t >= f.life) { ctx.scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); fx.splice(i, 1); } } }
+  // effects run on the app's one particle system (particles.js), the same one a particle clip in Video uses: 100 units to a metre, +y up
+  function effect(name = 'sparkle', at) { const p = at || (RT.player && RT.player.position); if (!p) return; const key = PRESETS[name] ? name : 'sparkle', pr = PRESETS[key], n = Math.max(12, Math.min(60, pr.burst || 26)), col = { sparkle: 0xffe066, dust: 0xcbbfa8, confetti: 0x40e0ff, boom: 0xff7a3d, hearts: 0xff5d8f }[key] || new THREE.Color((pr.colors || ['#ffffff'])[0]).getHex();
+    const sys = createSystem({ preset: key, rate: 0, burst: n, w: 0, h: 0, x: p.x * 100, y: (p.y + .6) * 100, angle: 90, spread: key === 'dust' ? 180 : 300, gravity: key === 'dust' ? 0 : -Math.max(300, Math.abs(pr.gravity || 0) || 700), life: Math.min(1.2, pr.life || .8), seed: 1 + Math.floor(Math.random() * 9e4), collide: 'none' });
+    const pos = new Float32Array(n * 3), z = (p.z || 0) + .2; for (let i = 0; i < n; i++) { pos[i * 3] = p.x; pos[i * 3 + 1] = p.y + .6; pos[i * 3 + 2] = z; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const m = new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size: key === 'dust' ? .14 : .2, transparent: true, depthWrite: false })); m.frustumCulled = false; ctx.scene.add(m); fx.push({ m, sys, n, z, life: sys.cfg.life }); }
+  function stepFx(dt) { for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.sys.step(dt); const a = f.m.geometry.attributes.position, arr = a.array; for (let j = 0; j < f.n; j++) arr[j * 3 + 1] = -9999; for (const q of f.sys.parts) { if (q.k >= f.n) continue; arr[q.k * 3] = q.x / 100; arr[q.k * 3 + 1] = q.y / 100; arr[q.k * 3 + 2] = f.z; } a.needsUpdate = true; f.m.material.opacity = Math.max(0, 1 - f.sys.t / f.life); if (f.sys.t >= f.life || !f.sys.parts.length) { ctx.scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); fx.splice(i, 1); } } }
   const clearFx = () => { fx.forEach(f => { ctx.scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); }); fx.length = 0; };
   function respawn() { teleportPlayer(RT.startPos.x, RT.startPos.y, RT.startPos.z); RT.hurt = RT.time; }
   function loseLife() { if (RT.over) return; if (!RT.g2) { respawn(); return; } RT.lives--; sound('hit'); effect('boom'); hud(); broadcast('hurt');

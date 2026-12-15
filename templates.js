@@ -168,5 +168,6 @@ export function initTemplates(ctx) {
         mine.length ? h('section', { class: 'rv-grp' }, h('h4', null, 'Mine'), h('div', { class: 'rv-tools' }, ...mine.map(tp => card(tp, true)))) : null)];
   };
   (function tab() { if (!ctx.video || !ctx.video.addTab) return setTimeout(tab, 200); ctx.video.addTab({ id: 'tpl', label: 'Templates', render: tplTab }); })();
+  ctx.brandKit = { open: openBrand, addLogo, addCards, get: brand };   /* smart.js uses this for brand in one click */
   R.button({ id: 'rv-pub', label: 'Publish', title: 'Publish presets: Reels, TikTok, Shorts, YouTube and square', onclick: openPublish, show: here => here === 'video' });
 }

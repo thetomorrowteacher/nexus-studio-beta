@@ -168,7 +168,7 @@ body.phone .rv-ver img,body.phone .rv-nothumb{width:100%}
 @media (prefers-reduced-motion:reduce){.rv-cur{transition:none}.rv-card.rv-flash{animation:none}}
 
 /* Tools and Templates tabs in Video's left panel */
-.vd-media .vd-tabs{flex-wrap:wrap}
+.vd-media .vd-tabs,.vd-props .vd-tabs{flex-wrap:wrap}
 .rv-side{display:flex;flex-direction:column;gap:var(--sp1)}
 .rv-side .rv-grp{margin-top:var(--sp1)}
 .rv-side .rv-grp h4{margin:var(--sp2) 0 var(--sp1);font:600 var(--t-xs) var(--f-body);text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}

@@ -10,7 +10,7 @@ const el = (tag, props, ...kids) => {
 };
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || '');
 export const keyLabel = k => String(k || '').replace(/Ctrl\/Cmd\+?|Cmd\+|Ctrl\+/g, MAC ? '⌘' : 'Ctrl+').replace(/Shift\+/g, MAC ? '⇧' : 'Shift+').replace(/Alt\+/g, MAC ? '⌥' : 'Alt+');
-const NAMES = { world: '3D & Games', board: 'Whiteboard', storyboard: 'Storyboard', story: 'Story & World', chars: 'Character design', script: 'Script', design: 'Design', art: 'Art', sound: 'Sound', video: 'Video', arcade: 'Arcade', prehome: 'Pre-Production', post: 'Post-Production' };
+const NAMES = { world: '3D & Games', board: 'Whiteboard', storyboard: 'Storyboard', story: 'Story & World', chars: 'Character design', script: 'Script', design: 'Design', art: 'Art', sound: 'Sound', video: 'Video', arcade: 'Arcade', prehome: 'Pre-Production', post: 'Post-Production', notes: 'Notes' };
 const ROOT = { chars: 'chardesign' };   // prehome and post use their own ids
 // keys that already work in the 3D & Games studio; other studios list theirs through ctx.addCommand({ keys })
 const WORLD_KEYS = [['W', 'Move tool'], ['E', 'Rotate tool'], ['R', 'Scale tool'], ['F', 'Zoom to the selected object'], ['Ctrl+D', 'Duplicate'], ['Del', 'Delete'], ['Ctrl+C', 'Copy'], ['Ctrl+V', 'Paste'], ['Ctrl+A', 'Select all'], ['Ctrl+G', 'Group shapes'], ['Ctrl+Shift+G', 'Ungroup'], ['H', 'Turn into a hole'], ['S', 'Turn back into a solid'], ['L', 'Align'], ['Ctrl+L', 'Lock or unlock'], ['W A S D', 'Walk while playing'], ['Space', 'Jump while playing'], ['Esc', 'Stop playing']];
@@ -155,7 +155,7 @@ export function initHud(ctx) {
   const bars = () => document.querySelectorAll('.studio:not([hidden]) > .st-top:not(.nx-nofit), #board:not([hidden]) > .bd-top');
   // the page bar: step down one level at a time (labels, then extras, then the tabs become a picker) until nothing spills
   function fitNav(nav) { const host = getComputedStyle(nav).display === 'contents' ? nav.parentElement : nav; if (!host || !host.clientWidth) return; const was = nav.dataset.fit || '';
-    let lvl = 0; delete nav.dataset.fit; while (lvl < 6 && host.scrollWidth > host.clientWidth + 1) nav.dataset.fit = ((nav.dataset.fit || '') + ' ' + (++lvl)).trim(); /* cumulative: "1 2 3", matched with [data-fit~="3"] */ return (nav.dataset.fit || '') !== was; }
+    let lvl = 0; delete nav.dataset.fit; while (lvl < 7 && host.scrollWidth > host.clientWidth + 1) nav.dataset.fit = ((nav.dataset.fit || '') + ' ' + (++lvl)).trim(); /* cumulative: "1 2 3", matched with [data-fit~="3"] */ return (nav.dataset.fit || '') !== was; }
   let nq = 0; function fitNavs() { cancelAnimationFrame(nq); nq = requestAnimationFrame(() => { let moved = false; document.querySelectorAll('nav.pages').forEach(n => { if (fitNav(n)) moved = true; }); if (moved && ctx.placeTabs) ctx.placeTabs(); }); }
   addEventListener('resize', fitNavs); bus.on('studio', () => setTimeout(fitNavs, 60)); setInterval(() => { if (!document.hidden) fitNavs(); }, 10000);
   let fq = 0; function fitBars() { cancelAnimationFrame(fq); fq = requestAnimationFrame(() => bars().forEach(b => { fitBar(b); if (!b._mo) { b._mo = new MutationObserver(() => { if (!b._fitting) fitBars(); }); b._mo.observe(b, { childList: true }); } })); }
@@ -206,7 +206,7 @@ export function initHud(ctx) {
     set: (id, p) => { try { const all = JSON.parse(ls.get('nexus.toolrail') || '{}'); all[id] = p; ls.set('nexus.toolrail', JSON.stringify(all)); } catch (e) { /* not saved */ } } };
   const SIDES = ['left', 'top', 'right', 'bottom', 'free'];
   const RAIL_NARROW = { sound: { side: 'right', at: .5 }, video: { side: 'right', at: 0 } };   // tablets: beside the picture, never over track headers or a timeline
-  const RAIL_HOME = { world: { side: 'free', x: .225, y: .3 }, art: { side: 'bottom', at: .5 }, board: { side: 'bottom', at: .5 } };   // where a studio keeps its own panels on the left
+  const RAIL_HOME = { world: { side: 'free', x: .225, y: .3 }, art: { side: 'bottom', at: .5 }, board: { side: 'bottom', at: .5 }, sound: { side: 'right', at: .5 }, video: { side: 'right', at: 0 } };   // where a studio keeps its own panels or track headers on the left
   let rail = null, railFor = null, railSig = '', lastActive = null, strip = null, stripT = 0;
   function placeRail() {
     if (!rail || rail.hidden || rail.classList.contains('is-drag')) return; const st = stageOf(railFor); if (!st) { rail.hidden = true; return; }

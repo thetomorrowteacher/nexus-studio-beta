@@ -274,6 +274,7 @@ export function initBoard(ctx) {
     const rows = l.length ? [{ label: 'Duplicate', hint: 'Ctrl+D', run: dup }, { label: 'Delete', hint: 'Del', run: del }, '-', { label: 'Bring to front', run: front }, { label: 'Send to back', run: back }, { label: l.every(i => i.lock) ? 'Unlock' : 'Lock', run: lockSel }]
       : [{ label: 'Sticky note here', hint: 'N', run: () => { const t = { id: uid(), t: 'note', x: p.x - 90, y: p.y - 75, w: 180, h: 150, c: NOTE_COLORS[items.length % NOTE_COLORS.length], text: '' }; items.push(t); sel.clear(); sel.add(t.id); commit(); edit(t); } }, { label: 'Show everything', run: fit }, { head: 'Start from a template' }, ...Object.keys(TEMPLATES).map(n => ({ label: n, run: () => addTemplate(n) }))];
     if (tg.length && items.length) { rows.push('-', { head: l.length ? 'Send the selection to' : 'Send the board to' }); tg.forEach(t => rows.push({ label: t.label, run: () => ctx.library.send('board:all', t.studio) })); }
+    if (ctx.link) rows.push('-', { label: 'Copy link to here', run: () => ctx.link.copyHere() });
     popMenu(cv, rows, { at: [cx, cy] }); }
 
   /* ---------- chrome ---------- */

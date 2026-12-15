@@ -221,10 +221,12 @@ nav.pages[data-fit~="2"] :is([data-cmd=keys],.pg-win){display:none !important}
 nav.pages[data-fit~="2"] :is(.pg-tab,.pg-post){padding:0 7px !important}
 nav.pages[data-fit~="3"] .pg-brand .nx-word{display:none !important}
 nav.pages[data-fit~="3"] .plus-btns button{padding:0 9px;font-size:var(--t-sm)}
-nav.pages[data-fit~="4"] :is(.nx-proj,#proj-name){width:110px !important;min-width:110px !important;flex-basis:110px !important}
 nav.pages[data-fit~="4"] :is(.pg-tab,.pg-post){padding:0 5px !important;font-size:var(--t-sm) !important}
 nav.pages[data-fit~="5"] :is(.pg-tab,.pg-post,.pg-ind){display:none !important}nav.pages[data-fit~="5"] .pg-pick{display:inline-flex !important}
-nav.pages[data-fit~="6"] :is(.nx-proj,#proj-name,[data-cmd=redo]){display:none !important}
+/* the project name stays readable on a 1366 Chromebook: other things fold first (4), it narrows late (6), and it only goes at tablet and phone widths (7) */
+nav.pages[data-fit~="6"] :is(.nx-proj,#proj-name){width:110px !important;min-width:110px !important;flex-basis:110px !important}
+nav.pages[data-fit~="6"] [data-cmd=redo]{display:none !important}
+@media (max-width:1100px){nav.pages[data-fit~="7"] :is(.nx-proj,#proj-name){display:none !important}}
 /* a studio's top bar always spans the window, so its right-hand tools sit in the same place in every studio */
 :is(.studio,#board)>:is(.st-top,.bd-top){align-self:stretch;max-width:none}
 @media (max-width:900px){.nx-global .nx-chip[data-nx=save]:not(.is-action) span{display:none}.pages .pg-win{display:none}}
@@ -707,9 +709,10 @@ body.ws-pad-open #ws-pad-tab,body.playing #ws-pad-tab,body.nx-focus #ws-pad-tab,
 .nx-tool.ws-btn[aria-pressed=true]{background:var(--warn);color:var(--warn-ink)}
 /* the workspace button never folds away (its menu also holds shortcuts and the tray, which do); on phones the chips scroll so the bolt fits */
 nav.pages[data-fit~="6"] .nx-global>[data-cmd=tray]{display:none !important}
-nav.pages[data-fit~="6"] .plus-btns{flex:1 1 0 !important;min-width:48px;flex-wrap:nowrap !important;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
-nav.pages[data-fit~="6"] .plus-btns::-webkit-scrollbar{display:none}
-nav.pages[data-fit~="6"] .plus-btns>*{flex:none}
+nav.pages[data-fit~="4"] .plus-btns{flex:1 1 0 !important;min-width:48px;flex-wrap:nowrap !important;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+nav.pages[data-fit~="4"] .plus-btns::-webkit-scrollbar{display:none}
+nav.pages[data-fit~="4"] .plus-btns>*{flex:none}
+nav.pages[data-fit~="4"] .plus-btns{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 /* layouts: saved sets of which shared panels show */
 body.ws-noside :is(.nx-side,.vd-media,.dz-layers){display:none !important}
 body.ws-noinsp :is(.nx-inspector,.vd-props,.dz-inspect){display:none !important}
@@ -893,3 +896,6 @@ button.nt-chip{position:relative}button.nt-chip::after{content:"";position:absol
 @media (max-width:900px){.nt-body,.nt-body.has-margin{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;overflow:auto}.nt-side{max-height:260px}.nt-doc{min-height:60vh}.nt-margin{max-height:300px}.nt-read{padding:var(--sp3) var(--sp3) 60px}.nt-read.nt-page,.nt-read.nt-script{padding-left:var(--sp3);padding-right:var(--sp3)}.nt-title{font-size:var(--t-lg)}}
 body.ws-noside .nt-body,body.ws-zero:not(.ws-peek-side) .nt-body{grid-template-columns:minmax(0,1fr)}
 body.ws-noside .nt-body.has-margin,body.ws-zero:not(.ws-peek-side) .nt-body.has-margin{grid-template-columns:minmax(0,1fr) 270px}
+.nt-body{box-sizing:border-box;width:100%}.nt-body>*{min-width:0;box-sizing:border-box}
+.nt-list .nt-mark .btns button{width:auto;flex-direction:row;align-items:center;border:1px solid var(--line2);min-height:36px;padding:0 12px}
+#notes :is(.nt-side,.nt-margin){width:auto;max-width:none;flex:none}

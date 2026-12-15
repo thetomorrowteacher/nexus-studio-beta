@@ -140,7 +140,7 @@ export function initShare(ctx, { cid }) {
         Object.keys(now).forEach(k => { if (k.startsWith(pre) && now[k] !== (mine[k] ?? '')) m[k.slice(pre.length)] = now[k]; });
         Object.keys(mine).forEach(k => { if (k.startsWith(pre) && mine[k] && !(k in now)) m[k.slice(pre.length)] = ''; });
         const next = build(m), old = ctx.project[p];
-        if (next && isObj(old)) (LOCAL_ONLY[p] || []).forEach(f => { if (f in old) next[f] = old[f]; });
+        if (next && isObj(old)) { (LOCAL_ONLY[p] || []).forEach(f => { if (f in old) next[f] = old[f]; }); Object.keys(old).forEach(f => { if (f[0] === '_' && !(f in next)) next[f] = old[f]; }); }   // fields that start with _ are never sent, so they stay as they were on this device
         ctx.project[p] = next;
         // what this device now holds counts as saved, except the edits that were laid over the shared copy
         const after = next == null ? {} : flatten(p, next);
@@ -188,7 +188,7 @@ export function initShare(ctx, { cid }) {
           docs.forEach(d => { const x = d.data(); if (!x || typeof x.k !== 'string') return; docSeen.set(d.id, JSON.stringify(x)); if (typeof x.v === 'string') vals[x.k] = x.v; else if (typeof x.n === 'number') { const parts = []; for (let i = 0; i < x.n; i++) { const c = raw.get(d.id + '~' + i); const cx = c && c.data(); parts.push(cx && cx.h === x.h ? cx.c : null); } if (parts.every(s => typeof s === 'string')) { const v = parts.join(''); if (hash(v) === x.h) vals[x.k] = v; } oldChunks.set(d.id, x.n); } });
           SHARED_PARTS.forEach(p => { const m = {}, pre = p + ':'; Object.keys(vals).forEach(k => { if (k.startsWith(pre)) m[k.slice(pre.length)] = vals[k]; });
             const next = Object.keys(m).length ? build(m) : null, old = ctx.project[p];
-            if (next && isObj(old)) (LOCAL_ONLY[p] || []).forEach(f => { if (f in old) next[f] = old[f]; });
+            if (next && isObj(old)) { (LOCAL_ONLY[p] || []).forEach(f => { if (f in old) next[f] = old[f]; }); Object.keys(old).forEach(f => { if (f[0] === '_' && !(f in next)) next[f] = old[f]; }); }   // fields that start with _ are never sent, so they stay as they were on this device
             ctx.project[p] = next; bus.emit('shared-part', p); });
           Object.assign(all, vals); seen = { ...all }; mine = snapshotLocal(); Object.keys(all).forEach(k => { if (!(k in mine)) mine[k] = ''; });
         } finally { applying = false; }

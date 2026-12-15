@@ -14,7 +14,7 @@ const TYPES = {
   lore: { name: 'Lore', many: 'Lore', hue: '#2bb673', fields: [['rule', 'The rule or fact'], ['why', 'Why it matters']] },
   chapter: { name: 'Chapter', many: 'Chapters', hue: '#8a93a8', fields: [['goal', 'What must happen'], ['pov', 'Whose eyes we see through'], ['status', 'Status (idea, draft, done)']] },
 };
-const VIEWS = [['write', 'Write'], ['board', 'Corkboard'], ['map', 'Link map'], ['time', 'Timeline'], ['book', 'Manuscript']];
+const VIEWS = [['write', 'Write'], ['board', 'Corkboard'], ['map', 'Link map'], ['time', 'Timeline'], ['book', 'Manuscript'], ['rel', 'Relationships'], ['track', 'Trackers'], ['atlas', 'Map'], ['beats', 'Beat board']];   // the last four are drawn by bible.js
 const words = s => (String(s || '').match(/\S+/g) || []).length;
 
 export function initStory(ctx) {
@@ -30,7 +30,9 @@ export function initStory(ctx) {
   bus.on('project-loaded', () => { L = null; if (open) { fresh(); draw(); } });
   bus.on('shared-part', p => { if (p === 'lore') { L = null; if (open) { fresh(); draw(); } } });
   const E = id => L.entries.find(e => e.id === id), byName = n => L.entries.find(e => e.name.trim().toLowerCase() === String(n).trim().toLowerCase());
-  const linksOf = e => [...new Set([...String(e.body || '').matchAll(/\[\[([^\]\n]+)\]\]/g)].map(m => m[1].trim()))];
+  const linksOf = e => (ctx.bible ? ctx.bible.mentionsOf(e) : [...new Set([...String(e.body || '').matchAll(/\[\[([^\]\n]+)\]\]/g)].map(m => m[1].trim()))]);
+  // Spoiler locks: with 'Reading as' set to a chapter, entries locked to a later chapter are hidden, the way a reader would meet the world.
+  const readerAt = () => (L && L.bible && L.bible.reader) || 0, locked = e => { const n = readerAt(); return !!(n && e && e.spoil && e.spoil > n); };
   const backlinks = e => L.entries.filter(x => x !== e && linksOf(x).some(n => n.toLowerCase() === e.name.trim().toLowerCase()));
   const add = (type, name, extra) => { const e = { id: uid(), type, name: name || 'New ' + TYPES[type].name.toLowerCase(), fields: {}, body: '', ...extra }; L.entries.push(e); cur = e.id; save(); return e; };
   const go = async n => { let e = byName(n); if (!e) { if (!await askConfirm(ctx, 'There is no entry called "' + n + '" yet. Make it?', { title: 'Make a new entry?', ok: 'Make it' })) return; e = byName(n) || add('lore', String(n).slice(0, 80)); } cur = e.id; view = 'write'; draw(); };
@@ -40,19 +42,24 @@ export function initStory(ctx) {
     const total = L.entries.filter(e => e.type === 'chapter').reduce((n, e) => n + words(e.body), 0);
     top.replaceChildren(ctx.pageTabs('story'), h('div', { class: 'nx-toolbar' }, h('div', { class: 'sd-views', role: 'tablist', 'aria-label': 'Story views' }, VIEWS.map(([k, l]) => h('button', { class: view === k ? 'on' : '', role: 'tab', 'aria-selected': String(view === k), onclick: () => { view = k; draw(); } }, l))),
         h('span', { class: 'st-spacer' }), h('span', { class: 'hint' }, L.entries.length + ' entries · ' + total + ' words'),
+        (() => { const n = L.entries.filter(e => e.type === 'chapter').length; return n && L.entries.some(e => e.spoil) ? h('select', { 'aria-label': 'Reading as', title: 'See the world as a reader would after a chapter: entries locked to later chapters are hidden', onchange: ev => { L.bible = L.bible || {}; L.bible.reader = +ev.target.value || 0; if (E(cur) && locked(E(cur))) cur = (L.entries.find(x => !locked(x)) || {}).id || null; save(); draw(); } }, h('option', { value: 0 }, 'Reading as: the author'), Array.from({ length: n }, (_, i) => h('option', { value: i + 1, selected: readerAt() === i + 1 }, 'Reader after chapter ' + (i + 1)))) : null; })(),
+        h('button', { title: 'Format shifter, breakdown, continuity check, book, cover and cards', onclick: ev => ctx.writingRoom && ctx.writingRoom.menu(ev.currentTarget, 'story') }, 'Writing room'),
         h('button', { class: 'ai', 'data-ai': 'story.starter', title: 'Describe an idea and get characters, places and a first chapter to edit' }, 'AI world starter'),
         toolTail(ctx, 'story', { onExport: exportBook, exportLabel: 'Save as text', exportTitle: 'Save the whole story bible and manuscript as a text file', sendItem: () => { const e = E(cur); return e && e.type === 'chapter' ? 'story:chapter:' + e.id : 'story:book'; } })));
     const cur_ = E(cur), n = t => L.entries.filter(e => e.type === t).length;
     ctx.status && ctx.status('story', [{ k: 'ENTRIES', v: L.entries.length }, { k: 'CHARACTERS', v: n('char') }, { k: 'PLACES', v: n('place') }, { k: 'CHAPTERS', v: n('chapter') }, { k: 'WORDS', v: total }, cur_ && view === 'write' ? { k: 'OPEN', v: TYPES[cur_.type].name + ': ' + String(cur_.name).slice(0, 30) } : null, { k: 'HINT', v: 'Link entries with [[double brackets]]' }].filter(Boolean));
   }
   function binder() {
-    const hit = e => !q || (e.name + ' ' + e.body + ' ' + Object.values(e.fields || {}).join(' ')).toLowerCase().includes(q);
+    const hit = e => !locked(e) && (!q || (e.name + ' ' + e.body + ' ' + Object.values(e.fields || {}).join(' ')).toLowerCase().includes(q));
     return h('aside', { class: 'sy-binder nx-side nx-panel' }, h('input', { type: 'search', placeholder: 'Search the story…', 'aria-label': 'Search the story', value: q, oninput: e => { q = e.target.value.trim().toLowerCase(); const old = body.querySelector('.sy-binder'); const n = binder(); old.replaceWith(n); n.querySelector('input').focus(); } }),
       Object.entries(TYPES).map(([k, t]) => { const list = L.entries.filter(e => e.type === k && hit(e)); return h('section', null, h('div', { class: 'sy-group' }, h('b', { style: 'border-left:4px solid ' + t.hue }, t.many + ' (' + list.length + ')'), h('button', { title: 'New ' + t.name.toLowerCase(), 'aria-label': 'New ' + t.name.toLowerCase(), onclick: () => { add(k); view = 'write'; draw(); } }, '+')),
         list.map(e => h('button', { class: 'sy-item' + (e.id === cur ? ' on' : ''), 'aria-current': e.id === cur ? 'true' : null, onclick: () => { cur = e.id; view = 'write'; draw(); } }, e.name || 'Untitled'))); }));
   }
   // The body with [[links]] turned into buttons, shown under the editor.
-  function rendered(e) { const out = []; String(e.body || '').split(/(\[\[[^\]\n]+\]\])/).forEach(part => { const m = part.match(/^\[\[(.+)\]\]$/); if (m) out.push(h('button', { class: 'sy-link' + (byName(m[1]) ? '' : ' new'), title: byName(m[1]) ? 'Open ' + m[1] : 'Not written yet. Click to make it.', onclick: () => go(m[1]) }, m[1])); else out.push(part); }); return out; }
+  function rendered(e) { const out = []; String(e.body || '').split(/(\[\[[^\]\n]+\]\]|@[A-Za-z][\w’'-]{1,40}(?![\w(:[]))/).forEach(part => { const m = part.match(/^\[\[(.+)\]\]$/), deep = m && ctx.link && ctx.link.parse(part), tag = !m && /^@/.test(part) && ctx.bible ? ctx.bible.resolveTag(part.slice(1)) : null;
+    if (deep) { out.push(...ctx.link.render(part)); return; } if (tag) { out.push(locked(tag) ? h('span', { class: 'sy-lock' }, '(hidden for now)') : h('button', { class: 'sy-link sy-tag', title: 'Open ' + tag.name, onclick: () => { cur = tag.id; view = 'write'; draw(); } }, '@' + tag.name)); return; }
+    if (m && byName(m[1]) && locked(byName(m[1]))) { out.push(h('span', { class: 'sy-lock' }, '(hidden for now)')); return; }
+    if (m) out.push(h('button', { class: 'sy-link' + (byName(m[1]) ? '' : ' new'), title: byName(m[1]) ? 'Open ' + m[1] : 'Not written yet. Click to make it.', onclick: () => go(m[1]) }, m[1])); else out.push(part); }); return out; }
   function writeView() {
     const e = E(cur); if (!e) return h('div', { class: 'sy-main' }, h('div', { class: 'sd-card sy-empty nx-empty' }, h('h4', null, 'Start your world'), h('p', null, 'A story bible keeps everything about your world in one place: who lives there, where things happen, and the rules. Add an entry on the left, or let the AI starter draft a few for you to change.'), h('div', { class: 'btns' }, btn('New character', () => { add('char'); draw(); }, null, 'primary'), btn('New place', () => { add('place'); draw(); }), btn('New chapter', () => { add('chapter'); draw(); }), h('button', { class: 'ai', 'data-ai': 'story.starter' }, 'AI world starter'))));
     const t = TYPES[e.type], back = backlinks(e), prev = h('div', { class: 'sy-prev' }, rendered(e)), cnt = h('em', null, words(e.body) + ' words');
@@ -61,6 +68,7 @@ export function initStory(ctx) {
     return h('div', { class: 'sy-main' }, h('section', { class: 'sd-card' },
       h('div', { class: 'sd-line' }, h('span', { class: 'sy-chip', style: 'background:' + t.hue }, t.name), h('input', { class: 'sy-name', 'aria-label': 'Name', value: e.name, onchange: ev => { const old = e.name, nu = ev.target.value.trim() || 'Untitled'; if (old !== nu) { const re = new RegExp('\\[\\[' + old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\]\\]', 'gi'); L.entries.forEach(x => x.body = String(x.body || '').replace(re, '[[' + nu + ']]')); } e.name = nu; save(); draw(); } }),
         h('label', null, 'Type', h('select', { onchange: ev => { e.type = ev.target.value; save(); draw(); } }, Object.entries(TYPES).map(([k, x]) => h('option', { value: k, selected: k === e.type }, x.name)))),
+        e.type !== 'chapter' && L.entries.some(x => x.type === 'chapter') ? h('label', { title: 'A spoiler lock: readers do not see this entry until they have finished that chapter. It is left out of a wiki made for earlier chapters.' }, 'Spoiler', h('select', { onchange: ev => { const n = +ev.target.value || 0; if (n) e.spoil = n; else delete e.spoil; save(); bar(); } }, h('option', { value: 0 }, 'Not a spoiler'), L.entries.filter(x => x.type === 'chapter').map((c, i) => h('option', { value: i + 1, selected: e.spoil === i + 1 }, 'Hidden until after chapter ' + (i + 1))))) : null,
         h('button', { class: 'ai', 'data-ai': 'story.expand', 'data-ai-arg': e.id, title: 'Claude suggests details that fit the rest of your world. You decide what to keep.' }, 'AI: add ideas'),
         btn('Delete', async () => { if (!await askConfirm(ctx, 'Delete "' + e.name + '"? You can undo this.', { title: 'Delete this entry?', ok: 'Delete', danger: true })) return; const i = L.entries.indexOf(e); if (i < 0) return; L.entries.splice(i, 1); cur = L.entries[0] ? L.entries[0].id : null; save(); draw(); }, null, 'danger')),
       h('div', { class: 'sy-fields' }, t.fields.map(([k, l]) => h('label', null, l, h('input', { value: e.fields[k] || '', onchange: ev => { e.fields[k] = ev.target.value; save(); } })))),
@@ -104,7 +112,10 @@ export function initStory(ctx) {
     return h('div', { class: 'sy-main' }, h('section', { class: 'sd-card sy-book' }, h('div', { class: 'sd-line' }, h('h4', null, 'Manuscript'), h('span', { class: 'hint' }, 'All your chapters in order, as a reader would see them.'), h('span', { class: 'st-spacer' }), btn('Save as text', exportBook, null, 'primary')),
       ch.length ? ch.map((e, i) => h('article', null, h('h3', null, 'Chapter ' + (i + 1) + ': ' + e.name, e.body ? ttsBtn('.sy-prev', 'Read this chapter aloud') : null), h('div', { class: 'sy-prev' }, e.body ? rendered(e) : h('p', { class: 'hint' }, 'Not written yet.')))) : h('p', { class: 'hint' }, 'No chapters yet. Add a chapter from the list on the left.')));
   }
-  function draw() { if (!open) return; bar(); const mainEl = view === 'board' ? boardView() : view === 'map' ? mapView() : view === 'time' ? timeView() : view === 'book' ? bookView() : writeView(); mainEl.classList.add('nx-stage'); mainEl.setAttribute('data-hud', ''); body.replaceChildren(binder(), mainEl); }
+  const TYPE_HUE = t => (TYPES[t] || TYPES.lore).hue;
+  const bibleApi = { L: () => L, save: () => save(), draw: () => draw(), go: id => { if (E(id)) { cur = id; view = 'write'; draw(); } }, btn, hue: TYPE_HUE };
+  function draw() { if (!open) return; bar(); const extra = ctx.bible && ['rel', 'track', 'atlas', 'beats'].includes(view) ? ctx.bible.view(view, bibleApi) : null; if (!extra && ['rel', 'track', 'atlas', 'beats'].includes(view)) view = 'write';
+    const mainEl = extra || (view === 'board' ? boardView() : view === 'map' ? mapView() : view === 'time' ? timeView() : view === 'book' ? bookView() : writeView()); mainEl.classList.add('nx-stage'); mainEl.setAttribute('data-hud', ''); body.replaceChildren(binder(), mainEl); }
 
   /* ---------- AI and other studios add to the world through these (ai.js owns the prompts; the buttons carry data-ai) ---------- */
   const txt = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, n);
@@ -135,7 +146,7 @@ export function initStory(ctx) {
   ctx.closeStory = () => { open = false; root.hidden = true; };
   ctx.storyShow = id => { fresh(); if (L.entries.some(e => e.id === id)) { cur = id; view = 'write'; } };   // open on one entry, for example from Character Design
   ctx.storyStudio = Object.assign(ctx.storyStudio || {}, { add: (t, n, x) => { fresh(); if (!TYPES[t]) t = 'lore'; const e = add(t, n, x); if (open) draw(); return e; }, addMany, update, text: () => { fresh(); return bookText(); },
-    current: () => { fresh(); const e = E(cur); return e ? { id: e.id, type: e.type, name: e.name, fields: { ...e.fields }, body: e.body || '' } : null; }, types: Object.fromEntries(Object.entries(TYPES).map(([k, t]) => [k, t.fields.map(f => f[0])])), undo: () => stack.undo(), redo: () => stack.redo() });
+    show: v => { if (VIEWS.some(x => x[0] === v)) { view = v; if (open) draw(); } }, current: () => { fresh(); const e = E(cur); return e ? { id: e.id, type: e.type, name: e.name, fields: { ...e.fields }, body: e.body || '' } : null; }, types: Object.fromEntries(Object.entries(TYPES).map(([k, t]) => [k, t.fields.map(f => f[0])])), undo: () => stack.undo(), redo: () => stack.redo() });
   Object.defineProperty(ctx.storyStudio, 'state', { configurable: true, get() { fresh(); return L; } });
   if (ctx.addCommand) VIEWS.forEach(([k, l]) => ctx.addCommand({ id: 'story:view:' + k, label: 'Story & World: ' + l, studio: 'story', run: () => { ctx.goStudio('story'); view = k; draw(); } }));
   /* shared tool registry */

@@ -212,3 +212,62 @@ body.phone #sound .lx-foot{grid-template-columns:1fr}body.phone #sound .lx-statu
 #sound .lx-bottom[data-view=roll] .pr-vel{height:40px}
 #sound .lx-bottom[data-view=roll] .lx-bbody>.sd-card.pr{padding:6px}
 #sound.studio.float .lx-bottom{height:48%}
+
+/* ---------- O14 E–J: arranging, takes, chords, players, expression, synth rack, buses, mastering, co-production ---------- */
+.ax-ghost{position:fixed;left:0;top:0;z-index:var(--z-pop,200);pointer-events:none;padding:6px 10px;border-radius:8px;background:var(--s3,#1b2140);border:1px solid var(--line2,#39406a);color:var(--tx,#e9ecff);font:600 12px var(--f-body);opacity:.9}
+.ax-ghost.ok{border-color:var(--ac);color:var(--ac-hi)}
+#sound .sd-pats [data-clip]{touch-action:none;cursor:grab}
+#sound .lx-loop[data-clip]{touch-action:pan-y}
+#sound .ax-insp{display:grid;gap:6px;margin:6px 0}
+#sound .ax-take{display:grid;grid-template-columns:minmax(150px,210px) minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rail-line)}
+#sound .ax-take:last-child{border-bottom:0}
+#sound .ax-take-head{display:grid;gap:4px;min-width:0}
+#sound .ax-take-head small{color:var(--rail-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sound .ax-take-scroll{overflow-x:auto;scrollbar-width:thin}
+#sound .ax-take-lane{position:relative;height:56px;border-radius:6px;background:var(--rail2);cursor:crosshair;touch-action:none}
+#sound .ax-take-lane canvas{display:block;opacity:.5}
+#sound .ax-seg{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.14);background:color-mix(in srgb,var(--hue) 30%,transparent);border:1px solid var(--hue);border-radius:5px;pointer-events:none}
+#sound .ax-band{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.2);pointer-events:none}
+.ax-fix{display:grid;gap:8px;max-width:520px}
+.ax-fix fieldset{border:1px solid var(--line);border-radius:10px;margin:0;padding:8px 12px;display:grid;gap:4px}
+.ax-fix legend{font:700 12px var(--f-display);padding:0 6px;color:var(--dim)}
+.ax-row{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:44px}
+.ax-row input[type=range]{flex:0 1 180px;min-width:90px}
+#sound .cx-chead{position:sticky;left:0;top:34px;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 10px;background:var(--rail);border-right:1px solid var(--rail-line);border-bottom:1px solid var(--rail-line);font:700 11px var(--f-display);color:var(--rail-dim)}
+#sound .cx-clane{position:sticky;top:34px;z-index:5;background:#0b0f1e;border-bottom:1px solid var(--rail-line);cursor:copy}
+#sound .cx-chord{position:absolute;top:2px;bottom:3px;border-radius:6px;border:1px solid var(--ai,#8b5cf6);background:rgba(139,92,246,.25);color:var(--tx);font:700 11px var(--f-mono);padding:0 6px;text-align:left;overflow:hidden;white-space:nowrap;cursor:pointer}
+#sound .cx-chord.sel{background:var(--ai,#8b5cf6);color:#fff}
+#sound .cx-clane.off .cx-chord{opacity:.45}
+#sound .cx-cards{display:flex;flex-wrap:wrap;gap:8px}
+#sound .cx-card{display:grid;gap:6px;padding:8px 10px;border:1px solid var(--rail-line);border-radius:10px;background:var(--rail2);min-width:160px}
+#sound .cx-card.sel{border-color:var(--ai,#8b5cf6)}
+#sound .cx-card>b{font:700 15px var(--f-display)}
+#sound .cx-card label,#sound .cx-pick{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px}
+#sound .cx-card input[type=number]{width:64px}
+#sound .cx-expr{display:flex;gap:6px;overflow-x:auto;padding:10px 0 4px;scrollbar-width:thin}
+#sound .cx-ex{display:grid;justify-items:center;gap:2px;flex:none;width:48px;font-size:11px}
+#sound .cx-ex input.sq-velbar{height:96px;width:28px}
+#sound .cx-ex em{font:600 10px var(--f-mono);font-style:normal;color:var(--ac-hi)}
+#sound .cx-ex small{color:var(--rail-dim);white-space:nowrap}
+#sound .cx-rack{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+#sound .cx-mod{display:grid;gap:8px;align-content:start;padding:8px 10px;border-radius:12px;border:1px solid var(--rail-line);border-top:3px solid var(--ac);background:var(--rail2);min-width:176px;flex:1 1 176px;max-width:280px}
+#sound .cx-mod.cx-filter{border-top-color:var(--warn,#ffb22e)}
+#sound .cx-mod.cx-lfo,#sound .cx-mod.cx-env{border-top-color:var(--ai,#8b5cf6)}
+#sound .cx-mod.cx-amp{border-top-color:var(--go,#4fbf5a)}
+#sound .cx-mod header{display:flex;justify-content:space-between;align-items:center;min-height:28px}
+#sound .mxb .sd-line h4{margin:0 8px 0 0}
+#sound .mxb-strips{margin:8px 0}
+#sound .mxb-strip .lx-chips{flex-direction:column}
+#sound .mxb-scroll{overflow-x:auto;margin-top:8px;scrollbar-width:thin}
+#sound .mxb-table{border-collapse:collapse;font-size:12px;min-width:100%}
+#sound .mxb-table th,#sound .mxb-table td{padding:4px 10px 4px 0;text-align:left;border-bottom:1px solid var(--rail-line);white-space:nowrap;font-weight:600}
+#sound .mxb-table thead th{font:700 10px var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--rail-dim)}
+#sound .mxb-table input[type=range]{width:110px}
+#sound .co-cur{position:absolute;width:2px;height:var(--th,52px);background:var(--c);pointer-events:none;z-index:3}
+#sound .co-cur small{position:absolute;left:2px;top:0;padding:1px 6px;border-radius:0 6px 6px 0;background:var(--c);color:#05060b;font:700 10px var(--f-body);white-space:nowrap}
+#sound .co-people{display:flex;flex-wrap:wrap;gap:8px}
+#sound .co-person{display:inline-flex;gap:6px;align-items:center;padding:4px 10px;border-radius:999px;border:1px solid var(--rail-line);font-size:12px}
+#sound .co-person i{width:10px;height:10px;border-radius:50%}
+#sound .co-person small{color:var(--rail-dim)}
+#sound .lx-xtools button{white-space:nowrap}
+@media (max-width:640px){#sound .ax-take{grid-template-columns:minmax(0,1fr)}#sound .cx-mod{max-width:none}}

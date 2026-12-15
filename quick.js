@@ -95,7 +95,7 @@ export function initQuick(ctx) {
     } catch (e) { toast('The translation did not come back right. Try again.'); } finally { busy(); }
   }
   function srt() {
-    const cs = V().clips.filter(c => c.cap || (c.kind === 'text' && c.track !== 'main')).sort((a, b) => a.start - b.start); if (!cs.length) return toast('Make captions first.');
+    const cs = V().clips.filter(c => c.cap || (c.kind === 'text' && !c.gen && c.track !== 'main')).sort((a, b) => a.start - b.start); if (!cs.length) return toast('Make captions first.');
     const ts = x => { const ms = Math.round(x * 1000), p = (n, l = 2) => String(n).padStart(l, '0'); return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`; };
     const body = cs.map((c, i) => `${i + 1}\n${ts(c.start)} --> ${ts(c.start + c.dur)}\n${c.text}\n`).join('\n');
     ctx.download('captions.srt', new Blob([body], { type: 'text/plain' })).then(ok => ok && toast('captions.srt is saved. Upload it with your video on YouTube or Instagram.'));
