@@ -30,6 +30,7 @@ const isWorld = () => !B.dataset.page || B.dataset.page === 'world';
   let ac = null;
   const click = (hi) => { if (!ctx.orbit.sound() || B.classList.contains('lowfx')) return; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
     o.type = 'triangle'; o.frequency.setValueAtTime(hi ? 2400 : 1700, t); g.gain.setValueAtTime(.035, t); g.gain.exponentialRampToValueAtTime(.0001, t + .03); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .035); } catch (e) { /* no audio */ } };
+  ctx.orbit.click = click;
 
   /* ---------- pixel project readout + LEDs ---------- */
   const pn = $('proj-name');

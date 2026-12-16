@@ -272,3 +272,77 @@ html.orbit[data-warp] body:not(.phone) :is(#left,#right) > .pane,html.orbit[data
   html.orbit *,html.orbit *::before,html.orbit *::after{animation:none !important;transition-duration:0s !important}
 }
 html.orbit body:is(.lowfx,.motion-off) :is(#orb-lens .spin,#orb-arcs .orb-seg,.orb-card,.orb-led){animation:none !important;transition:none !important}
+
+/* ================= 9. Stage 2: Sound and Video (markup: orbit-av.js) ================= */
+/* shared studio shell: top bar, tool bars and side panels wear the bezel; the work surfaces do not */
+html.orbit body:not(.phone) :is(#sound,#video) :is(.st-top,.nx-toolbar.lx-ctrl,.nx-toolbar.lx-tools,.lx-insp,.vd-media,.vd-props,.vd-deck,.lx-foot){
+  background:var(--o-pins),var(--o-bz);border:0;border-radius:var(--o-r);box-shadow:var(--o-shadow)}
+html.orbit body:not(.phone) :is(#sound,#video) :is(.nx-toolbar.lx-ctrl,.nx-toolbar.lx-tools,.lx-foot){border-radius:var(--pill);background:var(--o-bz)}
+html.orbit body:not(.phone) :is(#sound,#video) .st-top .pages :is(.pg-tab,.pg-post){border-radius:0;margin:0;background:var(--o-seg);box-shadow:inset 0 1px 2px color-mix(in srgb,var(--o-sh) 60%,transparent);color:var(--dim)}
+html.orbit body:not(.phone) :is(#sound,#video) .st-top .pages .pg-tab:first-of-type{border-radius:var(--pill) 0 0 var(--pill)}
+html.orbit body:not(.phone) :is(#sound,#video) .st-top .pages .pg-post{border-radius:0 var(--pill) var(--pill) 0}
+html.orbit body:not(.phone) :is(#sound,#video) .st-top .pages .pg-tab.on{background:var(--o-seg-on);color:var(--o-seg-on-ink);box-shadow:0 0 12px color-mix(in srgb,var(--ac) 45%,transparent)}
+html.orbit body:not(.phone) :is(#sound,#video) :is(.lx-ph-head,.vd-props>h4){font:var(--o-label);letter-spacing:.14em;text-transform:uppercase;color:var(--o-labc)}
+/* device screens inside the side panels */
+html.orbit body:not(.phone) #sound .lx-insp .lx-scrolly,html.orbit body:not(.phone) #video :is(.mo-box,.mo-sec){background:var(--o-screen);border-radius:var(--o-r2);box-shadow:var(--o-inset);padding:10px}
+html.orbit body:not(.phone) #video .mo-head{font:var(--o-label);letter-spacing:.12em;text-transform:uppercase;color:var(--o-labc)}
+
+/* Sound: the arrangement stays a long clean strip (no lens); the piano roll stays clean */
+html.orbit #sound .lx-tracks,html.orbit #sound .lx-bottom{border-radius:var(--o-r2)}
+/* round transport dial */
+.orb-tdial{display:none}
+html.orbit body:not(.phone) #sound .lx-transport .lx-ib:is(.play,.rec){display:none}
+html.orbit body:not(.phone) #sound .orb-tdial{display:block;position:relative;width:76px;height:76px;flex:none;margin:-14px 4px -14px 0;border-radius:50%;
+  background:radial-gradient(circle at 50% 38%,color-mix(in srgb,var(--s3) 70%,var(--s2)),color-mix(in srgb,var(--s2) 60%,var(--o-sh)) 72%);box-shadow:var(--o-shadow)}
+html.orbit body:not(.phone) #sound .lx-ctrl{min-height:66px;overflow:visible}
+.orb-tdial canvas{position:absolute;inset:0;width:100%;height:100%}
+.orb-tplay{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;
+  background:var(--go);color:var(--ac-ink);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tx) 35%,transparent),0 0 0 3px color-mix(in srgb,var(--o-sh) 55%,transparent),0 0 16px color-mix(in srgb,var(--go) 45%,transparent)}
+.orb-tplay svg{width:18px;height:18px}
+.orb-tplay.on{background:var(--ac)}
+.orb-trec{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;background:var(--o-bz);box-shadow:var(--o-shadow)}
+.orb-trec i{width:11px;height:11px;border-radius:50%;background:var(--bad);box-shadow:0 0 0 2px color-mix(in srgb,var(--bad) 25%,transparent)}
+.orb-trec.on i{box-shadow:0 0 10px var(--bad);animation:orb-rec 1s steps(2) infinite}
+@keyframes orb-rec{50%{opacity:.35}}
+/* mixer channels as vertical device modules: LED meter + Gain / Pan / Send knobs */
+.orb-kn3{display:none}
+html.orbit #sound .mx-strip{background:var(--o-pins),var(--o-bz);border:0;border-radius:18px;box-shadow:var(--o-shadow);width:112px;padding:10px 8px}
+html.orbit #sound .mx-strip.sel{box-shadow:var(--o-shadow),0 0 0 2px var(--ac)}
+html.orbit #sound .mx-strip>b{font:var(--o-label);letter-spacing:.1em;text-transform:uppercase;color:var(--tx)}
+html.orbit #sound .mx-strip[data-orb] :is(.mx-vol,.mx-pan){display:none}
+html.orbit #sound .mx-strip[data-orb] .mx-fader{height:64px;justify-content:center}
+html.orbit #sound .orb-kn3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 2px;justify-items:center;width:100%}
+html.orbit #sound .orb-kn3 .orb-knob{--k:26px}
+html.orbit #sound .orb-kn3 .orb-chip{min-width:0;width:100%;padding:3px 2px;font-size:9.5px}
+html.orbit #sound .orb-kn3 .orb-dial::before{inset:-4px}
+html.orbit #sound .orb-kn3 .orb-dial i{width:2px;margin-left:-1px}
+.orb-knob.sm{--k:34px;gap:4px}
+.orb-knob.sm .orb-dial::before{inset:-5px}
+.orb-knob.sm .orb-chip{min-width:38px;padding:3px 5px;font-size:10px}
+.orb-knob.sm b{font-size:9.5px}
+html.orbit #sound .mx-meter{width:14px;border-radius:4px;background:color-mix(in srgb,var(--void) 80%,var(--s2));box-shadow:var(--o-inset);
+  -webkit-mask:repeating-linear-gradient(0deg,var(--tx) 0 3px,transparent 3px 5px);mask:repeating-linear-gradient(0deg,var(--tx) 0 3px,transparent 3px 5px)}
+html.orbit #sound .mx-fader.wide .mx-meter{width:32px}
+html.orbit #sound .mx-master{background:var(--o-pins),var(--o-bz);border-radius:18px;box-shadow:var(--o-shadow);padding:10px}
+html.orbit #sound .mx-master :is(.mx-spec,.mx-scope){background:var(--o-screen);border-radius:12px;box-shadow:var(--o-inset)}
+
+/* Video: monitors keep true colour and aspect: no scan lines, no tint, the frame stays neutral */
+html.orbit #video .vd-mons.nx-scan::after{display:none}
+html.orbit #video .vd-view{position:relative}
+.orb-tcring,.orb-tcchip{display:none}
+html.orbit body:not(.phone) #video .orb-tcring{display:block;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;max-width:none;max-height:none}
+.orb-tcring path{fill:none}
+.orb-tcring .track{stroke:color-mix(in srgb,var(--line2) 70%,transparent);stroke-width:3}
+.orb-tcring .notch{stroke:color-mix(in srgb,var(--tx) 45%,transparent);stroke-width:7}
+.orb-tcring .prog{stroke:var(--o-rim);stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 3px var(--o-rim))}
+.orb-tcring .head{fill:var(--tx);stroke:var(--o-rim);stroke-width:2}
+html.orbit body:not(.phone) #video .orb-tcchip:not([hidden]){display:block;position:absolute;max-width:none;font:600 11px/1 var(--f-mono);letter-spacing:.06em;color:var(--tx);
+  background:color-mix(in srgb,var(--void) 85%,transparent);border-radius:var(--pill);padding:6px 9px;box-shadow:0 0 0 1px color-mix(in srgb,var(--o-rim) 55%,transparent)}
+/* bezel on the track headers only; lanes and clips stay as they are */
+html.orbit #video .vd-tkh{background:var(--o-bz);border-radius:12px;box-shadow:inset 0 1px 0 var(--o-hi),inset 0 -2px 3px var(--o-lo),inset 0 0 0 1px color-mix(in srgb,var(--line2) 55%,transparent)}
+html.orbit #video .vd-tkh em{font:600 10px var(--f-mono);letter-spacing:.08em;color:var(--o-rim)}
+/* Cut mode: one slim strip */
+html.orbit .cut-row{background:var(--o-bz);border-radius:var(--o-r2);box-shadow:var(--o-inset);padding:8px}
+html.orbit[data-theme="light"] body:not(.phone) #sound .orb-tdial{background:radial-gradient(circle at 50% 38%,var(--s1),color-mix(in srgb,var(--s3) 80%,var(--s4)) 72%)}
+/* lit toggles in the Sound bars: ink on the accent, readable in both themes */
+html.orbit[data-theme="light"] #sound .lx-ib.on{background:var(--ac);color:var(--ac-ink)}
