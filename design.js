@@ -23,6 +23,26 @@ const TEMPLATES = {
   'Game cover': (W, H, k) => ({ bg: k[3], items: [S('rect', W * .06, H * .06, W * .88, H * .88, null, { stroke: k[1], sw: W * .012, radius: W * .04 }), S('ellipse', W * .3, H * .22, W * .4, W * .4, k[2]), T('GAME NAME', W * .1, H * .62, W * .8, W * .13, { color: k[4] }), T('A game by you', W * .1, H * .8, W * .8, W * .045, { font: 'mono', weight: 600, color: k[1] })] }),
 };
 
+// Ready-made web sections (Wix / Canva style), all original: each fills a band of the page W wide and bh tall from y.
+// k is the brand kit: [dark, accent, accent 2, mid, light].
+const SECTIONS = {
+  Hero: (W, y, bh, k) => [S('rect', 0, y, W, bh, k[0], { name: 'Hero band' }), T('Your big idea', W * .08, y + bh * .22, W * .84, Math.min(bh * .2, W * .07), { color: k[4], name: 'Hero title' }),
+    T('One line that says who it is for and why it matters.', W * .14, y + bh * .5, W * .72, Math.min(bh * .07, W * .025), { font: 'clean', weight: 500, color: k[4], name: 'Hero line' }),
+    S('rect', W * .38, y + bh * .7, W * .24, bh * .13, k[1], { radius: bh * .065, name: 'Hero button' }), T('Get started', W * .38, y + bh * .735, W * .24, Math.min(bh * .055, W * .02), { font: 'clean', weight: 700, color: k[0], name: 'Hero button text' })],
+  Gallery: (W, y, bh, k) => { const g = W * .02, cw = (W * .84 - g * 2) / 3, ch = bh * .62; return [S('rect', 0, y, W, bh, k[4], { name: 'Gallery band' }), T('Gallery', W * .08, y + bh * .07, W * .84, Math.min(bh * .1, W * .04), { color: k[0], name: 'Gallery title' }),
+    ...[0, 1, 2].map(i => S('rect', W * .08 + i * (cw + g), y + bh * .27, cw, ch, [k[1], k[2], k[3]][i], { radius: W * .01, name: 'Gallery picture ' + (i + 1) }))]; },
+  'Contact form': (W, y, bh, k) => { const fx = W * .25, fw = W * .5, fh = bh * .11; return [S('rect', 0, y, W, bh, k[3], { name: 'Contact band' }), T('Get in touch', fx, y + bh * .06, fw, Math.min(bh * .1, W * .04), { color: k[4], name: 'Contact title' }),
+    ...['Your name', 'Your message'].flatMap((l, i) => [S('rect', fx, y + bh * (.28 + i * .2), fw, i ? fh * 1.6 : fh, k[4], { radius: W * .006, name: 'Field ' + (i + 1) }), T(l, fx + W * .015, y + bh * (.28 + i * .2) + fh * .25, fw * .6, Math.min(fh * .4, W * .016), { font: 'clean', weight: 500, align: 'left', color: k[3], name: 'Field label ' + (i + 1) })]),
+    S('rect', fx, y + bh * .78, W * .16, fh, k[1], { radius: fh / 2, name: 'Send button' }), T('Send', fx, y + bh * .78 + fh * .22, W * .16, Math.min(fh * .45, W * .017), { font: 'clean', weight: 700, color: k[0], name: 'Send button text' })]; },
+  Feed: (W, y, bh, k) => { const rh = bh * .22; return [S('rect', 0, y, W, bh, k[4], { name: 'Feed band' }), T('Latest news', W * .08, y + bh * .05, W * .84, Math.min(bh * .09, W * .035), { color: k[0], align: 'left', name: 'Feed title' }),
+    ...[0, 1, 2].flatMap(i => [S('rect', W * .08, y + bh * .22 + i * rh * 1.12, rh * .9, rh * .9, [k[1], k[2], k[3]][i], { radius: W * .008, name: 'Post picture ' + (i + 1) }),
+      T('Post title ' + (i + 1), W * .08 + rh, y + bh * .24 + i * rh * 1.12, W * .6, Math.min(rh * .28, W * .02), { color: k[0], align: 'left', name: 'Post title ' + (i + 1) }),
+      T('A short line about this post.', W * .08 + rh, y + bh * .24 + i * rh * 1.12 + rh * .4, W * .6, Math.min(rh * .2, W * .015), { font: 'clean', weight: 500, color: k[3], align: 'left', name: 'Post line ' + (i + 1) })])]; },
+  Footer: (W, y, bh, k) => [S('rect', 0, y, W, bh, k[0], { name: 'Footer band' }), T('Your name or studio', W * .06, y + bh * .3, W * .4, Math.min(bh * .22, W * .02), { color: k[4], align: 'left', name: 'Footer name' }),
+    T('About · Work · Contact', W * .5, y + bh * .32, W * .44, Math.min(bh * .18, W * .016), { font: 'clean', weight: 600, color: k[1], align: 'right', name: 'Footer links' })]
+};
+const SECTION_H = { Hero: .55, Gallery: .5, 'Contact form': .55, Feed: .6, Footer: .14 };
+
 export function initDesign(ctx) {
   const { bus } = ctx;
   const root = h('div', { id: 'design', class: 'studio', hidden: true, role: 'dialog', 'aria-label': 'Design Studio' }); document.body.append(root);
@@ -221,6 +241,8 @@ export function initDesign(ctx) {
 
   /* ---------- actions ---------- */
   const addItem = it => { P().items.push(it); sel = it.id; commit(); };
+  function addSection(n) { const W = D.w, H = D.h, k = kit(), bh = Math.round(Math.min(H, W * 1.1) * SECTION_H[n]); let y = P().items.reduce((m, it) => it.hide ? m : Math.max(m, it.y + it.h), 0); if (n === 'Footer') y = H - bh; else if (y + bh > H) y = Math.max(0, H - bh);
+    const items = SECTIONS[n](W, Math.round(y), bh, k); P().items.push(...items); sel = items[1] ? items[1].id : items[0].id; commit(); ctx.toast(n + ' added. Every part is yours to change; the names show in Layers.'); }
   const quick = t => { const k = kit(), W = D.w, H = D.h, ink = contrast(k[4], P().bg || '#ffffff') >= contrast(k[0], P().bg || '#ffffff') ? k[4] : k[0]; if (t === 'text') { const it = T('Write something here.', W * .1, H * .4, W * .8, Math.round(W * .05), { font: 'clean', weight: 600, align: 'left', lh: 1.3, color: ink }); addItem(it); editText(it); } else addItem(t === 'rect' ? S('rect', W * .3, H * .35, W * .4, W * .25, k[1]) : S('ellipse', W * .35, H * .35, W * .3, W * .3, k[2])); };
   const del = () => { const it = I(); if (!it) return; P().items.splice(P().items.indexOf(it), 1); sel = null; commit(); };
   const dup = () => { const it = I(); if (!it) return; const b = { ...JSON.parse(JSON.stringify(it)), id: uid(), x: it.x + D.w * .03, y: it.y + D.w * .03 }; P().items.push(b); sel = b.id; commit(); };
@@ -274,6 +296,7 @@ export function initDesign(ctx) {
       ctx.board && ctx.board.render ? btn('My whiteboard', () => { const items = ctx.project.board && ctx.project.board.items, c = items && items.length && ctx.board.render(items, 2, 24); if (!c) return ctx.toast('Your whiteboard is empty. Draw something there first.'); addPicture(c.toDataURL('image/png'), c.width, c.height); }, 'Bring in your whiteboard as a picture') : null),
       h('h4', { style: 'margin-top:var(--sp3)' }, 'Templates'), h('div', { class: 'dz-tpls' }, h('button', { class: 'ai dz-tpl', 'data-ai': 'design.layout', title: 'Tell Claude what the page is for and pick from three layouts' }, h('span', { class: 'dz-tpl-ai', 'aria-hidden': 'true' }, '+'), h('span', null, 'Describe a layout')),
         Object.keys(TEMPLATES).map(n => h('button', { class: 'dz-tpl', title: 'Start this page from the "' + n + '" layout. You can change everything.', onclick: async () => { if (P().items.length && !(await askConfirm(ctx, 'Replace this page with the "' + n + '" template?', { title: 'Use this template?', ok: 'Replace page' }))) return; D.pages[pg] = TEMPLATES[n](D.w, D.h, kit()); sel = null; commit(); } }, tplThumb(n), h('span', null, n)))),
+      h('h4', { style: 'margin-top:var(--sp3)' }, 'Web sections'), h('div', { class: 'vd-add' }, Object.keys(SECTIONS).map(n => btn(n, () => addSection(n), 'Add a ready-made ' + n.toLowerCase() + ' below what is already on the page'))),
       h('h4', { style: 'margin-top:var(--sp3)' }, 'Page colour'), swatches(P().bg, c => { P().bg = c; commit(); }, 'Page colour')); }
   const swatches = (cur, set, label) => h('div', { class: 'vd-sw', role: 'group', 'aria-label': label }, [...new Set([...(ctx.vars ? ctx.vars.colors() : []), ...kit()])].map(c => h('button', { class: 'bd-sw' + (String(cur).toLowerCase() === c.toLowerCase() ? ' on' : ''), style: 'background:' + c, 'aria-label': label + ' ' + c, 'aria-pressed': String(String(cur).toLowerCase() === c.toLowerCase()), onclick: () => set(c) })), h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(cur || '') ? cur : '#ffffff', 'aria-label': label + ': any colour', title: 'Any colour', onchange: e => set(e.target.value) }));
   function layers() { const a = P().items, n = a.length; const ib = (label, on, fn, txt) => h('button', { class: 'dz-lb' + (on ? ' on' : ''), title: label, 'aria-label': label, 'aria-pressed': on == null ? null : String(!!on), onclick: e => { e.stopPropagation(); fn(); } }, txt);
