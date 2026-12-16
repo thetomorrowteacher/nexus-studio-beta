@@ -39,7 +39,13 @@ export function initDesign(ctx) {
   bus.on('project-loaded', () => { if (open) { load(); draw(); } });
   bus.on('shared-part', p => { if (p === 'design' && open) { load(); draw(); } });   // someone else changed the shared design
   const P = () => D.pages[pg], I = () => P().items.find(i => i.id === sel), kits = () => ({ ...KITS, ...(D && D.kits && typeof D.kits === 'object' && !Array.isArray(D.kits) ? D.kits : {}) }), kit = () => { const k = kits()[D.kit]; return Array.isArray(k) && k.length >= 5 ? k : KITS.Nexus; };
-  function commit() { const now = JSON.stringify(D); if (now !== last) { undo.push(last); if (undo.length > 60) undo.shift(); redo = []; last = now; } ctx.project.design = D; bus.emit('changed'); tell(); draw(); toolsTell(); }
+  // Symbols (Affinity): items that share a link id are copies of one symbol. Change one and every copy, on any page,
+  // takes the same look and size; each copy keeps its own place and turn.
+  const OWN = new Set(['id', 'x', 'y', 'rot', 'link', 'grid', 'cell', 'hide', 'lock']);
+  function syncSymbol() { const it = D && D.pages && I(); if (!it || !it.link) return; D.pages.forEach(p => p.items.forEach(o => { if (o === it || o.link !== it.link) return;
+    Object.keys(o).forEach(k => { if (!OWN.has(k) && !(k in it)) delete o[k]; }); Object.keys(it).forEach(k => { if (!OWN.has(k)) o[k] = JSON.parse(JSON.stringify(it[k])); }); })); }
+  const symCount = it => it && it.link ? D.pages.reduce((n, p) => n + p.items.filter(o => o.link === it.link).length, 0) : 0;
+  function commit() { syncSymbol(); const now = JSON.stringify(D); if (now !== last) { undo.push(last); if (undo.length > 60) undo.shift(); redo = []; last = now; } ctx.project.design = D; bus.emit('changed'); tell(); draw(); toolsTell(); }
   const restore = s => { last = s; D = JSON.parse(s); ctx.project.design = D; pg = clamp(pg, 0, D.pages.length - 1); if (!I()) sel = null; bus.emit('changed'); tell(); draw(); };
   const doUndo = () => { if (!undo.length) return false; redo.push(last); restore(undo.pop()); return true; }, doRedo = () => { if (!redo.length) return false; undo.push(last); restore(redo.pop()); return true; };
   if (ctx.history) ctx.history.register('design', { undo: doUndo, redo: doRedo, canUndo: () => undo.length > 0, canRedo: () => redo.length > 0, ownKeys: false });
@@ -81,7 +87,10 @@ export function initDesign(ctx) {
       if (it.t === 'line') { c.strokeStyle = it.fill || '#fff'; c.lineWidth = it.sw || 8; c.lineCap = 'round'; c.stroke(); } else { if (it.fill) { c.fillStyle = it.fill; c.fill(); } if (it.stroke && it.sw) { c.strokeStyle = it.stroke; c.lineWidth = it.sw; c.stroke(); } } }
     c.restore();
   }
-  function paintPage(c, page, W, H, k = 1) { c.setTransform(k, 0, 0, k, 0, 0); c.globalAlpha = 1; c.fillStyle = page.bg || '#fff'; c.fillRect(0, 0, W, H); page.items.forEach(it => paintItem(c, it)); }
+  function paintPage(c, page, W, H, k = 1) { c.setTransform(k, 0, 0, k, 0, 0); c.globalAlpha = 1; c.fillStyle = page.bg || '#fff'; c.fillRect(0, 0, W, H);
+    // Master page (Affinity Publisher / InDesign): its items sit under every other page that has not switched it off.
+    const m = D && D.pages && D.pages.includes(page) ? D.pages.find(q => q.master) : null; if (m && m !== page && !page.noMaster) m.items.forEach(it => paintItem(c, it));
+    page.items.forEach(it => paintItem(c, it)); }
   function render() {
     if (cv.width !== D.w || cv.height !== D.h) { cv.width = D.w; cv.height = D.h; } paintPage(g, P(), D.w, D.h); const it = I(), u = D.w / 500; if (proto) proto.marks(g, P(), u);
     g.save(); g.strokeStyle = '#f04be0'; g.lineWidth = u; g.setLineDash([u * 4, u * 4]); guides.forEach(([o, v]) => { g.beginPath(); if (o === 'v') { g.moveTo(v, 0); g.lineTo(v, D.h); } else { g.moveTo(0, v); g.lineTo(D.w, v); } g.stroke(); }); g.restore();
@@ -304,6 +313,9 @@ export function initDesign(ctx) {
       it.t === 'rect' || it.t === 'img' ? num('Round', 'radius', 0, Math.round(Math.min(it.w, it.h) / 2), 1) : null,
       SHAPES.has(it.t) ? row('Combine', ...COMBINE.map(([k, l, t]) => btn(l, () => combine(k), t))) : null,
       SHAPES.has(it.t) ? row('3D', btn('Make 3D', () => toThreeD(it), 'Send this shape to the 3D studio as a solid you can walk round')) : null,
+      row('Symbol', ...(it.link ? [btn('Place a copy', () => { const b = { ...JSON.parse(JSON.stringify(it)), id: uid(), x: it.x + D.w * .03, y: it.y + D.w * .03 }; P().items.push(b); sel = b.id; commit(); }, 'Another copy that changes with this one'), btn('Detach', () => { delete it.link; commit(); ctx.toast('This item is no longer a symbol copy. The other copies stay linked.'); }, 'Stop this item following the symbol')]
+        : [btn('Make symbol', () => { it.link = uid(); commit(); ctx.toast('Symbol made. Place copies, then change any one: every copy follows.'); }, 'Turn this into a symbol: copies of it change together')])),
+      it.link ? h('p', { class: 'dz-hint' }, symCount(it) + ' linked cop' + (symCount(it) === 1 ? 'y' : 'ies') + '. Colour, size, words and style change on all of them; place and turn stay your own.') : null,
       num('Turn', 'rot', -180, 180, 1), num('Opacity', 'op', 0, 1, .05, 1),
       row('Line up', ...[['l', 'Left'], ['c', 'Centre'], ['r', 'Right'], ['t', 'Top'], ['m', 'Middle'], ['b', 'Bottom']].map(([k, l]) => btn(l, () => align(k), 'Line this up with the page: ' + l.toLowerCase()))),
       row('Layer', btn('To front', () => order('top')), btn('Forward', () => order(1)), btn('Back', () => order(-1)), btn('To back', () => order('bottom'))),
@@ -314,6 +326,8 @@ export function initDesign(ctx) {
         ondragstart: e => { dragPg = i; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'Page ' + (i + 1)); }, ondragover: e => { if (dragPg >= 0 && dragPg !== i) e.preventDefault(); }, ondragend: () => { dragPg = -1; },
         ondrop: e => { if (dragPg < 0 || dragPg === i) return; e.preventDefault(); const cur = P(), [m] = D.pages.splice(dragPg, 1); D.pages.splice(i, 0, m); dragPg = -1; pg = D.pages.indexOf(cur); commit(); } }, c, h('span', null, String(i + 1))); }),
     btn('+ Page', () => { D.pages.splice(pg + 1, 0, { bg: P().bg, items: [] }); pg++; sel = null; commit(); }, 'Add an empty page'), btn('Copy page', () => { D.pages.splice(pg + 1, 0, JSON.parse(JSON.stringify(P()))); delete D.pages[pg + 1].id; D.pages[pg + 1].items.forEach(it => it.id = uid()); pg++; sel = null; commit(); }, 'Duplicate this page'),
+    D.pages.length > 1 ? btn(P().master ? 'Master ✓' : 'Make master', () => { const was = !!P().master; D.pages.forEach(q => delete q.master); if (!was) P().master = true; commit(); ctx.toast(was ? 'No master page now.' : 'This page is the master: its items show under every other page.'); }, 'A master page holds what repeats on every page: a logo, a frame, page numbers') : null,
+    D.pages.some(q => q.master) && !P().master ? btn(P().noMaster ? 'Master off' : 'Master on', () => { if (P().noMaster) delete P().noMaster; else P().noMaster = true; commit(); }, 'Show or hide the master page under this page') : null,
     D.pages.length > 1 ? btn('Move left', () => movePage(-1), 'Move this page earlier') : null, D.pages.length > 1 ? btn('Move right', () => movePage(1), 'Move this page later') : null,
     D.pages.length > 1 ? btn('Delete page', async () => { if (!(await askConfirm(ctx, 'Delete page ' + (pg + 1) + '? You can undo this.', { title: 'Delete this page?', ok: 'Delete page', danger: true }))) return; D.pages.splice(pg, 1); pg = clamp(pg, 0, D.pages.length - 1); sel = null; commit(); }) : null); }
   function draw() { if (!open) return; bar(); drawSide(); drawProps(); drawStrip(); render(); applyZoom(); }

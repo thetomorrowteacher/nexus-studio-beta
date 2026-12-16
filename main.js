@@ -320,7 +320,7 @@ window.addEventListener('keydown', e => {
 document.querySelectorAll('#vp-tools [data-tool]').forEach(b => b.onclick = () => ctx.setTool(b.dataset.tool));
 $('t-snap').onclick = () => { S.snapOn = !S.snapOn; ctx.applySettings(); $('t-snap').classList.toggle('on', S.snapOn); }; $('t-snap').classList.add('on');
 $('t-space').onclick = () => { tc.setSpace(tc.space === 'world' ? 'local' : 'world'); $('t-space').classList.toggle('on', tc.space === 'local'); };
-$('t-focus').onclick = () => ctx.focus(selected); $('t-undo').onclick = () => ctx.undo(); $('t-redo').onclick = () => ctx.redo();
+$('t-focus').onclick = () => ctx.focus(selected); $('t-undo').onclick = () => ctx.history ? ctx.history.undo() : ctx.undo(); $('t-redo').onclick = () => ctx.history ? ctx.history.redo() : ctx.redo();   // the open studio's own undo, as Ctrl+Z (the 3D world's when it is open)
 
 /* ---------- main loop ---------- */
 const clock = new THREE.Clock(); const box = new THREE.Box3();

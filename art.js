@@ -75,7 +75,7 @@ export function initArt(ctx) {
   const SELTOOLS = ['marquee', 'emarq', 'lasso', 'plasso', 'wand', 'qsel'];
   let cloneSrc = null, cloneOff = null, cloneAligned = true, wandAll = false, contiguous = true, plz = null, cropR = null, pcurve = +(localStorage.getItem('nexus.art.pcurve') || 1), bare = false;
   const B = () => tool === 'eraser' ? eraseBrush : RETOUCH[tool] ? byId(RETOUCH[tool]) : paintBrush;
-  const useBrush = b => { if (b.kind === 'erase') { eraseBrush = b; tool = 'eraser'; } else if (b.kind === 'paint') { paintBrush = b; tool = 'brush'; } else tool = b.kind; if (mode !== 'paint') { mode = 'paint'; sel = null; } bar(); };
+  const useBrush = b => { if (b.kind === 'erase') { eraseBrush = b; tool = 'eraser'; } else if (b.kind === 'paint' || b.kind === 'wet' || b.kind === 'liquify') { paintBrush = b; tool = 'brush'; } else tool = b.kind; if (mode !== 'paint') { mode = 'paint'; sel = null; } bar(); };
 
   /* ---------- layers ---------- */
   let layers = [], li = 0;
@@ -108,7 +108,12 @@ export function initArt(ctx) {
   let pend = null;                                                    // a frame whose saved layers are still loading: do not save over them yet
   function saveFrame() { if (pend === F()) return; const f = F(); layers.forEach(l => { if (l.dirty || !l.png) { l.png = pixC(l).toDataURL('image/png'); const M = maskC(l); l.mpng = M ? M.toDataURL('image/png') : null; l.dirty = false; } });
     f.layers = layers.map(l => { const m = { id: l.id, name: l.name, op: l.op, vis: l.vis, blend: l.blend, lock: l.lock, png: l.png }; if (l.mpng) m.mpng = l.mpng; if (l.fx && l.fx.length) m.fx = JSON.parse(JSON.stringify(l.fx)); if (l.adj) m.adj = JSON.parse(JSON.stringify(l.adj)); return m; }); f.al = li; f.png = flatten().toDataURL('image/png'); }
-  const keep = () => { gen++; L().dirty = true; saveFrame(); ctx.project.art = A; bus.emit('changed'); strip(); layerList(); };
+  // Time-lapse (Procreate): every finished change adds a small picture of the page. Kept in memory for this visit; when
+  // there are too many, every other one is dropped so the whole session still fits.
+  const lapse = []; let lapseBusy = false;
+  function lapseAdd() { if (lapseBusy || !A) return; lapseBusy = true; requestAnimationFrame(() => { try { const k = Math.min(1, 640 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k)); const g = c.getContext('2d'), b = bgOf(); if (b) { g.fillStyle = b; g.fillRect(0, 0, c.width, c.height); } g.drawImage(flatten(), 0, 0, c.width, c.height);
+    c.toBlob(bl => { lapseBusy = false; if (!bl) return; lapse.push(bl); if (lapse.length > 900) for (let i = lapse.length - 2; i > 0; i -= 2) lapse.splice(i, 1); }, 'image/jpeg', .82); } catch (e) { lapseBusy = false; } }); }
+  const keep = () => { gen++; L().dirty = true; saveFrame(); ctx.project.art = A; bus.emit('changed'); strip(); layerList(); lapseAdd(); };
   const keepNow = () => saveFrame();
   let redoS = [], redoWas = [];
   const cap = () => ({ cur: A.cur, fid: F().id, lid: L().id, med: L().med, img: L().g.getImageData(0, 0, W, H), shapes: JSON.stringify(F().shapes), msel: msel && JSON.stringify(msel) });
@@ -278,6 +283,15 @@ export function initArt(ctx) {
   let penSeen = false;                                                            // palm rejection: once a pen draws, a finger only pans and zooms
   const rgb = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
   function fillGradient(g, a, b) { g.save(); clipSel(g); const gr = g.createLinearGradient(a[0], a[1], b[0], b[1]); gr.addColorStop(0, color); gr.addColorStop(1, gradClear ? color + '00' : color2); g.fillStyle = gr; if (L().lock) g.globalCompositeOperation = 'source-atop'; g.fillRect(0, 0, W, H); g.restore(); }
+  // ColorDrop (Procreate): drag the paint colour off its well and let go on the page; the area under the finger fills.
+  function colorDrop(e) { if (e.button || mode !== 'paint') return; const x0 = e.clientX, y0 = e.clientY, id = e.pointerId; let ghost = null;
+    const mv = ev => { if (ev.pointerId !== id) return; if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) { ghost = h('div', { class: 'ar-drop-ghost', 'aria-hidden': 'true', style: 'background:' + color }); document.body.append(ghost); }
+      if (ghost) { ev.preventDefault(); ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; } };
+    const end = ev => { if (ev.pointerId !== id) return; removeEventListener('pointermove', mv, true); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true); if (!ghost) return; ghost.remove();
+      const eat = k => { k.preventDefault(); k.stopPropagation(); }; addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 300);
+      if (ev.type === 'pointercancel') return; const el = document.elementFromPoint(ev.clientX, ev.clientY); if (!el || !stage.contains(el)) return;
+      if (!L().vis || L().adj) return ctx.toast('Pick a visible paint layer to drop colour on.'); const p = at(ev); if (p[0] < 0 || p[1] < 0 || p[0] >= W || p[1] >= H) return; snap(); flood(p[0], p[1]); remember(color); keep(); draw(); };
+    addEventListener('pointermove', mv, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true); }
   function flood(x, y) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; const rg = L().g, im = rg.getImageData(0, 0, W, H), d = im.data, i0 = (y * W + x) * 4, t = [d[i0], d[i0 + 1], d[i0 + 2], d[i0 + 3]], n = [...rgb(color), 255];
     if (t.every((v, i) => Math.abs(v - n[i]) < 4)) return; const tol = tolerance * 4, ok = i => Math.abs(d[i] - t[0]) + Math.abs(d[i + 1] - t[1]) + Math.abs(d[i + 2] - t[2]) + Math.abs(d[i + 3] - t[3]) <= tol, st = [x, y], seen = new Uint8Array(W * H);
     while (st.length) { const yy = st.pop(); let xx = st.pop(), i = (yy * W + xx) * 4; while (xx >= 0 && !seen[yy * W + xx] && ok(i)) { xx--; i -= 4; } xx++; i += 4; let up = false, dn = false; while (xx < W && !seen[yy * W + xx] && ok(i)) { seen[yy * W + xx] = 1; d[i] = n[0]; d[i + 1] = n[1]; d[i + 2] = n[2]; d[i + 3] = 255; if (yy > 0) { const o = !seen[(yy - 1) * W + xx] && ok(i - W * 4); if (o && !up) st.push(xx, yy - 1); up = o; } if (yy < H - 1) { const o = !seen[(yy + 1) * W + xx] && ok(i + W * 4); if (o && !dn) st.push(xx, yy + 1); dn = o; } xx++; i += 4; } }
@@ -318,7 +332,7 @@ export function initArt(ctx) {
       if (BRUSHY.includes(tool)) { if (e.pointerType === 'touch' && penSeen) return;
         let src = null; if (tool === 'clone') { if (!cloneSrc) { ctx.toast('First Alt-click (or long-press with two fingers off) the spot to copy from.'); return; } if (!cloneOff || !cloneAligned) cloneOff = [cloneSrc[0] - p[0], cloneSrc[1] - p[1]]; src = { c: copyOf(L().c), dx: cloneOff[0], dy: cloneOff[1] }; }
         snap(); const b = B(); shg.clearRect(0, 0, W, H); const cl = msel ? clipSel : null;
-        const st = stroke(b, color, sheet, L().c, cl, src), st2 = mirror && !src ? stroke(b, color, sheet, L().c, cl) : null; drag = { st, st2, b, sheet: ['paint', 'erase', 'clone', 'heal'].includes(b.kind), first: p, cur: p, pe: e.pointerType, t: performance.now() };
+        const st = stroke(b, color, sheet, L().c, cl, src), st2 = mirror && !src ? stroke(b, color, sheet, L().c, cl) : null; drag = { st, st2, b, sheet: ['paint', 'erase', 'clone', 'heal'].includes(b.kind), first: p, cur: p, pe: e.pointerType, t: performance.now() }; if (b.kind === 'liquify' && b.warp !== 'push') { const d0 = drag; d0.hold = setInterval(() => { if (drag !== d0) return clearInterval(d0.hold); d0.st.again(); if (d0.st2) d0.st2.again(); draw(); }, 45); }
         st.to(p[0], p[1], pr(e), tilt(e), twist(e)); if (st2) st2.to(W - p[0], p[1], pr(e), tilt(e), twist(e)); if (b.kind === 'paint') remember(color); quickShape(); return draw(); }
       return;
     }
@@ -347,7 +361,7 @@ export function initArt(ctx) {
   let rafD = 0; const drawSoon = () => { if (!rafD) rafD = requestAnimationFrame(() => { rafD = 0; draw(); }); };
   view.addEventListener('pointermove', e => { if (plz && !gest) { plz.hover = at(e); draw(); } });
   view.addEventListener('pointerleave', () => { cursor.hidden = true; });
-  const up = e => { if (e && e.pointerType === 'touch') fing.delete(e.pointerId);
+  const up = e => { if (e && e.pointerType === 'touch') fing.delete(e.pointerId); if (drag && drag.hold) clearInterval(drag.hold);
     if (gest) { if (gest.hand != null) { if (!e || e.pointerId === gest.hand) gest = null; return; } if (fing.size) return; const g = gest; gest = null; if (!g.moved && performance.now() - g.t0 < 400) { if (g.n === 2) { doUndo(); ctx.toast('Undone'); } else if (g.n === 3) { doRedo(); ctx.toast('Redone'); } else if (g.n > 3) toggleBare(); } return; }
     const d = drag; drag = null; if (!d) return;
     if (d.st) { clearTimeout(qsT); if (d.b.kind === 'heal') { heal(L().c, sheet); shg.clearRect(0, 0, W, H); } else if (d.sheet) { applySheet(L().g, d.b); shg.clearRect(0, 0, W, H); } keep(); return draw(); }
@@ -466,7 +480,25 @@ export function initArt(ctx) {
     pick(); if (how === 'smart') runAI(); else render();
   }
   function toggleBare() { bare = !bare; root.classList.toggle('ar-bare', bare); ctx.toast(bare ? 'Interface hidden. Press Tab or tap with four fingers to bring it back.' : 'Interface back.'); }
-  function imageMenu(v) { if (v === 'place') fileIn.click(); else if (v === 'removebg') bgDialog(false); else if (v === 'subject') bgDialog(true); else if (v === 'cropsel') cropToSel(); else if (v === 'page') pageDialog(false);
+  async function lapseDialog() {
+    if (lapse.length < 2) return ctx.toast('Draw a few strokes first. The time-lapse records every change you make while Art is open.');
+    const imgs = await Promise.all(lapse.map(b => createImageBitmap(b).catch(() => null))).then(a => a.filter(Boolean)); if (imgs.length < 2) return;
+    const cv = h('canvas', { class: 'ar-lapse-cv', width: imgs[0].width, height: imgs[0].height, role: 'img', 'aria-label': 'Time-lapse of your drawing' }), g = cv.getContext('2d');
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches; let i = still ? imgs.length - 1 : 0, playing = !still, raf = 0, last = 0, secs = 10;
+    const scrub = h('input', { type: 'range', min: 0, max: imgs.length - 1, value: i, 'aria-label': 'Time-lapse position', oninput: e => { i = +e.target.value; paint(); } });
+    const paint = () => { const im = imgs[Math.min(imgs.length - 1, Math.round(i))]; g.clearRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height); scrub.value = Math.round(i); };
+    const tick = t => { if (!cv.isConnected) return; if (playing) { const dt = last ? (t - last) / 1000 : 0; i += dt * imgs.length / secs; if (i >= imgs.length - 1) { i = imgs.length - 1; playing = false; pb.textContent = 'Play'; pb.setAttribute('aria-pressed', 'false'); } paint(); } last = t; raf = requestAnimationFrame(tick); };
+    const pb = h('button', { class: 'primary', 'aria-pressed': String(playing), onclick: () => { if (i >= imgs.length - 1) i = 0; playing = !playing; pb.textContent = playing ? 'Pause' : 'Play'; pb.setAttribute('aria-pressed', String(playing)); } }, playing ? 'Pause' : 'Play');
+    const save = h('button', { onclick: async () => { if (!window.MediaRecorder || !cv.captureStream) return ctx.toast('This browser cannot record video. Try Chrome, Edge or Firefox.'); save.disabled = true; save.textContent = 'Recording…'; playing = false;
+      const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || ''; const rec = new MediaRecorder(cv.captureStream(30), type ? { mimeType: type } : {}), parts = []; rec.ondataavailable = e => e.data.size && parts.push(e.data);
+      const done = new Promise(r => rec.onstop = r); rec.start(); const n = Math.max(30, Math.round(secs * 30)); for (let f = 0; f <= n; f++) { i = f / n * (imgs.length - 1); paint(); await new Promise(r => setTimeout(r, 1000 / 30)); } await new Promise(r => setTimeout(r, 600)); rec.stop(); await done;
+      const blob = new Blob(parts, { type: (type || 'video/webm').split(';')[0] }); save.disabled = false; save.textContent = 'Save video'; if (await ctx.download(name() + '-timelapse.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'), blob)) ctx.toast('Time-lapse saved. Send it to Video to add music or a voice-over.'); } }, 'Save video');
+    const speed = h('select', { 'aria-label': 'Length of the replay', onchange: e => { secs = +e.target.value; } }, [[5, '5 s'], [10, '10 s'], [20, '20 s'], [30, '30 s']].map(([v, l]) => h('option', { value: v, selected: v === secs }, l)));
+    ctx.modal(h('div', { class: 'ar-lapse' }, h('h3', null, 'Time-lapse replay'), h('p', { class: 'hint' }, imgs.length + ' steps recorded since you opened Art. Recording stops when you close or reload the page.'), cv, scrub,
+      h('div', { class: 'btns' }, pb, h('label', { class: 'ar-lapse-len' }, 'Length ', speed), save, h('button', { onclick: () => { cancelAnimationFrame(raf); ctx.closeModal(); } }, 'Close'))));
+    paint(); raf = requestAnimationFrame(tick);
+  }
+  function imageMenu(v) { if (v === 'timelapse') return lapseDialog(); if (v === 'place') fileIn.click(); else if (v === 'removebg') bgDialog(false); else if (v === 'subject') bgDialog(true); else if (v === 'cropsel') cropToSel(); else if (v === 'page') pageDialog(false);
     else if (v === 'fliph') quickXf({ fh: 1 }); else if (v === 'flipv') quickXf({ fv: 1 }); else if (v === 'rotr') quickXf({ r: 90 }); else if (v === 'rotl') quickXf({ r: -90 }); else if (v === 'xf') liveDialog(TRANSFORM, { float: true }); else if (v === 'full') toggleBare(); else if (v === 'trace') traceDialog();
     else if (v === 'proof' || v === 'proofw') { const want = v === 'proof' ? 1 : 2; proof = proof === want ? 0 : want; draw(); bar(); if (proof) ctx.toast(proof === 2 ? (proofOut ? 'Grey marks colours that print noticeably duller (' + Math.round(proofOut / (W * H) * 100) + '% of the page).' : 'Every colour here prints close to how it looks.') + ' This is a guide: the printer makes the real CMYK version.' : 'Print preview off.', { ms: 7000 }); } }
   function moveLayer(d) { const j = li + d; if (j < 0 || j >= layers.length) return; snapAll(); [layers[li], layers[j]] = [layers[j], layers[li]]; li = j; keep(); draw(); bar(); }
@@ -580,7 +612,7 @@ export function initArt(ctx) {
         onpointerdown: e => { if (!more) return; const t = e.currentTarget; hold = setTimeout(() => openFly(g, t), 450); }, onpointerup: () => clearTimeout(hold), onpointerleave: () => clearTimeout(hold),
         onkeydown: e => { if (more && (e.key === 'ArrowRight' || e.key === 'ArrowDown' && e.altKey)) { e.preventDefault(); openFly(g, e.currentTarget); } } }, ic(icn)); };
     const groups = [h('div', { class: 'tp-group tp-grid' }, columnGroups().map(slot))];
-    const chips = h('div', { class: 'tp-colors' }, h('label', { class: 'tp-fg', 'data-tip': 'Paint colour', style: 'background:' + color }, h('input', { type: 'color', value: color, 'aria-label': 'Paint colour', oninput: e => { color = e.target.value; palette(); }, onchange: () => { remember(color); bar(); } })),
+    const chips = h('div', { class: 'tp-colors' }, h('label', { class: 'tp-fg', 'data-tip': 'Paint colour. Drag it onto the page to fill an area (ColorDrop).', style: 'background:' + color, onpointerdown: colorDrop }, h('input', { type: 'color', value: color, 'aria-label': 'Paint colour', oninput: e => { color = e.target.value; palette(); }, onchange: () => { remember(color); bar(); } })),
       h('label', { class: 'tp-bg', 'data-tip': 'Second colour', style: 'background:' + color2 }, h('input', { type: 'color', value: color2, 'aria-label': 'Second colour', oninput: e => { color2 = e.target.value; palette(); } })),
       h('button', { class: 'tp-swap', 'data-tip': 'Swap colours  X', 'aria-label': 'Swap colours', onclick: () => { [color, color2] = [color2, color]; bar(); } }, ic('swap')));
     // Procreate-style sidebar: brush size and opacity on two upright sliders, the eyedropper, undo and redo
@@ -699,7 +731,7 @@ export function initArt(ctx) {
       h('span', { class: 'st-group' }, (zoomBtn = h('button', { class: 'ar-zoom', title: 'Zoom: pinch or scroll on the page. Hold Space and drag to move around. Press to fit the page again.', disabled: zoom === 1, onclick: () => { zoom = 1; panX = panY = 0; applyView(); } }, Math.round(zoom * 100) + '%'))),
       h('span', { class: 'st-group' }, h('button', { class: 'ar-page', title: 'Page size, background and layout guides', onclick: () => pageDialog(false) }, ic('page'), W + ' × ' + H)),
       h('span', { class: 'st-group ar-menus' },
-        h('select', { 'aria-label': 'Image menu', onchange: e => { const v = e.target.value; e.target.value = ''; imageMenu(v); } }, h('option', { value: '' }, 'Image'), [['place', 'Place image…'], ['removebg', 'Remove background…'], ['subject', 'Select subject…'], ['cropsel', 'Crop to selection'], ['page', 'Page size and layout…'], ['trace', 'Trace to vector…'], ['xf', 'Transform layer…'], ['fliph', 'Flip horizontal'], ['flipv', 'Flip vertical'], ['rotr', 'Rotate 90° right'], ['rotl', 'Rotate 90° left'], ['full', 'Hide interface (Tab)'], ['proof', (proof === 1 ? '✓ ' : '') + 'Print preview (CMYK soft-proof)'], ['proofw', (proof === 2 ? '✓ ' : '') + 'Print preview with gamut warning']].map(([v, n]) => h('option', { value: v }, n))),
+        h('select', { 'aria-label': 'Image menu', onchange: e => { const v = e.target.value; e.target.value = ''; imageMenu(v); } }, h('option', { value: '' }, 'Image'), [['place', 'Place image…'], ['removebg', 'Remove background…'], ['subject', 'Select subject…'], ['cropsel', 'Crop to selection'], ['page', 'Page size and layout…'], ['trace', 'Trace to vector…'], ['xf', 'Transform layer…'], ['fliph', 'Flip horizontal'], ['flipv', 'Flip vertical'], ['rotr', 'Rotate 90° right'], ['rotl', 'Rotate 90° left'], ['full', 'Hide interface (Tab)'], ['timelapse', 'Time-lapse replay…'], ['proof', (proof === 1 ? '✓ ' : '') + 'Print preview (CMYK soft-proof)'], ['proofw', (proof === 2 ? '✓ ' : '') + 'Print preview with gamut warning']].map(([v, n]) => h('option', { value: v }, n))),
         h('select', { 'aria-label': 'Adjustments menu', onchange: e => { const v = e.target.value; e.target.value = ''; if (v.startsWith('adj:')) return addAdjLayer(v.slice(4)); if (v.startsWith('fx:')) return addFx(v.slice(3)); const d = ADJUST.find(q => q.id === v); if (d) liveDialog(d); } }, h('option', { value: '' }, 'Adjust'),
           h('optgroup', { label: 'Change the pixels' }, ADJUST.map(d => h('option', { value: d.id }, d.name + (d.ctl.length ? '…' : '')))),
           h('optgroup', { label: 'New adjustment layer (editable)' }, ADJUST.filter(d => d.ctl.length).map(d => h('option', { value: 'adj:' + d.id }, d.name + '…'))),

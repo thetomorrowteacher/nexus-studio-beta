@@ -19,6 +19,8 @@ export const BRUSHES = [
   { group: 'Painting', id: 'oil', name: 'Oil Bristle', tip: 'bristle', size: 28, opacity: 1, flow: .7, hard: .7, spacing: 5, smooth: 20, pSize: true, pOpacity: true, jitter: .08 },
   { group: 'Painting', id: 'gouache', name: 'Flat Gouache', tip: 'flat', size: 30, opacity: .95, flow: .55, hard: .6, spacing: 6, smooth: 20, angle: 90, pSize: true, pOpacity: true },
   { group: 'Painting', id: 'watercolour', name: 'Watercolour', tip: 'round', size: 40, opacity: .55, flow: .12, hard: .1, spacing: 10, smooth: 25, pSize: true, pOpacity: true, jitter: .15, comp: 'multiply' },
+  { group: 'Painting', id: 'wet-wash', name: 'Wet Watercolour (pooled edges)', tip: 'wash', size: 46, opacity: .6, flow: .2, hard: .2, spacing: 9, smooth: 25, pSize: true, pOpacity: true, jitter: .12, comp: 'multiply' },
+  { group: 'Painting', id: 'wet-oil', name: 'Wet Oil (mixes colours)', kind: 'wet', tip: 'round', size: 30, opacity: .9, flow: 1, hard: .55, spacing: 7, smooth: 20, pSize: true, pOpacity: true, mix: .55 },
   { group: 'Airbrush', id: 'soft-air', name: 'Soft Airbrush', tip: 'round', size: 60, opacity: .8, flow: .06, hard: 0, spacing: 8, smooth: 15, pSize: false, pOpacity: true },
   { group: 'Airbrush', id: 'hard-air', name: 'Hard Airbrush', tip: 'round', size: 30, opacity: 1, flow: .25, hard: .75, spacing: 8, smooth: 15, pSize: false, pOpacity: true },
   { group: 'Texture', id: 'charcoal', name: 'Charcoal', tip: 'grain', size: 24, opacity: .9, flow: .5, hard: .5, spacing: 7, smooth: 10, pSize: true, pOpacity: true, pTilt: true, jitter: .12 },
@@ -31,6 +33,10 @@ export const BRUSHES = [
   { group: 'Retouch', id: 'heal', name: 'Spot Healing', kind: 'heal', tip: 'round', size: 30, opacity: 1, flow: 1, hard: .9, spacing: 5, smooth: 10, pSize: false, pOpacity: false },
   { group: 'Retouch', id: 'dodge', name: 'Dodge (lighten)', kind: 'dodge', tip: 'round', size: 50, opacity: .6, flow: .12, hard: .1, spacing: 10, smooth: 10, pSize: false, pOpacity: true },
   { group: 'Retouch', id: 'burn', name: 'Burn (darken)', kind: 'burn', tip: 'round', size: 50, opacity: .6, flow: .12, hard: .1, spacing: 10, smooth: 10, pSize: false, pOpacity: true },
+  { group: 'Liquify', id: 'liq-push', name: 'Liquify: Push', kind: 'liquify', warp: 'push', tip: 'round', size: 80, opacity: 1, flow: 1, hard: .3, spacing: 8, smooth: 15, pSize: false, pOpacity: false },
+  { group: 'Liquify', id: 'liq-twirl', name: 'Liquify: Twirl', kind: 'liquify', warp: 'twirl', tip: 'round', size: 90, opacity: 1, flow: 1, hard: .3, spacing: 6, smooth: 15, pSize: false, pOpacity: false },
+  { group: 'Liquify', id: 'liq-pinch', name: 'Liquify: Pinch', kind: 'liquify', warp: 'pinch', tip: 'round', size: 90, opacity: 1, flow: 1, hard: .3, spacing: 10, smooth: 15, pSize: false, pOpacity: false },
+  { group: 'Liquify', id: 'liq-bloat', name: 'Liquify: Bloat', kind: 'liquify', warp: 'bloat', tip: 'round', size: 90, opacity: 1, flow: 1, hard: .3, spacing: 10, smooth: 15, pSize: false, pOpacity: false },
   { group: 'Erasers', id: 'hard-eraser', name: 'Hard Eraser', kind: 'erase', tip: 'round', size: 24, opacity: 1, flow: 1, hard: .95, spacing: 5, smooth: 10, pSize: false, pOpacity: false, key: 'e' },
   { group: 'Erasers', id: 'soft-eraser', name: 'Soft Eraser', kind: 'erase', tip: 'round', size: 60, opacity: 1, flow: .2, hard: 0, spacing: 8, smooth: 10, pSize: false, pOpacity: true },
 ];
@@ -55,6 +61,7 @@ export function tip(b, color) {
   if (b.tip === 'square') { g.fillStyle = color; g.globalAlpha = 1; g.fillRect(S * .12, S * .12, S * .76, S * .76); }
   else if (b.tip === 'flat') { g.save(); g.translate(r, r); g.scale(1, .28); g.translate(-r, -r); soft(r, r, r); g.restore(); }
   else if (b.tip === 'bristle') { for (let i = 0; i < 26; i++) { const a = Math.random() * 7, d = Math.sqrt(Math.random()) * r * .8; g.globalAlpha = .45 + Math.random() * .5; soft(r + Math.cos(a) * d, r + Math.sin(a) * d * .7, r * (.12 + Math.random() * .14)); } }
+  else if (b.tip === 'wash') { const gr = g.createRadialGradient(r, r, 0, r, r, r); gr.addColorStop(0, color + '55'); gr.addColorStop(.72, color + '77'); gr.addColorStop(.9, color + 'dd'); gr.addColorStop(1, color + '00'); g.fillStyle = gr; g.beginPath(); g.arc(r, r, r, 0, 7); g.fill(); }
   else if (b.tip === 'spray') { g.fillStyle = color; for (let i = 0; i < 260; i++) { const a = Math.random() * 7, d = Math.sqrt(Math.random()) * r; g.globalAlpha = Math.random(); g.fillRect(r + Math.cos(a) * d, r + Math.sin(a) * d, 1.6, 1.6); } }
   else soft(r, r, r);
   if (b.tip === 'grain') { g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.drawImage(noise, 0, 0, S, S); }
@@ -64,7 +71,28 @@ export function tip(b, color) {
 /* ---------- strokes ---------- */
 // Start a stroke; feed it points; it stamps dabs onto `sheet` (paint, erase) or straight onto the layer (smudge, blur, dodge, burn).
 export function stroke(b, color, sheet, layer, clip, src) {
-  const sg = sheet.getContext('2d'), lg = layer.getContext('2d'); let last = null, carry = 0, sm = null, buf = null, n = 0;
+  const sg = sheet.getContext('2d'), lg = layer.getContext('2d'); let last = null, carry = 0, sm = null, buf = null, n = 0, pd = null, wet = null;
+  // Liquify (Procreate / Photoshop): pixels under the brush slide (push), swirl (twirl), gather (pinch) or swell (bloat).
+  // Each dab reads a patch with room around it, maps every pixel back to where it should come from, and writes it back.
+  function warpDab(x, y, d) {
+    const R = Math.max(4, d / 2), M = Math.ceil(R * 1.6), S = M * 2, x0 = Math.round(x) - M, y0 = Math.round(y) - M, W = layer.width, H = layer.height;
+    const sx = Math.max(0, x0), sy = Math.max(0, y0), ex = Math.min(W, x0 + S), ey = Math.min(H, y0 + S); if (ex <= sx || ey <= sy) return;
+    const w = ex - sx, hh = ey - sy, src = lg.getImageData(sx, sy, w, hh), out = lg.createImageData(w, hh), a = src.data, o = out.data, cx = x - sx, cy = y - sy;
+    let dx = 0, dy = 0; if (b.warp === 'push') { if (!pd) { pd = [x, y]; return; } dx = x - pd[0]; dy = y - pd[1]; const l = Math.hypot(dx, dy); if (l > R * .5) { dx *= R * .5 / l; dy *= R * .5 / l; } }
+    const samp = (fx, fy, k) => { fx = Math.max(0, Math.min(w - 1.001, fx)); fy = Math.max(0, Math.min(hh - 1.001, fy)); const ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy, i00 = (iy * w + ix) * 4, i10 = i00 + 4, i01 = i00 + w * 4, i11 = i01 + 4;
+      return a[i00 + k] * (1 - tx) * (1 - ty) + a[i10 + k] * tx * (1 - ty) + a[i01 + k] * (1 - tx) * ty + a[i11 + k] * tx * ty; };
+    for (let j = 0; j < hh; j++) for (let i = 0; i < w; i++) { const px = i + .5 - cx, py = j + .5 - cy, r2 = (px * px + py * py) / (R * R), q = (j * w + i) * 4;
+      if (r2 >= 1) { o[q] = a[q]; o[q + 1] = a[q + 1]; o[q + 2] = a[q + 2]; o[q + 3] = a[q + 3]; continue; }
+      const f = (1 - r2) * (1 - r2); let fx, fy;
+      if (b.warp === 'push') { fx = i - dx * f * 1.4; fy = j - dy * f * 1.4; }
+      else if (b.warp === 'twirl') { const t = f * .22, c = Math.cos(t), s2 = Math.sin(t); fx = cx + px * c - py * s2 - .5; fy = cy + px * s2 + py * c - .5; }
+      else { const k = 1 + (b.warp === 'pinch' ? .16 : -.16) * f; fx = cx + px * k - .5; fy = cy + py * k - .5; }
+      for (let k = 0; k < 4; k++) o[q + k] = samp(fx, fy, k); }
+    if (clip) { const t = document.createElement('canvas'); t.width = w; t.height = hh; t.getContext('2d').putImageData(out, 0, 0);
+      // inside a selection only: clear the selected part of the patch, then draw the warped pixels through the same clip
+      lg.save(); clip(lg); lg.clearRect(sx, sy, w, hh); lg.drawImage(t, sx, sy); lg.restore(); }
+    else lg.putImageData(out, sx, sy);
+  }
   const T = b.kind === 'paint' || b.kind === 'erase' || b.kind === 'heal' ? tip(b, b.kind === 'erase' ? '#000000' : b.kind === 'heal' ? '#ff2d6f' : color) : null;
   const mask = b.kind !== 'paint' && b.kind !== 'erase' ? tip({ ...b, tip: 'round' }, '#000000') : null;
   function dab(x, y, p, tl = 0, tw = null) {
@@ -73,13 +101,17 @@ export function stroke(b, color, sheet, layer, clip, src) {
     if (b.scatter) { x += (Math.random() * 2 - 1) * b.scatter * d * 2; y += (Math.random() * 2 - 1) * b.scatter * d * 2; }
     if (T) { sg.save(); sg.globalAlpha = Math.min(1, a); sg.translate(x, y); const ang = (tw != null && b.tip === 'flat' ? tw : b.angle || 0) * Math.PI / 180 + (b.tip === 'grain' || b.tip === 'spray' || b.tip === 'bristle' ? Math.random() * 6.28 : 0); if (ang) sg.rotate(ang); sg.drawImage(T, -d / 2, -d / 2, d, d); sg.restore(); return; }
     // retouch tools work on the layer itself, through a soft round mask
+    if (b.kind === 'liquify') { warpDab(x, y, d); pd = [x, y]; return; }
     const D = Math.ceil(d), x0 = Math.round(x - D / 2), y0 = Math.round(y - D / 2), t = document.createElement('canvas'); t.width = t.height = D; const tg = t.getContext('2d');
     const amt = Math.min(1, b.opacity * (b.pOpacity ? .3 + .7 * p : 1));
     if (b.kind === 'clone') { const sc = src || { c: layer, dx: 8, dy: 0 }; tg.drawImage(sc.c, x0 + sc.dx, y0 + sc.dy, D, D, 0, 0, D, D); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(mask, 0, 0, D, D); sg.save(); sg.globalAlpha = Math.min(1, a); sg.drawImage(t, x0, y0); sg.restore(); return; }
     if (b.kind === 'sharpen') { tg.drawImage(layer, x0, y0, D, D, 0, 0, D, D); const o = tg.getImageData(0, 0, D, D), bl = document.createElement('canvas'); bl.width = bl.height = D; const bg = bl.getContext('2d'); bg.filter = 'blur(1.5px)'; bg.drawImage(t, 0, 0); const bd = bg.getImageData(0, 0, D, D).data, od = o.data;
       for (let i = 0; i < od.length; i += 4) for (let c = 0; c < 3; c++) od[i + c] = Math.max(0, Math.min(255, od[i + c] + (od[i + c] - bd[i + c]) * .9)); tg.putImageData(o, 0, 0); }
     else
-    if (b.kind === 'smudge') { if (!buf) { buf = document.createElement('canvas'); buf.width = buf.height = D; buf.getContext('2d').drawImage(layer, x0, y0, D, D, 0, 0, D, D); return; } tg.drawImage(buf, 0, 0, buf.width, buf.height, 0, 0, D, D); }
+    if (b.kind === 'wet') { // paint that picks up what is already there, like wet oil: the colour on the brush is a running mix
+      tg.drawImage(layer, x0, y0, D, D, 0, 0, D, D); const pick = avg(tg.getImageData(0, 0, D, D).data); if (!wet) wet = rgbOf(color); if (pick) { const m = b.mix * pick[3] / 255; wet = wet.map((v, i) => v + (pick[i] - v) * m * .35); }
+      const back = rgbOf(color); wet = wet.map((v, i) => v + (back[i] - v) * .06); tg.globalCompositeOperation = 'source-over'; tg.fillStyle = `rgb(${wet.map(Math.round).join(',')})`; tg.globalAlpha = .85; tg.fillRect(0, 0, D, D); tg.globalAlpha = 1; }
+    else if (b.kind === 'smudge') { if (!buf) { buf = document.createElement('canvas'); buf.width = buf.height = D; buf.getContext('2d').drawImage(layer, x0, y0, D, D, 0, 0, D, D); return; } tg.drawImage(buf, 0, 0, buf.width, buf.height, 0, 0, D, D); }
     else if (b.kind === 'blur') { tg.filter = `blur(${Math.max(1, D / 14)}px)`; tg.drawImage(layer, x0, y0, D, D, 0, 0, D, D); tg.filter = 'none'; }
     else { // dodge lightens, burn darkens, keeping the colour's own transparency
       tg.drawImage(layer, x0, y0, D, D, 0, 0, D, D); tg.globalCompositeOperation = 'soft-light'; tg.fillStyle = b.kind === 'dodge' ? '#ffffff' : '#000000'; tg.fillRect(0, 0, D, D);
@@ -96,9 +128,13 @@ export function stroke(b, color, sheet, layer, clip, src) {
       const dx = x - last[0], dy = y - last[1], dist = Math.hypot(dx, dy), step = Math.max(.6, b.size * (b.pSize ? .25 + .75 * p : 1) * b.spacing / 100);
       let t = step - carry; while (t <= dist) { const f = t / dist; dab(last[0] + dx * f, last[1] + dy * f, last[2] + (p - last[2]) * f, tl, tw); t += step; } carry = dist - (t - step); last = [x, y, p];
     },
+    again() { if (last) dab(last[0], last[1], last[2]); },   // keep working while the pen is held still (liquify twirl, pinch, bloat)
     get dabs() { return n; },
   };
 }
+
+const rgbOf = c => { c = String(c || '#000000'); if (c.length === 4) c = '#' + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]; const n = parseInt(c.slice(1, 7), 16) || 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const avg = d => { let r = 0, g = 0, bl = 0, al = 0; for (let i = 0; i < d.length; i += 16) { const w = d[i + 3]; r += d[i] * w; g += d[i + 1] * w; bl += d[i + 2] * w; al += w; } const n = d.length / 16; return al ? [r / al, g / al, bl / al, al / n] : null; };
 
 /* ---------- icons (24px line icons) ---------- */
 const P = {

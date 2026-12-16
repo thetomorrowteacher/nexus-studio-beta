@@ -986,3 +986,11 @@ html[data-warp] :is(.ar-stage,.dz-stage,.bd-stage,.post-pic,.vd-view).nx-scan::a
 #nx-tray .tr-tag:hover{text-decoration:line-through}
 #nx-tray .tr-tag-in{height:22px;width:100%;padding:0 6px;border-radius:var(--pill);border:1px solid var(--ac);background:var(--s3);color:var(--tx);font-size:var(--t-xs)}
 #nx-tray .tr-list{overflow-y:auto}
+
+/* ---------- Art: ColorDrop ghost and time-lapse player ---------- */
+.ar-drop-ghost{position:fixed;z-index:var(--z-top,9999);width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:2px solid var(--tx);box-shadow:0 4px 14px color-mix(in srgb,var(--void) 60%,transparent);pointer-events:none}
+.ar-lapse{width:min(600px,78vw);max-width:100%;box-sizing:border-box}
+.ar-lapse-cv{display:block;width:100%;max-height:56vh;object-fit:contain;border-radius:var(--r2);background:var(--void);border:1px solid var(--line)}
+.ar-lapse input[type=range]{width:100%;margin:var(--sp2) 0}
+.ar-lapse-len{display:inline-flex;align-items:center;gap:6px;color:var(--dim);font-size:var(--t-sm)}
+.ar-lapse-len select{height:32px}
