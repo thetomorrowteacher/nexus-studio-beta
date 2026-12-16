@@ -108,11 +108,19 @@ export function initArt(ctx) {
   let pend = null;                                                    // a frame whose saved layers are still loading: do not save over them yet
   function saveFrame() { if (pend === F()) return; const f = F(); layers.forEach(l => { if (l.dirty || !l.png) { l.png = pixC(l).toDataURL('image/png'); const M = maskC(l); l.mpng = M ? M.toDataURL('image/png') : null; l.dirty = false; } });
     f.layers = layers.map(l => { const m = { id: l.id, name: l.name, op: l.op, vis: l.vis, blend: l.blend, lock: l.lock, png: l.png }; if (l.mpng) m.mpng = l.mpng; if (l.fx && l.fx.length) m.fx = JSON.parse(JSON.stringify(l.fx)); if (l.adj) m.adj = JSON.parse(JSON.stringify(l.adj)); return m; }); f.al = li; f.png = flatten().toDataURL('image/png'); }
-  // Time-lapse (Procreate): every finished change adds a small picture of the page. Kept in memory for this visit; when
-  // there are too many, every other one is dropped so the whole session still fits.
-  const lapse = []; let lapseBusy = false;
-  function lapseAdd() { if (lapseBusy || !A) return; lapseBusy = true; requestAnimationFrame(() => { try { const k = Math.min(1, 640 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k)); const g = c.getContext('2d'), b = bgOf(); if (b) { g.fillStyle = b; g.fillRect(0, 0, c.width, c.height); } g.drawImage(flatten(), 0, 0, c.width, c.height);
-    c.toBlob(bl => { lapseBusy = false; if (!bl) return; lapse.push(bl); if (lapse.length > 900) for (let i = lapse.length - 2; i > 0; i -= 2) lapse.splice(i, 1); }, 'image/jpeg', .82); } catch (e) { lapseBusy = false; } }); }
+  // Time-lapse (Procreate): every finished change adds a small picture of the page. Saved with the project (plus.data.artLapse,
+  // so it goes through autosave, project files and the hosted cloud save) as small WebP/JPEG pictures, longest side 480 px.
+  // Kept under LAPSE_MAX characters (about 2.5 MB) and 240 pictures: when either is reached every other picture is dropped,
+  // keeping the first and the newest, so the whole story still plays.
+  const LAPSE_MAX = 2.5e6, LAPSE_N = 240; let lapseBusy = false;
+  const lapseStore = () => { const d = ctx.plus.data; if (!d.artLapse || !Array.isArray(d.artLapse.f)) d.artLapse = { v: 1, f: [] }; return d.artLapse; };
+  const lapseList = () => { const a = ctx.plus.data.artLapse; return a && Array.isArray(a.f) ? a.f.filter(x => typeof x === 'string' && x.startsWith('data:image/')) : []; };
+  const lapseSize = () => lapseList().reduce((n, x) => n + x.length, 0);
+  function lapseAdd() { if (lapseBusy || !A) return; lapseBusy = true; requestAnimationFrame(() => { try { const k = Math.min(1, 480 / Math.max(W, H)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k)); const g = c.getContext('2d'), b = bgOf(); if (b) { g.fillStyle = b; g.fillRect(0, 0, c.width, c.height); } g.drawImage(flatten(), 0, 0, c.width, c.height);
+    let url = c.toDataURL('image/webp', .55); if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', .6);
+    const st = lapseStore(); st.f.push(url); let tot = st.f.reduce((n, x) => n + x.length, 0);
+    while ((st.f.length > LAPSE_N || tot > LAPSE_MAX) && st.f.length > 2) { for (let i = st.f.length - 2; i > 0; i -= 2) st.f.splice(i, 1); tot = st.f.reduce((n, x) => n + x.length, 0); }
+    } catch (e) { /* the picture is skipped; drawing goes on */ } lapseBusy = false; }); }
   const keep = () => { gen++; L().dirty = true; saveFrame(); ctx.project.art = A; bus.emit('changed'); strip(); layerList(); lapseAdd(); };
   const keepNow = () => saveFrame();
   let redoS = [], redoWas = [];
@@ -481,8 +489,8 @@ export function initArt(ctx) {
   }
   function toggleBare() { bare = !bare; root.classList.toggle('ar-bare', bare); ctx.toast(bare ? 'Interface hidden. Press Tab or tap with four fingers to bring it back.' : 'Interface back.'); }
   async function lapseDialog() {
-    if (lapse.length < 2) return ctx.toast('Draw a few strokes first. The time-lapse records every change you make while Art is open.');
-    const imgs = await Promise.all(lapse.map(b => createImageBitmap(b).catch(() => null))).then(a => a.filter(Boolean)); if (imgs.length < 2) return;
+    const list = lapseList(); if (list.length < 2) return ctx.toast('Draw a few strokes first. The time-lapse records every change you make in Art and is saved with your project.');
+    const imgs = await Promise.all(list.map(u => new Promise(r => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = u; }))).then(a => a.filter(Boolean)); if (imgs.length < 2) return;
     const cv = h('canvas', { class: 'ar-lapse-cv', width: imgs[0].width, height: imgs[0].height, role: 'img', 'aria-label': 'Time-lapse of your drawing' }), g = cv.getContext('2d');
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches; let i = still ? imgs.length - 1 : 0, playing = !still, raf = 0, last = 0, secs = 10;
     const scrub = h('input', { type: 'range', min: 0, max: imgs.length - 1, value: i, 'aria-label': 'Time-lapse position', oninput: e => { i = +e.target.value; paint(); } });
@@ -494,8 +502,8 @@ export function initArt(ctx) {
       const done = new Promise(r => rec.onstop = r); rec.start(); const n = Math.max(30, Math.round(secs * 30)); for (let f = 0; f <= n; f++) { i = f / n * (imgs.length - 1); paint(); await new Promise(r => setTimeout(r, 1000 / 30)); } await new Promise(r => setTimeout(r, 600)); rec.stop(); await done;
       const blob = new Blob(parts, { type: (type || 'video/webm').split(';')[0] }); save.disabled = false; save.textContent = 'Save video'; if (await ctx.download(name() + '-timelapse.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'), blob)) ctx.toast('Time-lapse saved. Send it to Video to add music or a voice-over.'); } }, 'Save video');
     const speed = h('select', { 'aria-label': 'Length of the replay', onchange: e => { secs = +e.target.value; } }, [[5, '5 s'], [10, '10 s'], [20, '20 s'], [30, '30 s']].map(([v, l]) => h('option', { value: v, selected: v === secs }, l)));
-    ctx.modal(h('div', { class: 'ar-lapse' }, h('h3', null, 'Time-lapse replay'), h('p', { class: 'hint' }, imgs.length + ' steps recorded since you opened Art. Recording stops when you close or reload the page.'), cv, scrub,
-      h('div', { class: 'btns' }, pb, h('label', { class: 'ar-lapse-len' }, 'Length ', speed), save, h('button', { onclick: () => { cancelAnimationFrame(raf); ctx.closeModal(); } }, 'Close'))));
+    ctx.modal(h('div', { class: 'ar-lapse' }, h('h3', null, 'Time-lapse replay'), h('p', { class: 'hint' }, imgs.length + ' steps saved with this project (' + (z => z < 1048576 ? Math.max(1, Math.round(z / 1024)) + ' KB' : (z / 1048576).toFixed(1) + ' MB')(lapseSize() * .75) + '). Older steps are thinned out as you draw, so the whole story still fits.'), cv, scrub,
+      h('div', { class: 'btns' }, pb, h('label', { class: 'ar-lapse-len' }, 'Length ', speed), save, h('button', { onclick: async () => { if (!(await askConfirm(ctx, 'Clear the saved time-lapse for this drawing? Your drawing stays as it is. Recording starts again with your next change.', { title: 'Clear time-lapse?', ok: 'Clear time-lapse', danger: true }))) return; cancelAnimationFrame(raf); ctx.plus.data.artLapse = { v: 1, f: [] }; bus.emit('changed'); ctx.closeModal(); ctx.toast('Time-lapse cleared.'); } }, 'Clear time-lapse'), h('button', { onclick: () => { cancelAnimationFrame(raf); ctx.closeModal(); } }, 'Close'))));
     paint(); raf = requestAnimationFrame(tick);
   }
   function imageMenu(v) { if (v === 'timelapse') return lapseDialog(); if (v === 'place') fileIn.click(); else if (v === 'removebg') bgDialog(false); else if (v === 'subject') bgDialog(true); else if (v === 'cropsel') cropToSel(); else if (v === 'page') pageDialog(false);
