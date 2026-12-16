@@ -344,5 +344,48 @@ html.orbit #video .vd-tkh em{font:600 10px var(--f-mono);letter-spacing:.08em;co
 /* Cut mode: one slim strip */
 html.orbit .cut-row{background:var(--o-bz);border-radius:var(--o-r2);box-shadow:var(--o-inset);padding:8px}
 html.orbit[data-theme="light"] body:not(.phone) #sound .orb-tdial{background:radial-gradient(circle at 50% 38%,var(--s1),color-mix(in srgb,var(--s3) 80%,var(--s4)) 72%)}
-/* lit toggles in the Sound bars: ink on the accent, readable in both themes */
-html.orbit[data-theme="light"] #sound .lx-ib.on{background:var(--ac);color:var(--ac-ink)}
+
+/* ================= 10. Stage 3: Design and Art (markup: orbit-da.js) ================= */
+/* Neutral greys here are measuring tools, not skin colours: they mix only black and white, so they stay
+   neutral under every theme and every Reality Warp. Artboards and canvases are never tinted, gridded or scanned. */
+html.orbit body:not(.phone) :is(#design,#art) :is(.st-top,.dz-add,.vd-props,.dz-pages,.ar-strip,.fp){
+  background:var(--o-pins),var(--o-bz);border:0;border-radius:var(--o-r);box-shadow:var(--o-shadow)}
+html.orbit body:not(.phone) :is(#design,#art) .ar-strip{border-radius:var(--pill);background:var(--o-bz)}
+html.orbit body:not(.phone) :is(#design,#art) .st-top .pages :is(.pg-tab,.pg-post){border-radius:0;margin:0;background:var(--o-seg);box-shadow:inset 0 1px 2px color-mix(in srgb,var(--o-sh) 60%,transparent);color:var(--dim)}
+html.orbit body:not(.phone) :is(#design,#art) .st-top .pages .pg-tab:first-of-type{border-radius:var(--pill) 0 0 var(--pill)}
+html.orbit body:not(.phone) :is(#design,#art) .st-top .pages .pg-post{border-radius:0 var(--pill) var(--pill) 0}
+html.orbit body:not(.phone) :is(#design,#art) .st-top .pages .pg-tab.on{background:var(--o-seg-on);color:var(--o-seg-on-ink);box-shadow:0 0 12px color-mix(in srgb,var(--ac) 45%,transparent)}
+html.orbit body:not(.phone) :is(#design,#art) :is(.nx-head,.dz-add>h4,.fp-head b){font:var(--o-label);letter-spacing:.14em;text-transform:uppercase;color:var(--o-labc)}
+/* true-colour work surfaces */
+html.orbit :is(#design .dz-stage,#art .ar-stage).nx-scan::after{display:none}
+html.orbit #design .dz-stage{background:color-mix(in srgb,black 80%,white);background-image:none;border-radius:var(--o-r2);box-shadow:var(--o-inset)}
+html.orbit[data-theme="light"] #design .dz-stage{background:color-mix(in srgb,black 13%,white)}
+html.orbit.orb-grey #art .ar-stage{background:color-mix(in srgb,black 50%,white);background-image:none}
+/* Design: a tall layers module, prototype notes kept small */
+html.orbit body:not(.phone) #design .vd-props{display:flex;flex-direction:column}
+html.orbit body:not(.phone) #design .dz-layers{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;background:var(--o-screen);border:0;border-radius:var(--o-r2);box-shadow:var(--o-inset)}
+html.orbit body:not(.phone) #design .dz-layers ul{flex:1 1 auto;min-height:0;overflow:auto;max-height:none}
+html.orbit body:not(.phone) #design .dz-proto{flex:none;background:var(--o-screen);border:0;border-radius:var(--o-r2);box-shadow:var(--o-inset)}
+/* colour-wheel rim on the colour pickers only (the wheel shows real hues, like a printed colour wheel) */
+html.orbit :is(#design,#art) input[type=color]{-webkit-appearance:none;appearance:none;border:0;border-radius:50%;padding:3px;cursor:pointer;
+  background:conic-gradient(in hsl longer hue,hsl(0 90% 55%),hsl(0 90% 55%));box-shadow:0 0 0 1px color-mix(in srgb,var(--o-sh) 60%,transparent)}
+html.orbit :is(#design,#art) input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+html.orbit :is(#design,#art) input[type=color]::-webkit-color-swatch{border:2px solid var(--s1);border-radius:50%}
+html.orbit :is(#design,#art) input[type=color]::-moz-color-swatch{border:2px solid var(--s1);border-radius:50%}
+/* Design: Combine at the foot of the curved rail */
+.orb-comb{display:none}
+html.orbit body:not(.phone) .nx-frail .orb-comb.live{display:grid;grid-template-columns:repeat(2,auto);justify-content:center;gap:2px;margin-top:4px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--line2) 70%,transparent)}
+.orb-cb .ic{width:20px;height:20px}
+.orb-cb:disabled{opacity:.38;cursor:not-allowed}
+/* Art: brush puck, big touch targets */
+.orb-puck{display:none}
+html.orbit body:not(.phone) #art .orb-puck{display:flex;flex-direction:column;align-items:center;gap:8px;position:absolute;left:132px;bottom:14px;z-index:6;padding:12px 10px;border-radius:40px}
+.orb-knob.big{--k:48px;gap:4px}
+.orb-knob.big .orb-chip{min-width:50px}
+.orb-pill{border:0;border-radius:var(--pill);padding:6px 9px;min-height:32px;font:var(--o-label);letter-spacing:.06em;color:var(--dim);background:var(--o-seg);box-shadow:var(--o-inset);cursor:pointer;max-width:84px;line-height:1.15}
+.orb-pill[aria-pressed="true"]{background:var(--o-seg-on);color:var(--o-seg-on-ink);box-shadow:none}
+html.orbit body.tablet #art .orb-puck{left:auto;right:14px}
+/* Art: chrome steps back while a stroke is drawn */
+html.orbit #art :is(.fp,.ar-strip,.orb-puck,.st-top),html.orbit body[data-page="art"] .nx-frail{transition:opacity 220ms var(--o-ease)}
+html.orbit.orb-inking #art :is(.fp,.ar-strip,.orb-puck,.st-top),html.orbit.orb-inking body[data-page="art"] .nx-frail{opacity:.06;pointer-events:none}
+@media (prefers-reduced-motion:reduce){html.orbit #art :is(.fp,.ar-strip,.orb-puck,.st-top){transition:none}}

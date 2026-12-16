@@ -632,7 +632,7 @@ export function initArt(ctx) {
   window.addEventListener('pointerdown', e => { if (optsMore && !optsMore.pop.hidden && !optsMore.pop.contains(e.target) && e.target !== optsMore.btn) { optsMore.pop.hidden = true; optsMore.btn.setAttribute('aria-expanded', 'false'); } }, true);
   new ResizeObserver(() => { if (open) fitOpts(); }).observe(opts);
   const setSize = v => { const b = B(); b.size = Math.max(1, Math.min(300, Math.round(v))); size = b.size; saveBrush(b, defs[b.id]); bar(); };
-  window.addEventListener('keydown', e => { if (!open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('.nx-ask,.nx-scrim')) return; const k = (e.key || '').toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  window.addEventListener('keydown', e => { if (!open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable || (e.target.closest && e.target.closest('[role="slider"]')) || document.querySelector('.nx-ask,.nx-scrim')) return; const k = (e.key || '').toLowerCase(), mod = e.ctrlKey || e.metaKey;
     // keys that belong to the whole studio pass straight through: Copilot (Ctrl/Cmd+K), save, export, the shortcuts list (?) and the asset tray (Shift+A)
     if ((mod && (k === 'k' || k === 's' || (k === 'e' && !e.shiftKey))) || e.key === '?' || (!mod && !e.altKey && e.shiftKey && k === 'a')) return;
     e.stopImmediatePropagation(); if (document.getElementById('modal') && !document.getElementById('modal').hidden) return;

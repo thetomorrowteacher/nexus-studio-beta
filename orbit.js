@@ -149,7 +149,7 @@ const isWorld = () => !B.dataset.page || B.dataset.page === 'world';
   setInterval(() => { if (on() && isWorld()) syncArcs(); }, 400);
 
   /* ---------- curved left rail ---------- */
-  function curveRail() { const r = D.querySelector('.nx-frail'); if (!r) return; const tools = [...r.querySelectorAll('.nx-tool')], n = tools.length; const right = r.getBoundingClientRect().left > innerWidth / 2;
+  function curveRail() { const r = D.querySelector('.nx-frail'); if (!r) return; const tools = [...r.querySelectorAll('.nx-tool:not(.orb-cb)')], n = tools.length; const right = r.getBoundingClientRect().left > innerWidth / 2;
     tools.forEach((t, i) => { const u = n > 1 ? (i / (n - 1)) * 2 - 1 : 0, off = on() ? Math.round((1 - Math.sqrt(Math.max(0, 1 - u * u * .7))) * 22) : 0; t.style.setProperty('--cx', (right ? -off : off) + 'px'); }); }
   new MutationObserver(() => curveRail()).observe($('nx-layer') || B, { childList: true, subtree: true });
 
