@@ -12,7 +12,7 @@
 (function () {
   'use strict';
   if (window.NEXUS_SKIN) return;
-  var ORIGINS = ['https://www.prototypeflx.com', 'https://prototypeflx.com'];
+  var ORIGINS = ['https://www.prototypeflx.com', 'https://prototypeflx.com', 'https://pflx.thetomorrowteacher.org'];
   // PFLX token name -> Nexus Studio CSS custom property
   var MAP = {
     bg: '--bg', void: '--void', s1: '--s1', s2: '--s2', s3: '--s3', s4: '--s4',
@@ -57,6 +57,31 @@
     if (window.parent === window) return; // only inside PFLX
     apply(ev.detail && ev.detail.skin);
   });
+
+
+  /* Opening scene waits for PFLX (PFLX patch 316): inside PFLX the boot splash and Orbit power-on hold until PFLX's
+     own loading screen is done, signalled by { v:1, type:'pflx_os_reveal', appId } from the parent. Falls back after 9 s.
+     hud.js / orbit.js read window.NEXUS_HOLD_BOOT and listen for the 'nexus-reveal' event. Standalone: no hold. */
+  (function () {
+    if (window.parent === window) return;
+    var parentOrigin = '';
+    try { if (location.ancestorOrigins && location.ancestorOrigins.length) parentOrigin = location.ancestorOrigins[0]; } catch (e) {}
+    if (!parentOrigin) { try { parentOrigin = new URL(document.referrer).origin; } catch (e) {} }
+    if (ORIGINS.indexOf(parentOrigin) < 0) return;
+    window.NEXUS_HOLD_BOOT = true;
+    var done = false, timer = 0;
+    function reveal() {
+      if (done) return; done = true; clearTimeout(timer);
+      window.NEXUS_HOLD_BOOT = false;
+      try { window.dispatchEvent(new Event('nexus-reveal')); } catch (e) {}
+    }
+    timer = setTimeout(reveal, 9000);
+    window.addEventListener('message', function (ev) {
+      if (ev.source !== window.parent || ORIGINS.indexOf(ev.origin) < 0) return;
+      var d = ev.data;
+      if (d && d.v === 1 && d.type === 'pflx_os_reveal') reveal();
+    });
+  })();
 
   window.NEXUS_SKIN = { get current() { return current; }, tokens: Object.keys(MAP) };
 })();
