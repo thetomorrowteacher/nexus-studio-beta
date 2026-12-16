@@ -33,7 +33,9 @@ ctx.newProject = (...a) => { plus.data = {}; return newP(...a); };
   if (ctx.booting) return setTimeout(restore, 100);
   let p = null; try { p = JSON.parse(localStorage.getItem('nexus.autosave.v1') || 'null'); } catch (e) { p = null; }
   if (!p || !Array.isArray(p.objects)) return;
-  if (p.plus && !Object.keys(plus.data).length) plus.data = p.plus;
+  // Other modules may already have made an empty slot (workspace, …) before this runs: fill every key that is missing or
+  // still empty from the save, rather than skipping the whole restore because one key exists.
+  if (p.plus && typeof p.plus === 'object') for (const [k, v] of Object.entries(p.plus)) { const cur = plus.data[k]; if (cur == null || (typeof cur === 'object' && !Object.keys(cur).length)) plus.data[k] = v; }
   for (const d of p.objects) { const o = d.nid && ctx.byNid(d.nid); if (o) for (const k of plus.objKeys) if (d[k] != null && o.userData[k] == null) o.userData[k] = d[k]; }
   bus.emit('plus-restored');
 })();

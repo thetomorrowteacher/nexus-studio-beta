@@ -959,3 +959,30 @@ html[data-warp] :is(.ar-stage,.dz-stage,.bd-stage,.post-pic,.vd-view).nx-scan::a
 .ly-adjrow{border-top:0;padding-top:0}
 .ly-adjrow .ly-add{flex:1}
 .ly-adjrow+.ly-sec{border-top:1px solid var(--line);margin-top:2px}
+
+/* ---------- Design: the Symbols (glyphs) dialog ---------- */
+.dz-glyphs{width:min(600px,80vw);max-width:100%}
+.dz-glyphs section{margin:8px 0}
+.dz-glyphs h4{margin:0 0 4px;font-size:var(--t-xs);font-weight:600;color:var(--dim)}
+.dz-glyph-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));gap:4px}
+.dz-glyph{height:36px;font-size:20px;line-height:1;border-radius:var(--r2,8px);border:1px solid var(--line);background:var(--s2);color:var(--tx);cursor:pointer}
+.dz-glyph:hover{background:var(--s3);border-color:var(--ac)}
+.dz-glyph:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+
+/* ---------- Asset tray: ratings, keywords, search ---------- */
+#nx-tray .tr-item{display:flex;flex-direction:column;gap:4px}
+#nx-tray .tr-item .tr-pick{height:auto;flex:0 0 auto}
+#nx-tray .tr-search{height:32px;width:180px;padding:0 10px;border-radius:var(--pill);border:1px solid var(--line);background:var(--s3);color:var(--tx);font-size:var(--t-sm)}
+#nx-tray .tr-sel{height:32px;padding:0 8px;border-radius:var(--r2);border:1px solid var(--line);background:var(--s3);color:var(--tx);font-size:var(--t-sm)}
+#nx-tray .tr-search:focus-visible,#nx-tray .tr-sel:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+#nx-tray .tr-stars{display:flex;gap:0}
+#nx-tray .tr-stars button{flex:1;min-width:0;height:24px;padding:0;border:0;background:transparent;color:var(--dim);font-size:15px;line-height:1;cursor:pointer;border-radius:var(--r1,4px)}
+#nx-tray .tr-stars button.on{color:var(--warn,var(--ac))}
+#nx-tray .tr-stars button:hover{color:var(--tx)}
+#nx-tray .tr-stars button:focus-visible,#nx-tray .tr-tag:focus-visible,#nx-tray .tr-tag-add:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+#nx-tray .tr-tags{display:flex;flex-wrap:wrap;gap:3px}
+#nx-tray .tr-tag,#nx-tray .tr-tag-add{height:22px;padding:0 7px;border-radius:var(--pill);border:1px solid var(--line);background:transparent;color:var(--dim);font-size:var(--t-xs);cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nx-tray .tr-tag{background:var(--ac-soft);color:var(--tx);border-color:color-mix(in srgb,var(--ac) 45%,transparent)}
+#nx-tray .tr-tag:hover{text-decoration:line-through}
+#nx-tray .tr-tag-in{height:22px;width:100%;padding:0 6px;border-radius:var(--pill);border:1px solid var(--ac);background:var(--s3);color:var(--tx);font-size:var(--t-xs)}
+#nx-tray .tr-list{overflow-y:auto}

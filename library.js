@@ -17,7 +17,7 @@ const KINDS = [['', 'Everything'], ['image', 'Pictures'], ['audio', 'Sound'], ['
 
 export function initLibrary(ctx) {
   const { bus } = ctx;
-  const providers = {}, acceptors = {}; let uploads = [], tray = null, filter = '', open = false;
+  const providers = {}, acceptors = {}; let uploads = [], tray = null, filter = '', open = false, minStars = 0, tagPick = '', query = '';
 
   /* ---------- uploads (browser store, shared by every project on this device) ---------- */
   const idb = () => new Promise((res, rej) => { const r = indexedDB.open('nexus-media', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
@@ -88,15 +88,26 @@ export function initLibrary(ctx) {
     return h('span', { class: 'tr-kind', 'data-kind': it.kind }, { audio: 'Sound', video: 'Video', text: 'Words', image: 'Picture', palette: 'Palette' }[it.kind] || it.kind);
   }
   function drawTray() {
-    if (!tray || !open) return; const all = list(), items = filter ? all.filter(i => i.kind === filter) : all;
+    if (!tray || !open) return; const all = list(), tagSet = [...new Set(all.flatMap(i => tagsOf(i.id)))].sort(); if (tagPick && !tagSet.includes(tagPick)) tagPick = '';
+    const items = all.filter(i => (!filter || i.kind === filter) && (!minStars || starsOf(i.id) >= minStars) && (!tagPick || tagsOf(i.id).includes(tagPick)) && (!query || (i.name || '').toLowerCase().includes(query) || tagsOf(i.id).some(t => t.includes(query))));
+    // Lightroom-style culling: 1–5 stars and keywords on anything in the tray. Number keys rate the focused item; 0 clears.
+    const stars = it => { const n = starsOf(it.id); return h('span', { class: 'tr-stars', role: 'group', 'aria-label': 'Rating for ' + it.name }, [1, 2, 3, 4, 5].map(k => h('button', { type: 'button', class: k <= n ? 'on' : '', 'aria-pressed': String(k <= n), 'aria-label': k + ' star' + (k > 1 ? 's' : ''), title: k === n ? 'Clear the rating' : 'Rate ' + k + ' of 5 (or press ' + k + ')', onclick: () => setStars(it.id, k === n ? 0 : k) }, '★'))); };
+    const tagRow = it => { const t = tagsOf(it.id), add = h('button', { type: 'button', class: 'tr-tag-add', 'aria-label': 'Add a keyword to ' + it.name, title: 'Add a keyword', onclick: e => { const inp = h('input', { class: 'tr-tag-in', 'aria-label': 'New keyword for ' + it.name, maxlength: 24, placeholder: 'keyword', onkeydown: ev => { ev.stopPropagation(); if (ev.key === 'Enter') { const w = inp.value.trim(); inp.blur(); if (w) setTags(it.id, [...t, w]); else drawTray(); } else if (ev.key === 'Escape') { inp.blur(); drawTray(); } }, onblur: () => setTimeout(() => { if (inp.isConnected) drawTray(); }, 150) }); e.currentTarget.replaceWith(inp); inp.focus(); } }, '+ tag');
+      return h('span', { class: 'tr-tags' }, ...t.map(w => h('button', { type: 'button', class: 'tr-tag', 'aria-label': 'Remove keyword ' + w + ' from ' + it.name, title: 'Remove this keyword', onclick: () => setTags(it.id, t.filter(x => x !== w)) }, '#' + w)), add); };
     const file = h('input', { type: 'file', accept: 'image/*,audio/*,video/*', multiple: true, hidden: true, onchange: async e => { for (const f of e.target.files) { const kind = f.type.startsWith('image/') ? 'image' : f.type.startsWith('audio/') ? 'audio' : f.type.startsWith('video/') ? 'video' : null; if (kind) await add({ kind, name: f.name.replace(/\.[^.]+$/, ''), blob: f }); else ctx.toast(f.name + ' is not a picture, sound or video file.'); } e.target.value = ''; } });
+    const ae = document.activeElement, keep = ae && tray.contains(ae) && ae.classList.contains('tr-pick') ? ae.closest('.tr-item')?.dataset.id : null;
     tray.replaceChildren(
       h('div', { class: 'tr-head nx-head' }, h('b', null, 'Asset tray'), h('span', { class: 'tr-filter', role: 'group', 'aria-label': 'Show' }, KINDS.map(([k, l]) => h('button', { class: 'chip' + (filter === k ? ' on' : ''), 'aria-pressed': String(filter === k), onclick: () => { filter = k; drawTray(); } }, l))),
+        h('input', { type: 'search', class: 'tr-search', placeholder: 'Find by name or #tag', 'aria-label': 'Find in the tray by name or keyword', value: query, oninput: e => { query = e.target.value.trim().toLowerCase().replace(/^#/, ''); const at = e.target.selectionStart; drawTray(); const n = tray.querySelector('.tr-search'); if (n) { n.focus(); n.setSelectionRange(at, at); } } }),
+        h('select', { class: 'tr-sel', 'aria-label': 'Show by rating', onchange: e => { minStars = +e.target.value; drawTray(); } }, [[0, 'Any rating'], [1, '★ 1 and up'], [2, '★ 2 and up'], [3, '★ 3 and up'], [4, '★ 4 and up'], [5, '★ 5 only']].map(([v, l]) => h('option', { value: v, selected: minStars === v }, l))),
+        tagSet.length ? h('select', { class: 'tr-sel', 'aria-label': 'Show one keyword', onchange: e => { tagPick = e.target.value; drawTray(); } }, h('option', { value: '' }, 'Any keyword'), tagSet.map(w => h('option', { value: w, selected: tagPick === w }, '#' + w))) : null,
         h('span', { class: 'nx-readout' }, h('b', null, 'ITEMS'), h('span', null, String(items.length))), file, h('button', { onclick: () => file.click(), title: 'Add a picture, sound or video from this device' }, 'Upload'), h('button', { class: 'tr-x', 'aria-label': 'Close the asset tray', title: 'Close (Shift+A)', onclick: () => toggleTray(false) }, 'Close')),
       h('div', { class: 'tr-list', role: 'list' }, items.length ? items.map(it => h('div', { class: 'tr-item', role: 'listitem', draggable: 'true', title: it.name + ' · from ' + (it.from === 'upload' ? 'your uploads' : studioName(it.from)) + '. Drag onto a studio, or click for Send to.',
-        ondragstart: e => { e.dataTransfer.setData('text/nexus-lib', it.id); e.dataTransfer.setData('text/plain', it.name); e.dataTransfer.effectAllowed = 'copy'; } },
-        h('button', { class: 'tr-pick', 'aria-label': it.name + ', from ' + (it.from === 'upload' ? 'uploads' : studioName(it.from)) + '. Send to…', onclick: e => { const t = targets(it), rows = t.map(x => ({ label: 'Send to ' + x.label, run: () => send(it, x.studio) })); if (!rows.length) rows.push({ label: 'No studio can take this yet', disabled: true }); if (it.removable) rows.push('-', { label: 'Remove this upload', run: () => removeUpload(it.id) }); popMenu(e.currentTarget, rows); } }, thumbNode(it), h('span', { class: 'tr-name' }, it.name), h('small', null, it.from === 'upload' ? 'Upload' : studioName(it.from)))))
-        : h('p', { class: 'tr-empty nx-empty' }, filter ? 'Nothing of this kind yet.' : 'Nothing to reuse yet. Draw in Art, lay out a Design page, make a beat or upload a file, and it will show up here for every studio.')));
+        ondragstart: e => { e.dataTransfer.setData('text/nexus-lib', it.id); e.dataTransfer.setData('text/plain', it.name); e.dataTransfer.effectAllowed = 'copy'; },
+        onkeydown: e => { if (/^[0-5]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && e.target.tagName !== 'INPUT') { e.preventDefault(); e.stopPropagation(); setStars(it.id, +e.key); } }, 'data-id': it.id },
+        h('button', { class: 'tr-pick', 'aria-label': it.name + ', from ' + (it.from === 'upload' ? 'uploads' : studioName(it.from)) + '. Send to…', onclick: e => { const t = targets(it), rows = t.map(x => ({ label: 'Send to ' + x.label, run: () => send(it, x.studio) })); if (!rows.length) rows.push({ label: 'No studio can take this yet', disabled: true }); if (it.removable) rows.push('-', { label: 'Remove this upload', run: () => removeUpload(it.id) }); popMenu(e.currentTarget, rows); } }, thumbNode(it), h('span', { class: 'tr-name' }, it.name), h('small', null, it.from === 'upload' ? 'Upload' : studioName(it.from))), stars(it), tagRow(it)))
+        : h('p', { class: 'tr-empty nx-empty' }, filter || minStars || tagPick || query ? 'Nothing matches. Try another rating, keyword or kind.' : 'Nothing to reuse yet. Draw in Art, lay out a Design page, make a beat or upload a file, and it will show up here for every studio.')));
+    if (keep) { const b = [...tray.querySelectorAll('.tr-item')].find(x => x.dataset.id === keep); b && b.querySelector('.tr-pick')?.focus({ preventScroll: true }); }
   }
   function toggleTray(on) {
     if (!tray) { tray = document.getElementById('nx-tray') || document.body.appendChild(h('div', { id: 'nx-tray', hidden: true })); tray.classList.add('nx-dock'); tray.setAttribute('role', 'region'); tray.setAttribute('aria-label', 'Asset tray'); }
@@ -115,7 +126,10 @@ export function initLibrary(ctx) {
   const tagStore = () => { const d = ctx.plus && ctx.plus.data; if (!d) return {}; if (!d.libTags || typeof d.libTags !== 'object') d.libTags = {}; return d.libTags; };
   const setTags = (id, tags) => { if (!find(id) || !Array.isArray(tags)) return { ok: false }; const t = [...new Set(tags.map(x => String(x == null ? '' : x).slice(0, 24).trim().toLowerCase()).filter(Boolean))].slice(0, 8); const st = tagStore(); if (t.length) st[id] = t; else delete st[id]; bus.emit('changed'); changed(); return { ok: true, tags: t }; };
   const tagsOf = id => (tagStore()[id] || []).slice();
-  ctx.library = { setTags, tagsOf, list, find, targets, send, add, removeUpload, toCanvas, toBlob, toDataURL, toText, sendMenu, toggleTray, isOpen: () => open,
+  const rateStore = () => { const d = ctx.plus && ctx.plus.data; if (!d) return {}; if (!d.libRate || typeof d.libRate !== 'object') d.libRate = {}; return d.libRate; };
+  const starsOf = id => { const n = rateStore()[id]; return Number.isInteger(n) && n > 0 && n <= 5 ? n : 0; };
+  const setStars = (id, n) => { if (!find(id)) return { ok: false }; n = Math.max(0, Math.min(5, Math.round(+n) || 0)); const st = rateStore(); if (n) st[id] = n; else delete st[id]; bus.emit('changed'); if (open) drawTray(); return { ok: true, stars: n }; };
+  ctx.library = { setTags, tagsOf, setStars, starsOf, list, find, targets, send, add, removeUpload, toCanvas, toBlob, toDataURL, toText, sendMenu, toggleTray, isOpen: () => open,
     provide(id, fn) { providers[id] = fn; changed(); }, accept(id, a) { if (a && Array.isArray(a.kinds) && typeof a.take === 'function') acceptors[id] = a; } };
 
   if (!document.getElementById('nx-lib-style')) document.head.append(h('style', { id: 'nx-lib-style', textContent: CSS }));
