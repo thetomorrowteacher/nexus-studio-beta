@@ -184,13 +184,16 @@ export function initHud(ctx) {
     const play = first && !calm() && !navigator.webdriver, t0 = performance.now();
     const on = (i, txt) => { const li = lines[i]; if (!li) return; if (txt) li.lastChild.textContent = txt; li.classList.add('on'); };
     const end = () => { if (!splash) return; splash.classList.add('out'); setTimeout(() => splash.remove(), play ? 260 : 0); B.classList.add('nx-booted'); };
-    if (splash) { if (!play) splash.classList.add('quick'); on(0);
+    // Inside PFLX the hosted bridge holds the boot (window.NEXUS_HOLD_BOOT) until PFLX's own loading screen is done: nothing ticks
+    // until 'nexus-reveal' or the flag clears (the bridge clears it after 9 s at most). The 12 s cap still ends the splash.
+    const afterReveal = fn => { let done = false; const go = () => { if (done) return; done = true; removeEventListener('nexus-reveal', go); clearInterval(iv); fn(); }; if (!window.NEXUS_HOLD_BOOT) return fn(); addEventListener('nexus-reveal', go); const iv = setInterval(() => { if (!window.NEXUS_HOLD_BOOT) go(); }, 100); };
+    if (splash) { if (!play) splash.classList.add('quick'); afterReveal(() => { on(0);
       const wait = setInterval(() => { if (ctx.booting !== false && performance.now() - t0 < 12000) return; clearInterval(wait);
         if (!play) return end(); on(1);
         const copilot = ok => { on(2, ok ? 'Copilot ready' : 'Copilot offline'); setTimeout(end, 320); };
         let said = false; const say = ok => { if (!said) { said = true; copilot(ok); } };
         setTimeout(() => { Promise.resolve(ctx.ai && ctx.ai.ready).then(r => say(!!(r && r.sample)), () => say(false)); setTimeout(() => say(B.classList.contains('ai-on')), 260); }, 200);
-      }, 80); } else B.classList.add('nx-booted'); }
+      }, 80); }); } else B.classList.add('nx-booted'); }
 
   /* ---------- floating toolbars (O3): one tool rail you can drag and dock, a bar above the selection, a quick wheel ----------
      All three read C's tool registry (ctx.tools) and do nothing without it. They never sit over a pointer that is drawing,

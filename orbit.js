@@ -282,9 +282,11 @@ const isWorld = () => !B.dataset.page || B.dataset.page === 'world';
   if (home) new MutationObserver(() => { if (!on()) return; const col = home.querySelector('.hp-col'); if (col && !col.querySelector('.orb-home')) col.prepend(dialModule()); }).observe(home, { childList: true });
 
   /* ---------- power-on, once per session ---------- */
-  let booted = false; try { booted = sessionStorage.getItem('nexus.orbit.on') === '1'; sessionStorage.setItem('nexus.orbit.on', '1'); } catch (e) { booted = true; }
+  // inside PFLX it waits for the reveal (see hud.js); the once-per-session mark is only spent when it actually runs
+  const afterReveal = fn => { let done = false; const go = () => { if (done) return; done = true; removeEventListener('nexus-reveal', go); clearInterval(iv); fn(); }; if (!window.NEXUS_HOLD_BOOT) return fn(); addEventListener('nexus-reveal', go); const iv = setInterval(() => { if (!window.NEXUS_HOLD_BOOT) go(); }, 100); };
+  afterReveal(() => { let booted = false; try { booted = sessionStorage.getItem('nexus.orbit.on') === '1'; sessionStorage.setItem('nexus.orbit.on', '1'); } catch (e) { booted = true; }
   if (!booted && on() && !calm()) { H.classList.add('orb-power'); const stop = () => { H.classList.remove('orb-power'); removeEventListener('pointerdown', stop, true); removeEventListener('keydown', stop, true); };
-    addEventListener('pointerdown', stop, true); addEventListener('keydown', stop, true); setTimeout(stop, 1150); }
+    addEventListener('pointerdown', stop, true); addEventListener('keydown', stop, true); setTimeout(stop, 1150); } });
 
   bus.on('studio', () => { setTimeout(() => { layout(); compact(); }, 80); arcs.classList.remove('in'); void arcs.offsetWidth; arcs.classList.add('in'); });
   bus.on('mode', () => setTimeout(layout, 60));
