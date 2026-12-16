@@ -938,3 +938,24 @@ html[data-warp][data-theme="light"] :is(.ar-stage,.dz-stage,.bd-stage,.post-pic)
 html.orb-grey[data-warp] #art .ar-stage{background:color-mix(in srgb,black 50%,white)}
 html[data-warp] #script .sc-page{background:white;color:color-mix(in srgb,black 93%,white)}
 html[data-warp] :is(.ar-stage,.dz-stage,.bd-stage,.post-pic,.vd-view).nx-scan::after{display:none}
+
+/* ---------- Art: masks, live effects and adjustment layers in the Layers panel (Classic and Orbit) ---------- */
+.ly-sec{display:flex;flex-direction:column;gap:5px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.ly-sec-t{font-size:var(--t-xs);font-weight:600;color:var(--dim);letter-spacing:.02em}
+.ly-chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.ly-chip{font-size:var(--t-xs);padding:3px 9px;border-radius:var(--pill,999px);border:1px solid var(--line);background:var(--s2);color:var(--tx);cursor:pointer}
+.ly-chip:hover{background:var(--s3)}
+.ly-chip.on{background:var(--ac-soft);border-color:var(--ac)}
+.ly-chip:focus-visible,.ly-add:focus-visible,.ly-fxrow input:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+.ly-add{flex:1 1 110px;min-width:0;font-size:var(--t-xs)}
+.ly-fx{display:flex;flex-direction:column;gap:1px}
+.ly-fxrow{display:flex;align-items:center;gap:6px;font-size:var(--t-xs);min-height:26px}
+.ly-fxname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx)}
+.ly-fxrow .fp-ib{width:24px;height:24px}
+.ly-note{margin:0;font-size:var(--t-xs);line-height:1.35;color:var(--dim)}
+.ly-mth{flex:none;width:32px;height:18px;border-radius:3px;border:1px solid var(--line2)}
+.ly-mth.on{outline:2px solid var(--ac);outline-offset:1px}
+.ly-badge{flex:none;font-style:normal;font-size:10px;line-height:16px;font-family:var(--f-mono);padding:0 4px;border-radius:4px;background:var(--ac-soft);color:var(--tx)}
+.ly-adjrow{border-top:0;padding-top:0}
+.ly-adjrow .ly-add{flex:1}
+.ly-adjrow+.ly-sec{border-top:1px solid var(--line);margin-top:2px}

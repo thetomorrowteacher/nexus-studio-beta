@@ -4,7 +4,7 @@
 import { h } from './ui.js';
 import { askConfirm, askPrompt, toolTail } from './commands.js';
 import { BRUSHES, BLENDS, loadBrushes, saveBrush, stroke, preview, floating, ic } from './paint.js';
-import { wandMask, maskToPolys, backdropMask, smartMask, applyAlpha, heal, ADJUST, FILTERS, transformCanvas, copyOf } from './imagetools.js';
+import { wandMask, maskToPolys, backdropMask, smartMask, applyAlpha, heal, ADJUST, FILTERS, transformCanvas, copyOf, patchFill, softProof } from './imagetools.js';
 
 let W = 1280, H = 720;
 const MAXSIDE = 4096, MAXAREA = 4096 * 4096;
@@ -81,18 +81,40 @@ export function initArt(ctx) {
   let layers = [], li = 0;
   const blank = () => ({ frames: [{ id: uid(), png: null, shapes: [], layers: null }], cur: 0, fps: 8 });
   const F = () => A.frames[A.cur], L = () => layers[li];
-  const mkLayer = (meta = {}) => { const c = document.createElement('canvas'); c.width = W; c.height = H; return { id: meta.id || uid(), name: meta.name || 'Layer ' + (layers.length + 1), op: meta.op ?? 1, vis: meta.vis ?? true, blend: meta.blend || 'source-over', lock: !!meta.lock, c, g: c.getContext('2d', { willReadFrequently: true }), dirty: false }; };
-  function flatten(c = fg) { c.clearRect(0, 0, W, H); layers.forEach(l => { if (!l.vis) return; c.globalAlpha = l.op; c.globalCompositeOperation = l.blend; c.drawImage(l.c, 0, 0); }); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; return c.canvas; }
+  const mkLayer = (meta = {}) => { const c = document.createElement('canvas'); c.width = W; c.height = H; return { id: meta.id || uid(), name: meta.name || 'Layer ' + (layers.length + 1), op: meta.op ?? 1, vis: meta.vis ?? true, blend: meta.blend || 'source-over', lock: !!meta.lock, c, g: c.getContext('2d', { willReadFrequently: true }), dirty: false, fx: meta.fx ? JSON.parse(JSON.stringify(meta.fx)) : [], adj: meta.adj ? JSON.parse(JSON.stringify(meta.adj)) : null, mk: null, mg: null, med: false }; };
+  /* ---------- non-destructive layers (Photoshop's masks, adjustment layers and live filters) ----------
+     A mask hides parts of a layer without erasing them: the Brush shows, the Eraser hides. While "Paint on mask" is on, the
+     layer's mask and pixels swap places, so every brush and selection tool works on the mask without knowing it.
+     Live effects are adjustments or filters kept as settings on the layer, worked out again when the layer changes. */
+  const pixC = l => l.med ? l.mk : l.c, maskC = l => l.med ? l.c : l.mk;
+  const swapMask = l => { [l.c, l.mk] = [l.mk, l.c]; [l.g, l.mg] = [l.mg, l.g]; l.med = !l.med; };
+  const mkMask = (l, fill = true) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); if (fill) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); } if (l.med) swapMask(l); l.mk = c; l.mg = g; return l; };
+  const FXDEFS = [...ADJUST, ...FILTERS], fxDef = id => FXDEFS.find(d => d.id === id);
+  let gen = 0;
+  function layerSrc(l, live) {
+    const ed = live || l.c, P = l.med ? l.mk : ed, M = l.med ? ed : l.mk, fx = live ? [] : (l.fx || []).filter(f => f.on !== false && fxDef(f.id));
+    if (!M && !fx.length) return P;
+    const key = gen + '|' + W + 'x' + H + '|' + JSON.stringify(fx) + '|' + (M ? 1 : 0) + (l.med ? 1 : 0);
+    if (!live && l._k === key && l._o) return l._o;
+    let out = P; if (M) { out = document.createElement('canvas'); out.width = W; out.height = H; const g = out.getContext('2d'); g.drawImage(P, 0, 0); g.globalCompositeOperation = 'destination-in'; g.drawImage(M, 0, 0); }
+    for (const f of fx) { try { out = fxDef(f.id).run(out, f.o, f.col || color); } catch (e) { /* a bad setting skips that effect */ } }
+    if (!live) { l._k = key; l._o = out; } return out; }
+  function adjOnto(c, l, live) { const d = fxDef(l.adj.id); if (!d) return; const M = l.med ? (live || l.c) : l.mk, now = Date.now();
+    let out; if (drag && l._ao && now - (l._at || 0) < 90) out = l._ao; else { out = d.run(c.canvas, l.adj.o, color); if (M) { const g = out.getContext('2d'); g.globalCompositeOperation = 'destination-in'; g.drawImage(M, 0, 0); g.globalCompositeOperation = 'source-over'; } l._ao = out; l._at = now; }
+    c.save(); c.globalAlpha = l.op; c.globalCompositeOperation = 'source-over'; c.drawImage(out, 0, 0); c.restore(); }
+  function composeLayers(c, live) { layers.forEach((l, i) => { if (!l.vis) return; const lv = i === li ? live : null; if (l.adj) return adjOnto(c, l, lv);
+      c.globalAlpha = l.op; c.globalCompositeOperation = l.blend; c.drawImage(layerSrc(l, lv), 0, 0); }); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+  function flatten(c = fg) { c.clearRect(0, 0, W, H); composeLayers(c, null); return c.canvas; }
   let pend = null;                                                    // a frame whose saved layers are still loading: do not save over them yet
-  function saveFrame() { if (pend === F()) return; const f = F(); layers.forEach(l => { if (l.dirty || !l.png) { l.png = l.c.toDataURL('image/png'); l.dirty = false; } });
-    f.layers = layers.map(l => ({ id: l.id, name: l.name, op: l.op, vis: l.vis, blend: l.blend, lock: l.lock, png: l.png })); f.al = li; f.png = flatten().toDataURL('image/png'); }
-  const keep = () => { L().dirty = true; saveFrame(); ctx.project.art = A; bus.emit('changed'); strip(); layerList(); };
+  function saveFrame() { if (pend === F()) return; const f = F(); layers.forEach(l => { if (l.dirty || !l.png) { l.png = pixC(l).toDataURL('image/png'); const M = maskC(l); l.mpng = M ? M.toDataURL('image/png') : null; l.dirty = false; } });
+    f.layers = layers.map(l => { const m = { id: l.id, name: l.name, op: l.op, vis: l.vis, blend: l.blend, lock: l.lock, png: l.png }; if (l.mpng) m.mpng = l.mpng; if (l.fx && l.fx.length) m.fx = JSON.parse(JSON.stringify(l.fx)); if (l.adj) m.adj = JSON.parse(JSON.stringify(l.adj)); return m; }); f.al = li; f.png = flatten().toDataURL('image/png'); }
+  const keep = () => { gen++; L().dirty = true; saveFrame(); ctx.project.art = A; bus.emit('changed'); strip(); layerList(); };
   const keepNow = () => saveFrame();
   let redoS = [], redoWas = [];
-  const cap = () => ({ cur: A.cur, fid: F().id, lid: L().id, img: L().g.getImageData(0, 0, W, H), shapes: JSON.stringify(F().shapes), msel: msel && JSON.stringify(msel) });
-  const capAll = () => ({ cur: A.cur, fid: F().id, all: layers.map(l => ({ id: l.id, name: l.name, op: l.op, vis: l.vis, blend: l.blend, lock: l.lock, img: l.g.getImageData(0, 0, W, H) })), li, shapes: JSON.stringify(F().shapes) });
-  const put = u => { if (u.all) { layers = u.all.map(m => { const l = mkLayer(m); l.g.putImageData(m.img, 0, 0); l.dirty = true; return l; }); li = Math.min(u.li, layers.length - 1); }
-    else { const i = layers.findIndex(l => l.id === u.lid); if (i >= 0) { layers[i].g.putImageData(u.img, 0, 0); layers[i].dirty = true; li = i; } msel = u.msel ? JSON.parse(u.msel) : null; }
+  const cap = () => ({ cur: A.cur, fid: F().id, lid: L().id, med: L().med, img: L().g.getImageData(0, 0, W, H), shapes: JSON.stringify(F().shapes), msel: msel && JSON.stringify(msel) });
+  const capAll = () => ({ cur: A.cur, fid: F().id, all: layers.map(l => ({ id: l.id, name: l.name, op: l.op, vis: l.vis, blend: l.blend, lock: l.lock, fx: l.fx, adj: l.adj, img: pixC(l).getContext('2d').getImageData(0, 0, W, H), mimg: maskC(l) ? maskC(l).getContext('2d').getImageData(0, 0, W, H) : null })), li, shapes: JSON.stringify(F().shapes) });
+  const put = u => { gen++; if (u.all) { layers = u.all.map(m => { const l = mkLayer(m); l.g.putImageData(m.img, 0, 0); if (m.mimg) { mkMask(l, false); l.mg.putImageData(m.mimg, 0, 0); } l.dirty = true; return l; }); li = Math.min(u.li, layers.length - 1); }
+    else { const i = layers.findIndex(l => l.id === u.lid); if (i >= 0) { const l = layers[i], g = u.med === undefined || !!u.med === !!l.med ? l.g : l.mg; if (g) g.putImageData(u.img, 0, 0); l.dirty = true; li = i; } msel = u.msel ? JSON.parse(u.msel) : null; }
     F().shapes = JSON.parse(u.shapes); sel = null; };
   // Frame steps (add, copy, move, delete) are undo entries too: a copy of the frame list. Frames keep their pixels as strings, so the copy is cheap.
   const cloneFrames = fr => fr.map(f => ({ ...f, shapes: JSON.parse(JSON.stringify(f.shapes || [])), layers: f.layers ? f.layers.map(m => ({ ...m })) : null }));
@@ -122,9 +144,10 @@ export function initArt(ctx) {
   function show(i) {
     A.cur = Math.max(0, Math.min(A.frames.length - 1, i)); sel = null; msel = null; const f = F(); pend = null;
     const metas = f.layers && f.layers.length ? f.layers : [{ name: 'Layer 1', png: f.png }];
-    layers = metas.map(m => { const l = mkLayer(m); l.png = m.png || null; return l; }); li = Math.min(f.al || 0, layers.length - 1);
-    let waiting = layers.filter(l => l.png).length; if (waiting) pend = f;
-    layers.forEach(l => { if (!l.png) return; const im = new Image(); im.onload = () => { if (F() === f) { l.g.drawImage(im, 0, 0); draw(); layerList(); } if (--waiting === 0 && pend === f) pend = null; }; im.onerror = () => { if (--waiting === 0 && pend === f) pend = null; }; im.src = l.png; });
+    gen++; layers = metas.map(m => { const l = mkLayer(m); l.png = m.png || null; l.mpng = m.mpng || null; if (l.mpng) mkMask(l, false); return l; }); li = Math.min(f.al || 0, layers.length - 1);
+    let waiting = layers.filter(l => l.png).length + layers.filter(l => l.mpng).length; if (waiting) pend = f;
+    const onto = (l, src, g) => { const im = new Image(); im.onload = () => { if (F() === f) { g().drawImage(im, 0, 0); gen++; draw(); layerList(); } if (--waiting === 0 && pend === f) pend = null; }; im.onerror = () => { if (--waiting === 0 && pend === f) pend = null; }; im.src = src; };
+    layers.forEach(l => { if (l.png) onto(l, l.png, () => pixC(l).getContext('2d')); if (l.mpng) onto(l, l.mpng, () => maskC(l).getContext('2d')); });
     const prev = A.frames[A.cur - 1], gi = A.cur; ghostFor = -1; ghost.onload = null;   // a ghost still loading for another frame must not land on this one (undo right after adding frames)
     if (prev && prev.png) { ghost.onload = () => { if (A.cur !== gi || A.frames[gi - 1] !== prev) return; ghostFor = gi; draw(); }; ghost.src = prev.png; }
     draw(); strip(); layerList();
@@ -154,7 +177,7 @@ export function initArt(ctx) {
     const redo = src => new Promise(r => { if (!src) return r(null); const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = nw; c.height = nh; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, ox, oy, ow * k, oh * k); r(c.toDataURL('image/png')); }; im.onerror = () => r(null); im.src = src; });
     ctx.toast('Changing the page size…');
     for (const f of A.frames) { if (!f.layers || !f.layers.length) f.layers = [{ id: uid(), name: 'Layer 1', op: 1, vis: true, blend: 'source-over', lock: false, png: f.png }];
-      for (const m of f.layers) m.png = await redo(m.png); f.png = await redo(f.png); f.shapes.forEach(s => mapShape(s, k, ox, oy)); }
+      for (const m of f.layers) { m.png = await redo(m.png); if (m.mpng) m.mpng = await redo(m.mpng); } f.png = await redo(f.png); f.shapes.forEach(s => mapShape(s, k, ox, oy)); }
     A.w = nw; A.h = nh; setDims(); undo = []; redoS = []; show(A.cur); bar(); ctx.project.art = A; bus.emit('changed'); }
   function pageDialog(isNew) {
     let unit = 'px', dpi = 150, pw = W, ph = H, how = 'scale', ax = .5, ay = .5, bg = bgOf(), g2 = guide, cat = 0, picked = null;
@@ -219,18 +242,22 @@ export function initArt(ctx) {
   const commitOp = b => b.kind === 'erase' ? 'destination-out' : L().lock ? 'source-atop' : b.comp || 'source-over';
   function applySheet(g, b) { g.save(); clipSel(g); g.globalAlpha = b.opacity; g.globalCompositeOperation = commitOp(b); g.drawImage(sheet, 0, 0); g.restore(); }
 
+  // While painting a mask, the hidden parts show a red tint (Photoshop's quick-mask colour), so you can see what is masked.
+  let ovC = null; function maskOver(m) { if (!ovC || ovC.width !== W || ovC.height !== H) { ovC = document.createElement('canvas'); ovC.width = W; ovC.height = H; } const g = ovC.getContext('2d'); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(229,72,77,.38)'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'destination-out'; g.drawImage(m, 0, 0); g.globalCompositeOperation = 'source-over'; return ovC; }
+  let proof = 0, proofOut = 0;                                          // print preview: 0 off, 1 on, 2 on with gamut warning
   function draw() {
     vg.clearRect(0, 0, W, H); paintBg(vg, true);
     if (onion && ghostFor === A.cur && A.frames[A.cur - 1] && !playing) { vg.globalAlpha = .22; vg.drawImage(ghost, 0, 0); shapes(vg, A.frames[A.cur - 1].shapes || []); vg.globalAlpha = 1; }
-    layers.forEach((l, i) => { if (!l.vis) return; let src = l.c;
-      if (i === li && drag && (drag.st && drag.sheet || drag.float || drag.grad)) { tg.clearRect(0, 0, W, H); tg.drawImage(l.c, 0, 0);
-        if (drag.st && drag.sheet) applySheet(tg, drag.b);
-        if (drag.float) tg.drawImage(drag.float, drag.dx, drag.dy);
-        if (drag.grad) fillGradient(tg, drag.o, drag.grad);
-        src = tmp; }
-      vg.globalAlpha = l.op; vg.globalCompositeOperation = l.blend; vg.drawImage(src, 0, 0); });
-    vg.globalAlpha = 1; vg.globalCompositeOperation = 'source-over';
+    let live = null; const lc = L();
+    if (lc && drag && (drag.st && drag.sheet || drag.float || drag.grad)) { tg.clearRect(0, 0, W, H); tg.drawImage(lc.c, 0, 0);
+      if (drag.st && drag.sheet) applySheet(tg, drag.b);
+      if (drag.float) tg.drawImage(drag.float, drag.dx, drag.dy);
+      if (drag.grad) fillGradient(tg, drag.o, drag.grad);
+      live = tmp; }
+    composeLayers(vg, live);
+    if (lc && lc.med && !playing) { const ov = maskOver(live || lc.c); vg.drawImage(ov, 0, 0); }
     shapes(vg, F().shapes);
+    if (proof && !drag) { const im = vg.getImageData(0, 0, W, H); proofOut = softProof(im.data, proof === 2); vg.putImageData(im, 0, 0); }
     if (drag && drag.temp) shapes(vg, [drag.temp]);
     if (poly) { vg.strokeStyle = color; vg.lineWidth = 3; vg.beginPath(); poly.forEach((p, i) => i ? vg.lineTo(p[0], p[1]) : vg.moveTo(p[0], p[1])); vg.stroke(); }
     const ants = p => { vg.save(); vg.lineWidth = 1.5; vg.setLineDash([7, 5]); vg.strokeStyle = '#000'; vg.stroke(p); vg.lineDashOffset = 6; vg.strokeStyle = '#fff'; vg.stroke(p); vg.restore(); };
@@ -341,12 +368,19 @@ export function initArt(ctx) {
   const deselect = () => { msel = null; bar(); draw(); };
   const invertSel = () => { if (!msel) return selectAll(); msel.inv = !msel.inv; draw(); };
   const clearSel = () => { snap(); const g = L().g; g.save(); clipSel(g); g.clearRect(0, 0, W, H); g.restore(); keep(); draw(); };
+  // Content-aware fill: the selection is filled from what is around it (Photoshop's content-aware fill, done without AI).
+  function patchSel() { if (!msel) return ctx.toast('Select the part to remove first: Lasso round it, then press Patch.'); if (L().adj) return ctx.toast('Pick a picture layer: an adjustment layer has no pixels.'); snap();
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fill(selPath(), 'evenodd'); const a = g.getImageData(0, 0, W, H).data, hole = new Uint8Array(W * H); let n = 0; for (let i = 0; i < hole.length; i++) if (a[i * 4 + 3] > 100) { hole[i] = 1; n++; }
+    if (n > W * H * .4) { undo.pop(); return ctx.toast('That selection is too big to patch. Select a smaller area.'); }
+    patchFill(L().c, hole); msel = null; keep(); draw(); bar(); ctx.toast('Patched from the area around it. Fix any repeat with the Clone stamp (S).'); }
   const fillSel = () => { snap(); const g = L().g; g.save(); clipSel(g); g.fillStyle = color; if (L().lock) g.globalCompositeOperation = 'source-atop'; g.fillRect(0, 0, W, H); g.restore(); keep(); draw(); };
   const MAXL = 16;
-  function addLayer(copyFrom) { if (layers.length >= MAXL) return ctx.toast('A frame can have up to ' + MAXL + ' layers.'); snapAll(); const l = mkLayer(copyFrom ? { name: copyFrom.name + ' copy', op: copyFrom.op, blend: copyFrom.blend } : {}); if (copyFrom) l.g.drawImage(copyFrom.c, 0, 0); l.dirty = true; layers.splice(li + 1, 0, l); li++; keep(); draw(); bar(); }
-  function copySelToLayer() { if (layers.length >= MAXL) return; snapAll(); const l = mkLayer({ name: 'Selection' }); l.g.save(); clipSel(l.g); l.g.drawImage(L().c, 0, 0); l.g.restore(); l.dirty = true; layers.splice(li + 1, 0, l); li++; msel = null; tool = 'pmove'; keep(); draw(); bar(); }
+  function addLayer(copyFrom) { if (layers.length >= MAXL) return ctx.toast('A frame can have up to ' + MAXL + ' layers.'); snapAll(); const l = mkLayer(copyFrom ? { name: copyFrom.name + ' copy', op: copyFrom.op, blend: copyFrom.blend, fx: copyFrom.fx, adj: copyFrom.adj } : {}); if (copyFrom) { l.g.drawImage(pixC(copyFrom), 0, 0); if (maskC(copyFrom)) { mkMask(l, false); l.mg.drawImage(maskC(copyFrom), 0, 0); } } l.dirty = true; layers.splice(li + 1, 0, l); li++; keep(); draw(); bar(); }
+  function copySelToLayer() { if (layers.length >= MAXL) return; snapAll(); const l = mkLayer({ name: 'Selection' }); l.g.save(); clipSel(l.g); l.g.drawImage(pixC(L()), 0, 0); l.g.restore(); l.dirty = true; layers.splice(li + 1, 0, l); li++; msel = null; tool = 'pmove'; keep(); draw(); bar(); }
   function delLayer() { if (layers.length < 2) return ctx.toast('A frame needs at least one layer.'); snapAll(); layers.splice(li, 1); li = Math.max(0, li - 1); keep(); draw(); bar(); ctx.toast('Layer deleted.', { ms: 6000, action: { label: 'Undo', fn: doUndo } }); }
-  function mergeDown() { if (li === 0) return ctx.toast('There is no layer below this one.'); snapAll(); const a = layers[li], b = layers[li - 1]; b.g.save(); b.g.globalAlpha = a.op; b.g.globalCompositeOperation = a.blend; b.g.drawImage(a.c, 0, 0); b.g.restore(); b.dirty = true; layers.splice(li, 1); li--; keep(); draw(); bar(); }
+  function mergeDown() { if (li === 0) return ctx.toast('There is no layer below this one.'); snapAll(); const a = layers[li], b = layers[li - 1], bg = pixC(b).getContext('2d');
+    if (a.adj) { const d = fxDef(a.adj.id); if (d) { let out = d.run(pixC(b), a.adj.o, color); const M = maskC(a); if (M) { const g = out.getContext('2d'); g.globalCompositeOperation = 'destination-in'; g.drawImage(M, 0, 0); } bg.save(); bg.globalAlpha = a.op; bg.globalCompositeOperation = 'source-atop'; bg.drawImage(out, 0, 0); bg.restore(); } }
+    else { bg.save(); bg.globalAlpha = a.op; bg.globalCompositeOperation = a.blend; bg.drawImage(layerSrc(a), 0, 0); bg.restore(); } b.dirty = true; layers.splice(li, 1); li--; keep(); draw(); bar(); }
   /* ---------- selections from masks (magic wand, quick selection, add and take away) ---------- */
   const ellPoly = (x0, y0, x1, y1) => { const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = Math.abs(x1 - x0) / 2, ry = Math.abs(y1 - y0) / 2, q = []; for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2; q.push(+(cx + Math.cos(a) * rx).toFixed(1), +(cy + Math.sin(a) * ry).toFixed(1)); } return q; };
   function polyMask(polys, inv) { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), p = new Path2D(); if (inv) p.rect(-2, -2, W + 4, H + 4); polys.forEach(q => { p.moveTo(q[0], q[1]); for (let i = 2; i < q.length; i += 2) p.lineTo(q[i], q[i + 1]); p.closePath(); }); g.fill(p, 'evenodd');
@@ -433,7 +467,8 @@ export function initArt(ctx) {
   }
   function toggleBare() { bare = !bare; root.classList.toggle('ar-bare', bare); ctx.toast(bare ? 'Interface hidden. Press Tab or tap with four fingers to bring it back.' : 'Interface back.'); }
   function imageMenu(v) { if (v === 'place') fileIn.click(); else if (v === 'removebg') bgDialog(false); else if (v === 'subject') bgDialog(true); else if (v === 'cropsel') cropToSel(); else if (v === 'page') pageDialog(false);
-    else if (v === 'fliph') quickXf({ fh: 1 }); else if (v === 'flipv') quickXf({ fv: 1 }); else if (v === 'rotr') quickXf({ r: 90 }); else if (v === 'rotl') quickXf({ r: -90 }); else if (v === 'xf') liveDialog(TRANSFORM, { float: true }); else if (v === 'full') toggleBare(); else if (v === 'trace') traceDialog(); }
+    else if (v === 'fliph') quickXf({ fh: 1 }); else if (v === 'flipv') quickXf({ fv: 1 }); else if (v === 'rotr') quickXf({ r: 90 }); else if (v === 'rotl') quickXf({ r: -90 }); else if (v === 'xf') liveDialog(TRANSFORM, { float: true }); else if (v === 'full') toggleBare(); else if (v === 'trace') traceDialog();
+    else if (v === 'proof' || v === 'proofw') { const want = v === 'proof' ? 1 : 2; proof = proof === want ? 0 : want; draw(); bar(); if (proof) ctx.toast(proof === 2 ? (proofOut ? 'Grey marks colours that print noticeably duller (' + Math.round(proofOut / (W * H) * 100) + '% of the page).' : 'Every colour here prints close to how it looks.') + ' This is a guide: the printer makes the real CMYK version.' : 'Print preview off.', { ms: 7000 }); } }
   function moveLayer(d) { const j = li + d; if (j < 0 || j >= layers.length) return; snapAll(); [layers[li], layers[j]] = [layers[j], layers[li]]; li = j; keep(); draw(); bar(); }
 
   /* ---------- frames and animation ---------- */
@@ -462,6 +497,25 @@ export function initArt(ctx) {
   /* ---------- out to the other studios ---------- */
   const dl = (blob, name) => ctx.download(name, blob);
   const name = () => $('proj-name').value || 'drawing';
+  // Print PDF with bleed and crop marks, the way a print shop wants it. The picture goes in as RGB: the shop's own software
+  // makes the CMYK plates, and Image > Print preview shows roughly how the colours will come out.
+  function printDialog() { keepNow(); let dpi = 300, bleed = 3, marks = true;
+    const info = h('p', { class: 'hint', 'aria-live': 'polite' }), upd = () => { const wi = W / dpi, hi = H / dpi; info.textContent = 'Trim size ' + Math.round(wi * 25.4) + ' × ' + Math.round(hi * 25.4) + ' mm (' + wi.toFixed(2) + ' × ' + hi.toFixed(2) + ' in).' + (bleed ? ' The edges of the picture carry on ' + bleed + ' mm past the trim, so no white shows after cutting.' : '') + (dpi === 300 && Math.min(W, H) < 900 ? ' At 300 dpi this prints small: make the page bigger for a poster.' : ''); };
+    const sel = (label, opts, v, set) => h('label', { class: 'vd-row' }, h('span', null, label), h('select', { 'aria-label': label, onchange: e => { set(+e.target.value); upd(); } }, opts.map(([k, n]) => h('option', { value: k, selected: k === v }, n))));
+    const go = async () => { ctx.closeModal(); const { makePdf, dataUrlBytes } = await import('./pdfmini.js'); const src = await frameCanvas(F(), true), bp = Math.round(bleed / 25.4 * dpi);
+      const c = document.createElement('canvas'); c.width = W + 2 * bp; c.height = H + 2 * bp; const g = c.getContext('2d'); g.drawImage(src, bp, bp);
+      if (bp) { g.drawImage(src, 0, 0, 1, H, 0, bp, bp, H); g.drawImage(src, W - 1, 0, 1, H, W + bp, bp, bp, H); g.drawImage(src, 0, 0, W, 1, bp, 0, W, bp); g.drawImage(src, 0, H - 1, W, 1, bp, H + bp, W, bp);
+        [[0, 0, 0, 0], [W - 1, 0, W + bp, 0], [0, H - 1, 0, H + bp], [W - 1, H - 1, W + bp, H + bp]].forEach(([sx, sy, dx, dy]) => g.drawImage(src, sx, sy, 1, 1, dx, dy, bp, bp)); }
+      const pt = 72 / dpi, tw = W * pt, th = H * pt, b = bp * pt, slug = marks ? 30 : 0, pw = tw + 2 * (b + slug), ph = th + 2 * (b + slug), doc = makePdf({ title: name() }).page(pw, ph);
+      doc.image(dataUrlBytes(c.toDataURL('image/jpeg', .93)).bytes, c.width, c.height, slug, slug, tw + 2 * b, th + 2 * b);
+      if (marks) { const x0 = slug + b, y0 = slug + b, x1 = x0 + tw, y1 = y0 + th, gap = b + 4, len = 16, o = { stroke: '#000000', lw: .3 };
+        [[x0, y0, -1, -1], [x1, y0, 1, -1], [x0, y1, -1, 1], [x1, y1, 1, 1]].forEach(([x, y, sx, sy]) => { doc.line(x + sx * gap, y, x + sx * (gap + len), y, o); doc.line(x, y + sy * gap, x, y + sy * (gap + len), o); });
+        doc.text(name() + '  ·  trim ' + Math.round(tw / 72 * 25.4) + ' × ' + Math.round(th / 72 * 25.4) + ' mm  ·  ' + bleed + ' mm bleed  ·  ' + dpi + ' dpi  ·  RGB: the printer makes the CMYK separation', slug, ph - 10, { size: 6, color: '#000000' }); }
+      if (await ctx.download(name() + '-print.pdf', doc.blob())) ctx.toast('Print PDF saved, with ' + (bleed ? bleed + ' mm bleed' : 'no bleed') + (marks ? ' and crop marks.' : '.')); };
+    ctx.modal(h('div', { class: 'ar-live' }, h('h3', null, 'Print PDF'), h('p', { class: 'hint' }, 'For a print shop: the page plus bleed (picture past the cut line) and crop marks (where to cut). Check colours first with Image > Print preview.'),
+      sel('Resolution', [[150, '150 dpi (home printer)'], [300, '300 dpi (print shop)']], dpi, v => { dpi = v; }), sel('Bleed', [[0, 'None'], [3, '3 mm (most shops)'], [5, '5 mm']], bleed, v => { bleed = v; }),
+      h('label', { class: 'st-check' }, h('input', { type: 'checkbox', checked: marks, onchange: e => { marks = e.target.checked; } }), 'Crop marks and a note of the size'), info,
+      h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: go }, 'Save PDF'), h('button', { onclick: () => ctx.closeModal() }, 'Cancel')))); upd(); }
   async function png() { keepNow(); return new Promise(async r => (await frameCanvas(F())).toBlob(r, 'image/png')); }
   function svg() { const defs2 = []; const fillOf = s => s.fill2 ? (defs2.push(`<linearGradient id="g${s.id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.fill}"/><stop offset="1" stop-color="${s.fill2}"/></linearGradient>`), `url(#g${s.id})`) : (s.fill || 'none');
     const st = s => `fill="${fillOf(s)}"` + (s.stroke && s.sw2 ? ` stroke="${s.stroke}" stroke-width="${s.sw2}" stroke-linejoin="round"` : '') + (s.op != null && s.op < 1 ? ` opacity="${s.op}"` : '');
@@ -553,18 +607,88 @@ export function initArt(ctx) {
       h('label', { class: 'br-sl', title: 'How hard you need to press. Left: light touch gives a full mark. Right: you need to press firmly.' }, h('span', null, 'Pen pressure'), h('input', { type: 'range', min: .4, max: 2.5, step: .05, value: pcurve, 'aria-label': 'Pen pressure curve', oninput: e => { pcurve = +e.target.value; e.target.nextSibling.textContent = pcurve < .85 ? 'Light' : pcurve > 1.2 ? 'Firm' : 'Normal'; localStorage.setItem('nexus.art.pcurve', pcurve); } }), h('em', null, pcurve < .85 ? 'Light' : pcurve > 1.2 ? 'Firm' : 'Normal')),
       h('button', { class: 'br-reset', onclick: () => { Object.assign(cur, defs[cur.id]); saveBrush(cur, defs[cur.id]); brushPanel(); bar(); } }, 'Reset brush')));
   }
+  /* ---------- masks, live effects and adjustment layers: the commands ---------- */
+  const fxClone = v => JSON.parse(JSON.stringify(v || []));
+  const fxDefaults = d => Object.fromEntries(d.ctl.map(c => [c[0], c[4]]));
+  const fxNorm = list => (list || []).filter(f => f && fxDef(f.id)).map(f => ({ id: f.id, on: f.on !== false, o: { ...fxDefaults(fxDef(f.id)), ...(f.o || {}) } }));
+  // Lightroom-style looks, built from the adjustments above, so every slider stays editable afterwards.
+  const FX_PRESETS = [
+    ['Warm film', [{ id: 'basic', o: { hl: -25, sh: 20, bl: 10 } }, { id: 'temp', o: { t: 22, g: 4 } }, { id: 'curve', o: { sh: 18, dk: 4, lt: 4, hl: -12 } }]],
+    ['Cool night', [{ id: 'basic', o: { ev: -4, hl: -10, sh: 10, bl: -10 } }, { id: 'split', o: { hh: 200, hs: 20, sh: 230, ss: 45, bal: -20 } }]],
+    ['Punchy', [{ id: 'curve', o: { sh: -20, dk: -12, lt: 14, hl: 10 } }, { id: 'hsl', o: { v: 35, s: 12 } }]],
+    ['Faded matte', [{ id: 'curve', o: { sh: 60, dk: 10, hl: -25 } }, { id: 'hsl', o: { s: -25 } }]],
+    ['Golden hour', [{ id: 'split', o: { hh: 38, hs: 45, sh: 260, ss: 20, bal: 20 } }, { id: 'basic', o: { ev: 2, hl: -30, sh: 25 } }]],
+    ['Noir', [{ id: 'bw', o: { r: 40, g: 45, b: 15 } }, { id: 'curve', o: { sh: -30, dk: -15, lt: 15, hl: 20 } }]]];
+  const myPresets = () => { try { const v = JSON.parse(localStorage.getItem('nexus.art.fxpresets') || '[]'); return Array.isArray(v) ? v.filter(p => p && p.name && Array.isArray(p.fx)) : []; } catch (e) { return []; } };
+  const fxClip = () => { try { return JSON.parse(localStorage.getItem('nexus.art.fxclip') || 'null'); } catch (e) { return null; } };
+  function addMask(fromSel) { const l = L(); snapAll(); if (!maskC(l)) mkMask(l, !(fromSel && msel)); if (fromSel && msel) { const g = maskC(l).getContext('2d'); g.clearRect(0, 0, W, H); g.fillStyle = '#ffffff'; g.fill(selPath(), 'evenodd'); msel = null; }
+    l.dirty = true; keep(); draw(); bar(); if (!fromSel) ctx.toast('Mask added. Turn on "Paint on mask", then use the Eraser to hide and the Brush to show.'); }
+  const maskFromSel = () => addMask(true);
+  function toggleMaskEdit() { const l = L(); if (!maskC(l)) return; swapMask(l); if (l.med) { if (mode !== 'paint') { mode = 'paint'; sel = null; } if (!BRUSHY.includes(tool) && !SELTOOLS.includes(tool) && tool !== 'fill' && tool !== 'gradient') tool = 'brush'; }
+    gen++; draw(); bar(); ctx.toast(l.med ? 'Painting on the mask. The Brush shows the layer, the Eraser hides it. Red marks what is hidden.' : 'Back to painting the layer itself.'); }
+  function invertMask() { const l = L(), M = maskC(l); if (!M) return; snapAll(); const g = M.getContext('2d'), im = g.getImageData(0, 0, W, H), d = im.data; for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = 255 - d[i + 3]; } g.putImageData(im, 0, 0); l.dirty = true; keep(); draw(); bar(); }
+  function dropMask(apply) { const l = L(); if (!maskC(l)) return; snapAll(); if (l.med) swapMask(l); if (apply && !l.adj) { l.g.save(); l.g.globalCompositeOperation = 'destination-in'; l.g.drawImage(l.mk, 0, 0); l.g.restore(); } l.mk = null; l.mg = null; l.mpng = null; l.dirty = true; keep(); draw(); bar(); }
+  // The settings of one live effect or adjustment layer. You see the change on the page as you move a slider; Cancel puts it back.
+  function fxDialog(l, f, fresh, onCancel) { const d = fxDef(f.id); if (!d) return; if (!fresh) snapAll(); const was = JSON.stringify(f.o); let t = 0;
+    const later = () => { clearTimeout(t); t = setTimeout(() => { gen++; l._at = 0; l.dirty = true; draw(); }, 30); };
+    const rows = d.ctl.map(([k, label, min, max]) => h('label', { class: 'vd-row' }, h('span', null, label), h('input', { type: 'range', min, max, step: 1, value: f.o[k] ?? 0, 'aria-label': label, oninput: e => { f.o[k] = +e.target.value; e.target.nextSibling.textContent = String(f.o[k]); later(); } }), h('em', null, String(f.o[k] ?? 0))));
+    let done = false; const close = ok => { if (done) return; done = true; clearTimeout(t); if (!ok) { undo.pop(); tellHist(); if (onCancel) onCancel(); else f.o = JSON.parse(was); } gen++; l._at = 0; l.dirty = true; keep(); draw(); bar(); ctx.closeModal(); };
+    ctx.modal(h('div', { class: 'ar-live' }, h('h3', null, d.name), h('p', { class: 'hint' }, l.adj ? 'An adjustment layer: it changes every layer below it and never touches their pixels. Change it again whenever you like.' : 'A live effect on "' + l.name + '": the pixels stay as they are, so you can change or switch it off later.'), ...rows,
+      h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: () => close(true) }, 'Done'), h('button', { onclick: () => close(false) }, 'Cancel'))));
+    later(); }
+  function addFx(id) { const d = fxDef(id), l = L(); if (!d) return; if (l.adj) return ctx.toast('An adjustment layer already changes everything below it.'); snapAll(); const f = { id, on: true, o: fxDefaults(d) }; l.fx.push(f); gen++; keep(); draw(); bar();
+    if (d.ctl.length) fxDialog(l, f, true, () => { l.fx = l.fx.filter(q => q !== f); }); }
+  function addAdjLayer(id) { const d = fxDef(id); if (!d) return; if (layers.length >= MAXL) return ctx.toast('A frame can have up to ' + MAXL + ' layers.'); if (mode !== 'paint') { mode = 'paint'; sel = null; } snapAll();
+    const l = mkLayer({ name: d.name, adj: { id, o: fxDefaults(d) } }); mkMask(l, true); swapMask(l); layers.splice(li + 1, 0, l); li++; if (!BRUSHY.includes(tool)) tool = 'brush'; keep(); draw(); bar();
+    if (d.ctl.length) fxDialog(l, l.adj, true, () => { const i = layers.indexOf(l); if (i >= 0) { layers.splice(i, 1); li = Math.max(0, Math.min(li, layers.length) - 1); } }); }
+  function setFx(list, note) { const l = L(); if (l.adj) return ctx.toast('Pick a picture layer: adjustment layers have one setting of their own.'); snapAll(); l.fx = fxNorm(list); gen++; keep(); draw(); bar(); if (note) ctx.toast(note); }
+  async function fxAllFrames() { const l = L(), fx = fxClone(l.fx), idx = li, id = l.id, here = A.cur; if (A.frames.length < 2) return ctx.toast('This drawing has one frame.');
+    snapFrames(); keepNow(); const loaded = async () => { for (let n = 0; n < 100 && pend; n++) await new Promise(r => setTimeout(r, 40)); }; let n = 0;
+    for (let i = 0; i < A.frames.length; i++) { if (i === here) continue; show(i); await loaded(); const t = layers.find(q => q.id === id) || layers[Math.min(idx, layers.length - 1)]; if (!t || t.adj) continue; t.fx = fxClone(fx); t.dirty = true; gen++; saveFrame(); n++; }
+    show(here); ctx.project.art = A; bus.emit('changed'); bar(); ctx.toast('Live effects copied to ' + n + ' other frame' + (n === 1 ? '' : 's') + '.'); }
+  function fxPanel(l) {
+    const sec = (title, ...kids) => h('div', { class: 'ly-sec' }, h('b', { class: 'ly-sec-t' }, title), ...kids), chips = (...k) => h('div', { class: 'ly-chips' }, ...k), chip = (label, fn, title) => btn(label, fn, title, 'ly-chip');
+    const hasM = !!maskC(l);
+    const maskSec = sec('Mask', chips(...(hasM ? [h('button', { class: 'ly-chip' + (l.med ? ' on' : ''), 'aria-pressed': String(l.med), title: 'Paint on the mask: the Brush shows the layer, the Eraser hides it', onclick: toggleMaskEdit }, 'Paint on mask'),
+        chip('Invert', invertMask, 'Swap what is shown and what is hidden'), msel ? chip('From selection', maskFromSel, 'Show only what is selected') : null,
+        l.adj ? null : chip('Apply', () => dropMask(true), 'Erase the hidden parts for good and remove the mask'), chip('Delete', () => dropMask(false), 'Remove the mask and show the whole layer')]
+      : [chip('Add mask', () => addMask(false), 'Hide parts of this layer without erasing them'), msel ? chip('Mask from selection', maskFromSel, 'Show only what is selected') : null])));
+    if (l.adj) { const d = fxDef(l.adj.id); return [sec('Adjustment layer', h('p', { class: 'ly-note' }, (d ? d.name : 'This adjustment') + ' changes every layer below it. Paint its mask to choose where.'), d && d.ctl.length ? chips(chip('Edit settings…', () => fxDialog(l, l.adj, false), 'Change the adjustment')) : null), maskSec]; }
+    const rows = l.fx.map(f => { const d = fxDef(f.id); return h('div', { class: 'ly-fxrow', role: 'listitem' },
+      h('input', { type: 'checkbox', checked: f.on !== false, 'aria-label': 'Use ' + (d ? d.name : f.id), onchange: e => { snapAll(); f.on = e.target.checked; gen++; keep(); draw(); } }),
+      h('span', { class: 'ly-fxname' }, d ? d.name : f.id), d && d.ctl.length ? chip('Edit', () => fxDialog(l, f, false), 'Change ' + (d ? d.name : 'this effect')) : null,
+      ibtn('trash', 'Remove ' + (d ? d.name : 'this effect'), () => { snapAll(); l.fx = l.fx.filter(q => q !== f); gen++; keep(); draw(); bar(); })); });
+    const addSel = h('select', { class: 'ly-add', 'aria-label': 'Add a live effect to this layer', onchange: e => { const v = e.target.value; e.target.value = ''; if (v) addFx(v); } }, h('option', { value: '' }, 'Add live effect…'),
+      h('optgroup', { label: 'Adjustments' }, ADJUST.map(d => h('option', { value: d.id }, d.name))), h('optgroup', { label: 'Filters' }, FILTERS.map(d => h('option', { value: d.id }, d.name))));
+    const mine = myPresets(), preSel = h('select', { class: 'ly-add', 'aria-label': 'Presets', onchange: async e => { const v = e.target.value; e.target.value = ''; if (!v) return;
+        if (v === 'save') { const n = await askPrompt(ctx, 'Save as a preset', { label: 'Preset name', value: 'My look', maxLength: 30 }); if (!n || !n.trim()) return; const all = myPresets().filter(p => p.name !== n.trim()); all.push({ name: n.trim().slice(0, 30), fx: fxClone(l.fx) }); localStorage.setItem('nexus.art.fxpresets', JSON.stringify(all.slice(-24))); bar(); ctx.toast('Preset saved. It is in the Presets list on every drawing.'); return; }
+        if (v === 'forget') { localStorage.removeItem('nexus.art.fxpresets'); bar(); return ctx.toast('Your saved presets are removed.'); }
+        const [kind, i] = v.split(':'), pr = kind === 'b' ? FX_PRESETS[+i] : mine[+i]; if (pr) setFx(kind === 'b' ? pr[1] : pr.fx, (kind === 'b' ? pr[0] : pr.name) + ' applied. Every slider stays editable.'); } },
+      h('option', { value: '' }, 'Presets…'), h('optgroup', { label: 'Looks' }, FX_PRESETS.map((p, i) => h('option', { value: 'b:' + i }, p[0]))), mine.length ? h('optgroup', { label: 'Mine' }, mine.map((p, i) => h('option', { value: 'm:' + i }, p.name))) : null,
+      h('optgroup', { label: 'Manage' }, l.fx.length ? h('option', { value: 'save' }, 'Save these effects as a preset…') : null, mine.length ? h('option', { value: 'forget' }, 'Remove my saved presets') : null));
+    const clip = fxClip();
+    return [sec('Live effects', rows.length ? h('div', { class: 'ly-fx', role: 'list', 'aria-label': 'Live effects, applied top to bottom' }, rows) : h('p', { class: 'ly-note' }, 'Effects you add here stay editable: the layer\'s pixels are never changed.'),
+        h('div', { class: 'ly-chips' }, addSel, preSel),
+        chips(l.fx.length ? chip('Copy edits', () => { localStorage.setItem('nexus.art.fxclip', JSON.stringify(l.fx)); bar(); ctx.toast('Edits copied. Pick another layer or frame and press Paste edits.'); }, 'Copy these live effects') : null,
+          clip && clip.length ? chip('Paste edits', () => setFx(clip, 'Edits pasted.'), 'Put the copied live effects on this layer') : null,
+          l.fx.length && A.frames.length > 1 ? chip('Every frame', fxAllFrames, 'Give this layer the same live effects on every frame (batch apply)') : null)),
+      maskSec]; }
+
   function layerList() {
     if (!open) return; const l = L(); if (!l) return;
-    const rows = layers.map((x, i) => { const th = h('canvas', { width: 64, height: 36, class: 'ly-th' }); const tg2 = th.getContext('2d'); tg2.fillStyle = '#fff'; tg2.fillRect(0, 0, 64, 36); tg2.drawImage(x.c, 0, 0, 64, 36);
+    const rows = layers.map((x, i) => { const th = h('canvas', { width: 64, height: 36, class: 'ly-th' }); const tg2 = th.getContext('2d'); tg2.fillStyle = '#fff'; tg2.fillRect(0, 0, 64, 36); if (x.adj) { tg2.fillStyle = '#222'; tg2.beginPath(); tg2.arc(32, 18, 12, Math.PI / 2, Math.PI * 1.5); tg2.fill(); tg2.strokeStyle = '#222'; tg2.lineWidth = 2; tg2.beginPath(); tg2.arc(32, 18, 12, 0, Math.PI * 2); tg2.stroke(); } else tg2.drawImage(pixC(x), 0, 0, 64, 36);
+      const mth = maskC(x) ? h('canvas', { width: 32, height: 18, class: 'ly-mth' + (x.med ? ' on' : ''), title: x.med ? 'Mask (painting on it now)' : 'Mask' }) : null; if (mth) { const mg2 = mth.getContext('2d'); mg2.fillStyle = '#000'; mg2.fillRect(0, 0, 32, 18); mg2.globalCompositeOperation = 'destination-out'; mg2.drawImage(maskC(x), 0, 0, 32, 18); mg2.globalCompositeOperation = 'destination-over'; mg2.fillStyle = '#fff'; mg2.fillRect(0, 0, 32, 18); }
       return h('div', { class: 'ly-row' + (i === li ? ' on' : ''), role: 'option', 'aria-selected': String(i === li), onclick: e => { if (e.target.closest('.ly-eye')) return; li = i; bar(); draw(); } },
-        h('button', { class: 'ly-eye', title: x.vis ? 'Hide layer' : 'Show layer', 'aria-label': (x.vis ? 'Hide ' : 'Show ') + x.name, onclick: () => { x.vis = !x.vis; x.dirty = true; keep(); draw(); } }, ic(x.vis ? 'eye' : 'eyeOff')), th,
-        h('span', { class: 'ly-name', title: 'Double-click to rename', ondblclick: async () => { const n = await askPrompt(ctx, 'Rename layer', { label: 'Layer name', value: x.name, maxLength: 40 }); if (n && n.trim()) { x.name = n.trim().slice(0, 40); keep(); } } }, x.name), x.lock ? h('i', { class: 'ly-lock', title: 'Transparent pixels are locked' }, ic('lock')) : null); }).reverse();
+        h('button', { class: 'ly-eye', title: x.vis ? 'Hide layer' : 'Show layer', 'aria-label': (x.vis ? 'Hide ' : 'Show ') + x.name, onclick: () => { x.vis = !x.vis; x.dirty = true; keep(); draw(); } }, ic(x.vis ? 'eye' : 'eyeOff')), th, mth,
+        h('span', { class: 'ly-name', title: 'Double-click to rename', ondblclick: async () => { const n = await askPrompt(ctx, 'Rename layer', { label: 'Layer name', value: x.name, maxLength: 40 }); if (n && n.trim()) { x.name = n.trim().slice(0, 40); keep(); } } }, x.name), x.fx && x.fx.some(f => f.on !== false) ? h('i', { class: 'ly-badge', title: 'Live effects: ' + x.fx.filter(f => f.on !== false).map(f => (fxDef(f.id) || {}).name).join(', ') }, 'fx') : null, x.adj ? h('i', { class: 'ly-badge', title: 'Adjustment layer' }, 'adj') : null, x.lock ? h('i', { class: 'ly-lock', title: 'Transparent pixels are locked' }, ic('lock')) : null); }).reverse();
     lyBody.replaceChildren(
       h('div', { class: 'ly-props' }, h('label', null, h('span', null, 'Opacity'), h('input', { type: 'range', min: 0, max: 1, step: .01, value: l.op, 'aria-label': 'Layer opacity', oninput: e => { l.op = +e.target.value; e.target.nextSibling.textContent = Math.round(l.op * 100) + '%'; draw(); }, onchange: () => keep() }), h('em', null, Math.round(l.op * 100) + '%')),
         h('label', null, h('span', null, 'Blend'), h('select', { 'aria-label': 'Blend mode', onchange: e => { l.blend = e.target.value; keep(); draw(); } }, BLENDS.map(([v, n]) => h('option', { value: v, selected: v === l.blend }, n)))),
         h('label', { class: 'br-ck', title: 'Paint only where this layer already has colour (Procreate calls it Alpha Lock)' }, h('input', { type: 'checkbox', checked: l.lock, onchange: e => { l.lock = e.target.checked; keep(); } }), 'Lock transparent pixels')),
       h('div', { class: 'ly-list', role: 'listbox', 'aria-label': 'Layers, top first' }, rows),
-      h('div', { class: 'ly-btns' }, ibtn('plus', 'New layer (Ctrl+Shift+N)', () => addLayer()), ibtn('copy', 'Duplicate layer (Ctrl+J)', () => addLayer(L())), ibtn('merge', 'Merge down (Ctrl+Shift+E)', mergeDown), ibtn('up', 'Move layer up', () => moveLayer(1)), ibtn('down', 'Move layer down', () => moveLayer(-1)), ibtn('trash', 'Delete layer', delLayer)));
+      h('div', { class: 'ly-btns' }, ibtn('plus', 'New layer (Ctrl+Shift+N)', () => addLayer()), ibtn('copy', 'Duplicate layer (Ctrl+J)', () => addLayer(L())), ibtn('merge', 'Merge down (Ctrl+Shift+E)', mergeDown), ibtn('up', 'Move layer up', () => moveLayer(1)), ibtn('down', 'Move layer down', () => moveLayer(-1)), ibtn('trash', 'Delete layer', delLayer)),
+      h('div', { class: 'ly-btns ly-adjrow' }, h('select', { class: 'ly-add', 'aria-label': 'New adjustment layer', onchange: e => { const v = e.target.value; e.target.value = ''; if (v) addAdjLayer(v); } }, h('option', { value: '' }, 'New adjustment layer…'), ADJUST.filter(d => d.ctl.length).map(d => h('option', { value: d.id }, d.name)))),
+      ...fxPanel(l));
   }
   const slider = (label, val, min, max, step, fmt, set) => h('label', { class: 'st-group ar-sl' }, label, h('input', { type: 'range', min, max, step, value: val, 'aria-label': label, oninput: e => { set(+e.target.value); e.target.nextSibling.textContent = fmt(+e.target.value); }, onchange: () => { const b = B(); saveBrush(b, defs[b.id]); brushPanel(); } }), h('span', { class: 'st-num' }, fmt(val)));
   const tail = toolTail(ctx, 'art', { exportLabel: 'Export', exportTitle: 'Save this frame as a PNG picture', onExport: async () => { if (!A) return; if (await ctx.download(name() + '.png', await png())) ctx.toast('Picture saved.'); }, sendItem: () => A ? 'art:frame:' + A.cur : null });
@@ -575,18 +699,21 @@ export function initArt(ctx) {
       h('span', { class: 'st-group' }, (zoomBtn = h('button', { class: 'ar-zoom', title: 'Zoom: pinch or scroll on the page. Hold Space and drag to move around. Press to fit the page again.', disabled: zoom === 1, onclick: () => { zoom = 1; panX = panY = 0; applyView(); } }, Math.round(zoom * 100) + '%'))),
       h('span', { class: 'st-group' }, h('button', { class: 'ar-page', title: 'Page size, background and layout guides', onclick: () => pageDialog(false) }, ic('page'), W + ' × ' + H)),
       h('span', { class: 'st-group ar-menus' },
-        h('select', { 'aria-label': 'Image menu', onchange: e => { const v = e.target.value; e.target.value = ''; imageMenu(v); } }, h('option', { value: '' }, 'Image'), [['place', 'Place image…'], ['removebg', 'Remove background…'], ['subject', 'Select subject…'], ['cropsel', 'Crop to selection'], ['page', 'Page size and layout…'], ['trace', 'Trace to vector…'], ['xf', 'Transform layer…'], ['fliph', 'Flip horizontal'], ['flipv', 'Flip vertical'], ['rotr', 'Rotate 90° right'], ['rotl', 'Rotate 90° left'], ['full', 'Hide interface (Tab)']].map(([v, n]) => h('option', { value: v }, n))),
-        h('select', { 'aria-label': 'Adjustments menu', onchange: e => { const d = ADJUST.find(q => q.id === e.target.value); e.target.value = ''; if (d) liveDialog(d); } }, h('option', { value: '' }, 'Adjust'), ADJUST.map(d => h('option', { value: d.id }, d.name + (d.ctl.length ? '…' : '')))),
+        h('select', { 'aria-label': 'Image menu', onchange: e => { const v = e.target.value; e.target.value = ''; imageMenu(v); } }, h('option', { value: '' }, 'Image'), [['place', 'Place image…'], ['removebg', 'Remove background…'], ['subject', 'Select subject…'], ['cropsel', 'Crop to selection'], ['page', 'Page size and layout…'], ['trace', 'Trace to vector…'], ['xf', 'Transform layer…'], ['fliph', 'Flip horizontal'], ['flipv', 'Flip vertical'], ['rotr', 'Rotate 90° right'], ['rotl', 'Rotate 90° left'], ['full', 'Hide interface (Tab)'], ['proof', (proof === 1 ? '✓ ' : '') + 'Print preview (CMYK soft-proof)'], ['proofw', (proof === 2 ? '✓ ' : '') + 'Print preview with gamut warning']].map(([v, n]) => h('option', { value: v }, n))),
+        h('select', { 'aria-label': 'Adjustments menu', onchange: e => { const v = e.target.value; e.target.value = ''; if (v.startsWith('adj:')) return addAdjLayer(v.slice(4)); if (v.startsWith('fx:')) return addFx(v.slice(3)); const d = ADJUST.find(q => q.id === v); if (d) liveDialog(d); } }, h('option', { value: '' }, 'Adjust'),
+          h('optgroup', { label: 'Change the pixels' }, ADJUST.map(d => h('option', { value: d.id }, d.name + (d.ctl.length ? '…' : '')))),
+          h('optgroup', { label: 'New adjustment layer (editable)' }, ADJUST.filter(d => d.ctl.length).map(d => h('option', { value: 'adj:' + d.id }, d.name + '…'))),
+          h('optgroup', { label: 'Live effect on this layer (editable)' }, ADJUST.map(d => h('option', { value: 'fx:' + d.id }, d.name + (d.ctl.length ? '…' : ''))))),
         h('select', { 'aria-label': 'Filters menu', onchange: e => { const v = e.target.value; e.target.value = ''; const d = FILTERS.find(q => q.id === v); if (d) return liveDialog(d); const p = ctx.plugins.art.find(q => q.id === v); if (p) plugin(p); } }, h('option', { value: '' }, 'Filter'), FILTERS.map(d => h('option', { value: d.id }, d.name + '…')), ctx.plugins.art.length ? h('optgroup', { label: 'Plugins' }, ctx.plugins.art.map(p => h('option', { value: p.id }, p.name))) : null)),
       h('span', { class: 'st-spacer' }),
-      h('span', { class: 'st-group' }, h('label', { class: 'st-group ar-send' }, h('select', { 'aria-label': 'Send or save', onchange: async e => { const v = e.target.value; e.target.value = ''; if (v === 'video') toVideo(); else if (v === 'world') toWorld(); else if (v === 'board') toBoard(); else if (v === 'png') dl(await png(), name() + '.png'); else if (v === 'svg') { if (F().shapes.length) dl(new Blob([svg()], { type: 'image/svg+xml' }), name() + '.svg'); else ctx.toast('SVG saves vector shapes. Add shapes or use Trace to vector first.'); } } },
-        h('option', { value: '' }, 'Send or save…'), h('option', { value: 'video' }, 'Send to Video'), h('option', { value: 'world' }, 'Send to 3D world'), h('option', { value: 'board' }, 'Send to Whiteboard'), h('option', { value: 'png' }, 'Save PNG'), h('option', { value: 'svg' }, 'Save SVG')))),
+      h('span', { class: 'st-group' }, h('label', { class: 'st-group ar-send' }, h('select', { 'aria-label': 'Send or save', onchange: async e => { const v = e.target.value; e.target.value = ''; if (v === 'video') toVideo(); else if (v === 'world') toWorld(); else if (v === 'board') toBoard(); else if (v === 'png') dl(await png(), name() + '.png'); else if (v === 'print') printDialog(); else if (v === 'svg') { if (F().shapes.length) dl(new Blob([svg()], { type: 'image/svg+xml' }), name() + '.svg'); else ctx.toast('SVG saves vector shapes. Add shapes or use Trace to vector first.'); } } },
+        h('option', { value: '' }, 'Send or save…'), h('option', { value: 'video' }, 'Send to Video'), h('option', { value: 'world' }, 'Send to 3D world'), h('option', { value: 'board' }, 'Send to Whiteboard'), h('option', { value: 'png' }, 'Save PNG'), h('option', { value: 'svg' }, 'Save SVG'), h('option', { value: 'print' }, 'Print PDF (bleed, crop marks)…')))),
       tail.slice(1)));
     status(); ctx.tools && ctx.tools.changed && ctx.tools.changed('art');
     // options bar: what the current tool can do, as in Photoshop
     const b = BRUSHY.includes(tool) && mode === 'paint' ? B() : null, pct = v => Math.round(v * 100) + '%';
     const swatches = h('span', { class: 'bd-group bd-colors', role: 'group', 'aria-label': 'Colour' }, [...new Set([...recent, ...(ctx.vars ? ctx.vars.colors() : []), ...INK])].slice(0, 16).map(c => h('button', { class: 'bd-sw' + (c === color ? ' on' : ''), style: 'background:' + c, 'aria-label': 'Colour ' + c, 'aria-pressed': String(c === color), onclick: () => { color = c; if (sel) { snap(); sel.fill = c; keep(); draw(); } bar(); } })));
-    const selCmds = mode === 'paint' && (msel || SELTOOLS.includes(tool)) ? h('span', { class: 'st-group' }, btn('All', selectAll, 'Select all (Ctrl+A)'), btn('Subject', () => bgDialog(true), 'Select the main subject with AI'), msel ? [btn('Crop', cropToSel, 'Crop the page to the selection'), btn('Deselect', deselect, 'Ctrl+D'), btn('Invert', invertSel, 'Ctrl+Shift+I'), btn('Clear', clearSel, 'Delete what is inside (Delete)'), btn('Fill', fillSel, 'Fill with the paint colour'), btn('To new layer', copySelToLayer, 'Copy what is inside onto a new layer (Ctrl+J)')] : null) : null;
+    const selCmds = mode === 'paint' && (msel || SELTOOLS.includes(tool)) ? h('span', { class: 'st-group' }, btn('All', selectAll, 'Select all (Ctrl+A)'), btn('Subject', () => bgDialog(true), 'Select the main subject with AI'), msel ? [btn('Crop', cropToSel, 'Crop the page to the selection'), btn('Deselect', deselect, 'Ctrl+D'), btn('Invert', invertSel, 'Ctrl+Shift+I'), btn('Clear', clearSel, 'Delete what is inside (Delete)'), btn('Fill', fillSel, 'Fill with the paint colour'), btn('Patch', patchSel, 'Content-aware fill: fill the selection from what is around it'), L() && L().mk ? btn('Mask', () => maskFromSel(), 'Make the layer mask from this selection') : null, btn('To new layer', copySelToLayer, 'Copy what is inside onto a new layer (Ctrl+J)')] : null) : null;
     opts.replaceChildren(...[swatches,
       b ? [h('button', { class: 'ar-brushname', title: 'Open the Brushes panel', onclick: () => { if (!brPanel.shown) { brPanel.toggle(); palette(); } } }, preview(b, '#e0e6ff', 72, 20), b.name),
         slider('Size', b.size, 1, 300, 1, v => Math.round(v) + 'px', v => { b.size = v; size = v; }), slider('Opacity', b.opacity, .01, 1, .01, pct, v => { b.opacity = v; }), slider('Flow', b.flow, .01, 1, .01, pct, v => { b.flow = v; }), slider('StreamLine', b.smooth, 0, 95, 1, v => Math.round(v) + '%', v => { b.smooth = v; }),
@@ -682,7 +809,7 @@ export function initArt(ctx) {
       a.frames.forEach((f, i) => { if (!f.png && !(f.shapes && f.shapes.length) && !live(a, f)) return; out.push({ id: 'art:frame:' + i, kind: 'image', name: 'Frame ' + (i + 1), main: i === cur, thumb: f.png || null, frame: i, frames: a.frames.length, fps: a.fps || 8, get: async () => ({ canvas: await ctx.art.frameCanvasAsync(i) }) }); });
       const f = a.frames[cur], metas = f && f.layers || [];
       if (metas.length > 1) metas.forEach(m => { if (!m.png && !live(a, f)) return; out.push({ id: 'art:layer:' + m.id, kind: 'image', name: m.name || 'Layer', thumb: m.png || null,
-        get: async () => { const w = a.w || 1280, hh = a.h || 720, c = document.createElement('canvas'); c.width = w; c.height = hh; const l = live(a, f) && layers.find(q => q.id === m.id); if (l) c.getContext('2d').drawImage(l.c, 0, 0); else if (m.png) { const im = await decode(m.png).p; if (im) c.getContext('2d').drawImage(im, 0, 0, w, hh); } return { canvas: c }; } }); });
+        get: async () => { const w = a.w || 1280, hh = a.h || 720, c = document.createElement('canvas'); c.width = w; c.height = hh; const l = live(a, f) && layers.find(q => q.id === m.id); if (l) c.getContext('2d').drawImage(layerSrc(l), 0, 0); else if (m.png) { const im = await decode(m.png).p; if (im) c.getContext('2d').drawImage(im, 0, 0, w, hh); } return { canvas: c }; } }); });
       return out; });
     const settle = async () => { for (let n = 0; n < 60 && pend; n++) await new Promise(r => setTimeout(r, 50)); };
     ctx.library.accept('art', { kinds: ['image', 'palette'], label: 'Art (new layer)', take: async item => {

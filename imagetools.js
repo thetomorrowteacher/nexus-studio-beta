@@ -102,6 +102,24 @@ export const ADJUST = [
   { id: 'invert', name: 'Invert', ctl: [], run: s => px(s, d => { for (let i = 0; i < d.length; i += 4) { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; } }) },
   { id: 'post', name: 'Posterize', ctl: [['n', 'Levels', 2, 16, 4]], run: (s, o) => { const st = 255 / (o.n - 1), t = lut(v => Math.round(v / st) * st); return px(s, d => { for (let i = 0; i < d.length; i += 4) { d[i] = t[d[i]]; d[i + 1] = t[d[i + 1]]; d[i + 2] = t[d[i + 2]]; } }); } },
   { id: 'thr', name: 'Threshold', ctl: [['t', 'Level', 1, 254, 128]], run: (s, o) => px(s, d => { for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) >= o.t ? 255 : 0; }) },
+  // Lightroom's Basic panel, tone curve, split toning and colour mixer. Each is an ordinary adjustment, so it also works as a live effect.
+  { id: 'basic', name: 'Exposure and tone', ctl: [['ev', 'Exposure (tenths of a stop)', -30, 30, 0], ['hl', 'Highlights', -100, 100, 0], ['sh', 'Shadows', -100, 100, 0], ['wh', 'Whites', -100, 100, 0], ['bl', 'Blacks', -100, 100, 0]],
+    run: (s, o) => { const k = Math.pow(2, o.ev / 10), w1 = 1 - o.wh / 400, b0 = -o.bl / 400, t = lut(v => { let x = v / 255 * k; x = (x - b0) / Math.max(.05, w1 - b0); const ws = Math.max(0, 1 - x * 2), wh = Math.max(0, x * 2 - 1); x += o.sh / 100 * .22 * ws * (1 - ws * .5) + o.hl / 100 * .22 * wh * (1 - wh * .5); return x * 255; });
+      return px(s, d => { for (let i = 0; i < d.length; i += 4) { d[i] = t[d[i]]; d[i + 1] = t[d[i + 1]]; d[i + 2] = t[d[i + 2]]; } }); } },
+  { id: 'curve', name: 'Tone curve', ctl: [['sh', 'Shadows', -100, 100, 0], ['dk', 'Darks', -100, 100, 0], ['lt', 'Lights', -100, 100, 0], ['hl', 'Highlights', -100, 100, 0]],
+    run: (s, o) => { const xs = [0, .125, .375, .625, .875, 1], ys = [0, .125 + o.sh * .0011, .375 + o.dk * .0016, .625 + o.lt * .0016, .875 + o.hl * .0011, 1]; for (let i = 1; i < ys.length; i++) ys[i] = Math.max(ys[i], ys[i - 1]);
+      const raw = new Float32Array(256); for (let v = 0; v < 256; v++) { const x = v / 255; let j = 0; while (j < xs.length - 2 && x > xs[j + 1]) j++; const f = (x - xs[j]) / (xs[j + 1] - xs[j]), e = f * f * (3 - 2 * f); raw[v] = (ys[j] + (ys[j + 1] - ys[j]) * (f * .5 + e * .5)) * 255; }
+      const t = lut(v => { let a = 0, n = 0; for (let q = -6; q <= 6; q++) { const i = v + q; if (i >= 0 && i < 256) { a += raw[i]; n++; } } return a / n; });
+      return px(s, d => { for (let i = 0; i < d.length; i += 4) { d[i] = t[d[i]]; d[i + 1] = t[d[i + 1]]; d[i + 2] = t[d[i + 2]]; } }); } },
+  { id: 'split', name: 'Split toning', ctl: [['hh', 'Highlight hue', 0, 360, 40], ['hs', 'Highlight strength', 0, 100, 0], ['sh', 'Shadow hue', 0, 360, 215], ['ss', 'Shadow strength', 0, 100, 0], ['bal', 'Balance', -100, 100, 0]],
+    run: (s, o) => { const H1 = hsl2rgb(o.hh / 360, 1, .5), S1 = hsl2rgb(o.sh / 360, 1, .5), mid = .5 - o.bal / 400;
+      return px(s, d => { for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const L = (d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11) / 255, wH = Math.max(0, Math.min(1, (L - mid) / (1 - mid))) * o.hs / 100 * .45, wS = Math.max(0, Math.min(1, (mid - L) / mid)) * o.ss / 100 * .45;
+        for (let c = 0; c < 3; c++) d[i + c] = clamp(d[i + c] + (H1[c] - 127.5) * wH + (S1[c] - 127.5) * wS); } }); } },
+  { id: 'mixer', name: 'Colour mixer (HSL)', ctl: [['rs', 'Reds: saturation', -100, 100, 0], ['rl', 'Reds: lightness', -100, 100, 0], ['ys', 'Yellows: saturation', -100, 100, 0], ['yl', 'Yellows: lightness', -100, 100, 0], ['gs', 'Greens: saturation', -100, 100, 0], ['gl', 'Greens: lightness', -100, 100, 0],
+      ['as', 'Aquas: saturation', -100, 100, 0], ['al', 'Aquas: lightness', -100, 100, 0], ['bs', 'Blues: saturation', -100, 100, 0], ['bl', 'Blues: lightness', -100, 100, 0], ['ms', 'Magentas: saturation', -100, 100, 0], ['ml', 'Magentas: lightness', -100, 100, 0]],
+    run: (s, o) => { const S = ['rs', 'ys', 'gs', 'as', 'bs', 'ms'].map(k => o[k] / 100), Lt = ['rl', 'yl', 'gl', 'al', 'bl', 'ml'].map(k => o[k] / 100); if (!S.some(Boolean) && !Lt.some(Boolean)) return copyOf(s);
+      return px(s, d => { for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; let [hh, sa, l] = rgb2hsl(d[i], d[i + 1], d[i + 2]); if (sa < .02) continue; const b = hh * 6, j = Math.floor(b) % 6, f = b - Math.floor(b), j2 = (j + 1) % 6;
+        const ds = S[j] * (1 - f) + S[j2] * f, dl = (Lt[j] * (1 - f) + Lt[j2] * f) * sa; sa = Math.max(0, Math.min(1, sa * (1 + ds))); l = Math.max(0, Math.min(1, l + dl * (dl > 0 ? 1 - l : l) * .9)); const r = hsl2rgb(hh, sa, l); d[i] = r[0]; d[i + 1] = r[1]; d[i + 2] = r[2]; } }); } },
   { id: 'sepia', name: 'Sepia', ctl: [['a', 'Amount', 0, 100, 80]], run: (s, o) => { const c = copyOf(s), g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.filter = `sepia(${o.a}%)`; g.drawImage(s, 0, 0); return c; } },
 ];
 
@@ -133,3 +151,36 @@ const hexA = (hx, a) => { const n = parseInt(hx.slice(1), 16); return `rgba(${n 
 export function transformCanvas(s, o) { const c = cv(s.width, s.height), g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
   g.translate(s.width / 2 + o.x, s.height / 2 + o.y); g.rotate(o.r * Math.PI / 180); g.scale(o.s / 100 * (o.fh ? -1 : 1), o.s / 100 * (o.fv ? -1 : 1)); g.drawImage(s, -s.width / 2, -s.height / 2); return c; }
 export { copyOf };
+
+/* ---------- content-aware fill: grow the surroundings into a hole, ring by ring, then add a little of their grain ---------- */
+// hole: Uint8Array (1 = fill), the canvas size. Works inside the hole's box plus a margin so big pages stay quick.
+export function patchFill(canvas, hole) {
+  const W = canvas.width, H = canvas.height; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (hole[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return 0; const m = 12; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(W - 1, x1 + m); y1 = Math.min(H - 1, y1 + m);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, g = canvas.getContext('2d', { willReadFrequently: true }), im = g.getImageData(x0, y0, w, h), d = im.data, known = new Uint8Array(w * h);
+  let left = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; known[k] = hole[(y + y0) * W + x + x0] ? 0 : 1; if (!known[k]) left++; }
+  const total = left, grain = new Float32Array(w * h); let guard = 0;
+  while (left && guard++ < 4000) { const ring = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (known[k]) continue; let r = 0, gg = 0, b = 0, a = 0, n = 0, vv = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const q = yy * w + xx; if (!known[q]) continue; const p = q * 4, wt = dx && dy ? .7 : 1; r += d[p] * wt; gg += d[p + 1] * wt; b += d[p + 2] * wt; a += d[p + 3] * wt; n += wt; vv += grain[q] * wt; }
+      if (n) ring.push([k, r / n, gg / n, b / n, a / n, vv / n]); }
+    if (!ring.length) break;
+    ring.forEach(([k, r, gg, b, a, vv]) => { const p = k * 4; d[p] = r; d[p + 1] = gg; d[p + 2] = b; d[p + 3] = a; grain[k] = vv; known[k] = 2; left--; });
+    ring.forEach(([k]) => { known[k] = 1; }); }
+  // grain: copy the texture (difference from a local average) from just outside the hole, so the patch is not a smear
+  const src = []; for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const k = y * w + x; if (!hole[(y + y0) * W + x + x0]) src.push(k); }
+  if (src.length > 16) for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const k = y * w + x; if (!hole[(y + y0) * W + x + x0]) continue; const s2 = src[(Math.random() * src.length) | 0], sx = s2 % w, sy = (s2 / w) | 0; if (sx < 1 || sy < 1 || sx >= w - 1 || sy >= h - 1) continue;
+    const p = k * 4, q = s2 * 4; for (let c = 0; c < 3; c++) { const avg = (d[q - 4 + c] + d[q + 4 + c] + d[q - w * 4 + c] + d[q + w * 4 + c]) / 4; d[p + c] = clamp(d[p + c] + (d[q + c] - avg) * .8); } }
+  g.putImageData(im, x0, y0); return total;
+}
+
+/* ---------- print preview: an approximate CMYK soft-proof. Screens show colours that ink on paper cannot, so the
+   brightest blues, greens and oranges are pulled in, paper white and ink black are shown as they print, and (optionally)
+   anything that had to change much is marked grey. It is a guide: the printer makes the real CMYK separation. ---------- */
+const GAMUT = [.92, .86, .96, .78, .7, .66, .8, .7, .58, .62, .82, .88];          // the most saturated a colour can print, by 30° of hue
+export function softProof(d, warn) { let out = 0;
+  for (let i = 0; i < d.length; i += 4) { let [hh, sa, l] = rgb2hsl(d[i], d[i + 1], d[i + 2]); const b = hh * 12, j = Math.floor(b) % 12, f = b - Math.floor(b), lim = (GAMUT[j] * (1 - f) + GAMUT[(j + 1) % 12] * f) * (1 - Math.pow(Math.abs(l - .5) * 2, 3) * .5);
+    let moved = 0; if (sa > lim) { moved = sa - lim; sa = lim + (sa - lim) * .25; } l = .07 + l * (.955 - .07); const r = hsl2rgb(hh, sa, l);
+    if (warn && moved > .12) { out++; const gy = (r[0] + r[1] + r[2]) / 3; d[i] = d[i + 1] = d[i + 2] = gy * .6 + 70; } else { d[i] = r[0]; d[i + 1] = r[1]; d[i + 2] = r[2]; } }
+  return out; }
