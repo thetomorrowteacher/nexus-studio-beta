@@ -50,6 +50,18 @@ export function initGrade(ctx) {
     scg.putImageData(im, 0, 0); return sc; }
   const grade = c => { if (!c.grade || typeof c.grade !== 'object') c.grade = { on: true, nodes: [] }; if (!Array.isArray(c.grade.nodes)) c.grade.nodes = []; return c.grade; };
   const M = () => ctx.motion, done = light => M().commit(light), live = () => M().redraw();
+  // O7 E: looks. One click lays down a short chain of ordinary nodes (so every look can be opened and tuned afterwards);
+  // it replaces the clip's other nodes and keeps a Match node if there is one. The mix slider then sets how strong it is.
+  const LOOKS = [
+    ['warm', 'Warm film', [['wb', { temp: .32, tint: .06 }], ['con', { amt: .14, pivot: .5 }], ['sat', { sat: .92, vib: .1 }]]],
+    ['cool', 'Cool night', [['wb', { temp: -.38, tint: -.04 }], ['expo', { lift: -.04, gamma: .92, gain: .95 }], ['sat', { sat: .8, vib: 0 }]]],
+    ['vivid', 'Vivid', [['sat', { sat: 1.3, vib: .35 }], ['con', { amt: .12, pivot: .5 }]]],
+    ['faded', 'Faded', [['expo', { lift: .09, gamma: 1.05, gain: .94 }], ['con', { amt: -.18, pivot: .5 }], ['sat', { sat: .75, vib: 0 }]]],
+    ['bleach', 'Bleach', [['sat', { sat: .45, vib: 0 }], ['con', { amt: .32, pivot: .5 }]]],
+    ['mono', 'Black and white', [['sat', { sat: 0, vib: 0 }], ['con', { amt: .2, pivot: .5 }]]],
+    ['dream', 'Dreamy', [['expo', { lift: .05, gamma: 1.12, gain: 1.02 }], ['hue', { shift: 8, sat: .9, light: .03 }], ['wb', { temp: .1, tint: .14 }]]]];
+  function applyLook(c, id, mix = 1) { const L = LOOKS.find(x => x[0] === id); if (!c || !L) return false; const G = grade(c), keep = G.nodes.filter(n => n.type === 'match');
+    G.nodes = keep.concat(L[2].map(([type, p]) => ({ id: uid(), type, on: true, mix, p: { ...p }, look: id }))); G.on = true; selNode = G.nodes[G.nodes.length - 1].id; return true; }
   function addNode(c, type, o = {}) { const G = grade(c); if (!NODES[type] || G.nodes.length >= 10) return null; const n = { id: uid(), type, on: true, mix: 1, p: {}, ...o }; G.nodes.push(n); selNode = n.id; return n; }
   // a small copy of what the Program monitor shows now, as pixels
   function monitorPixels(w = 120) { const cv = V().canvas, t = document.createElement('canvas'); t.width = w; t.height = Math.max(1, Math.round(w * cv.height / cv.width)); const g = t.getContext('2d', { willReadFrequently: true }); g.drawImage(cv, 0, 0, t.width, t.height); return g.getImageData(0, 0, t.width, t.height).data; }
@@ -80,11 +92,13 @@ export function initGrade(ctx) {
         read && Math.abs(off) > 4 ? h('div', { class: 'btns' }, h('button', { type: 'button', title: 'Turns only the picked colours toward the line, by 15° at most', onclick: () => { n.p = n.p || {}; n.p.shift = cl(Math.round(valsOf(n).shift - off), -15, 15); done(); } }, 'Nudge toward the line')) : null, h('p', { class: 'hint' }, 'This works on a colour you pick. It does not look for faces or people, and every skin is different: trust your eyes over the line.')]; })() : null);
     return [h('p', { class: 'hint' }, 'Colour for this clip only. Nodes run left to right. A node limited to a colour range sits above the line: it only changes those colours.'),
       h('label', null, h('input', { type: 'checkbox', checked: G.on !== false, onchange: e => { G.on = e.target.checked; done(true); live(); } }), ' Colour on (untick to compare with before)'), graph, h('div', { class: 'mo-head' }, add, h('button', { type: 'button', title: 'Adds a node for skin tones and a hue wheel with the skin-tone line', onclick: () => { skinNode(c); G.on = true; done(); } }, 'Skin-tone helper')), nodeBox,
+      h('h4', { class: 'mo-sec' }, 'Looks'), h('div', { class: 'btns vd-looks', role: 'group', 'aria-label': 'Looks' }, LOOKS.map(([id, name]) => h('button', { type: 'button', 'aria-pressed': String(nodes.some(n => n.look === id)), class: nodes.some(n => n.look === id) ? 'on' : '', title: 'Replace this clip’s colour with the ' + name + ' look. Every part of it is a node you can still change.', onclick: () => { if (applyLook(c, id)) done(); } }, name))),
+      nodes.some(n => n.look) ? m.row('Look strength', 0, 1, .01, (nodes.find(n => n.look) || {}).mix ?? 1, x => { nodes.forEach(n => { if (n.look) n.mix = x; }); live(); }, () => done(true)) : null,
       h('h4', { class: 'mo-sec' }, 'Match and copy'), h('p', { class: 'hint' }, ref ? 'Reference look: “' + ref.name + '”.' : 'Put the playhead on the shot whose colour you like, then grab it.'),
       h('div', { class: 'btns' }, h('button', { type: 'button', onclick: () => { ctx.toast(grabRef().note); v.drawProps(); } }, 'Grab this frame as the reference'), h('button', { type: 'button', disabled: !ref, onclick: () => ctx.toast(matchTo(c).note) }, 'Match this clip to it'),
         h('button', { type: 'button', disabled: !nodes.length, onclick: () => { clipboard = JSON.stringify(nodes); ctx.toast('Colour copied. Select another clip and paste.'); v.drawProps(); } }, 'Copy colour'), h('button', { type: 'button', disabled: !clipboard, onclick: () => { G.nodes = JSON.parse(clipboard).map(x => ({ ...x, id: uid() })); G.on = true; selNode = null; done(); } }, 'Paste colour'),
         h('button', { type: 'button', disabled: !nodes.length, onclick: () => { delete c.grade; selNode = null; showKey = null; done(); } }, 'Clear'))].filter(Boolean); }
   (function wait() { const m = ctx.motion; if (!m) return setTimeout(wait, 100); m.addPost(post, true); m.addTab({ id: 'grade', label: 'Colour', show: c => c.kind === 'video' || c.kind === 'image' || c.kind === 'text', render: c => { const w = h('div', null, tab(c).flat().filter(Boolean)); import('./commands.js').then(x => x.touchTargets(w)); return [w]; } }); })();
-  ctx.grade = { NODES, gradeColour, bakeLut, applyLut, stats, matchParams, keyAmount, keyedHue, SKIN_LINE, addNode: (c, type, p) => { const n = addNode(c, type, p ? { p } : {}); if (n) done(); return n; }, grabRef, matchTo: c => matchTo(c || V().sel), skin: c => { const n = skinNode(c || V().sel); if (n) done(); return n; }, get clip() { return clip; } };
+  ctx.grade = { LOOKS: LOOKS.map(([id, name]) => ({ id, name })), applyLook: (c, id, mix) => { const ok = applyLook(c, id, mix); if (ok) done(); return ok; }, NODES, gradeColour, bakeLut, applyLut, stats, matchParams, keyAmount, keyedHue, SKIN_LINE, addNode: (c, type, p) => { const n = addNode(c, type, p ? { p } : {}); if (n) done(); return n; }, grabRef, matchTo: c => matchTo(c || V().sel), skin: c => { const n = skinNode(c || V().sel); if (n) done(); return n; }, get clip() { return clip; } };
   if (ctx.addCommand) ctx.addCommand({ id: 'grade:match', label: 'Match the selected clip to the reference colour', studio: 'video', run: () => ctx.toast(matchTo(V().sel).note) });
 }
