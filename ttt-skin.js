@@ -21,7 +21,7 @@
     grad: '--grad', gradLine: '--grad-line', gradFill: '--grad-fill', gradTint: '--grad-tint',
     glow1: '--glow-1', glow2: '--glow-2'
   };
-  var SAFE = /^[#0-9a-zA-Z(),.%\s-]{1,240}$/;
+  var SAFE = /^[#0-9a-zA-Z(),.%\s\/-]{1,400}$/;
   var applied = [], current = null;
 
   function clear() {
