@@ -921,3 +921,12 @@ body.ws-noside .nt-body.has-margin,body.ws-zero:not(.ws-peek-side) .nt-body.has-
 #viewport.posing #gl,#viewport.drawing3d #gl{cursor:crosshair}
 #viewport .sculpt-bar .hint{color:var(--dim,#a3add0);font-size:11px;max-width:260px}
 #animate canvas.kf-graph{width:100%;height:auto;display:block;margin:4px 0 6px;border-radius:8px;background:rgba(6,12,28,.55);border:1px solid var(--line,#222a45);cursor:pointer}
+/* fixes (both looks): lit Sound toggles were white on pale in the light theme; screenplay lines took the dark field colour
+   of every textarea above and the black script text disappeared on the white page */
+:root[data-theme="light"] #sound .lx-ib.on{background:var(--ac);color:var(--ac-ink)}
+#script textarea.sc-line{background:transparent;color:inherit;border:0}
+#script textarea.sc-line:focus{background:color-mix(in srgb,var(--ac) 9%,transparent)}
+/* fix (both looks): Art's page dialog was wider than the modal card at 1366x768, so the fifth preset and the footer button were cut off */
+.pg-dlg{width:100%;max-width:720px;min-width:0;box-sizing:border-box}
+.pg-dlg .pg-grid{grid-template-columns:repeat(auto-fill,minmax(min(128px,100%),1fr))}
+.pg-dlg :is(.btns,.pg-row,.pg-custom,.pg-cats){flex-wrap:wrap;min-width:0}

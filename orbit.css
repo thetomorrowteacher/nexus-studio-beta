@@ -389,3 +389,50 @@ html.orbit body.tablet #art .orb-puck{left:auto;right:14px}
 html.orbit #art :is(.fp,.ar-strip,.orb-puck,.st-top),html.orbit body[data-page="art"] .nx-frail{transition:opacity 220ms var(--o-ease)}
 html.orbit.orb-inking #art :is(.fp,.ar-strip,.orb-puck,.st-top),html.orbit.orb-inking body[data-page="art"] .nx-frail{opacity:.06;pointer-events:none}
 @media (prefers-reduced-motion:reduce){html.orbit #art :is(.fp,.ar-strip,.orb-puck,.st-top){transition:none}}
+/* ================= 11. Stage 4: Writing, Pre-Production, dashboards, Learn, Arcade (markup: orbit-wr.js) ================= */
+/* The script page stays true white paper and the whiteboard and Post-Production preview stay true colour: no scan lines there. */
+html.orbit body:not(.phone) :is(#script,#story,#notes,#prehome,#storyboard,#chardesign,#post,#arcade,#board) :is(.st-top,.nx-side,.nx-inspector,.post-list,.ac-head,.bd-top,.bd-tools){
+  background:var(--o-pins),var(--o-bz);border:0;border-radius:var(--o-r);box-shadow:var(--o-shadow)}
+html.orbit body:not(.phone) :is(#script,#story,#notes,#prehome,#storyboard,#chardesign,#post,#arcade,#board) :is(.sd-card,.post-preview,.pre-aside,.post-side){
+  background:var(--o-bz);border:0;border-radius:var(--o-r);box-shadow:var(--o-shadow)}
+html.orbit body:not(.phone) :is(#script,#story,#notes,#prehome,#storyboard,#chardesign,#post,#arcade) :is(.nx-head,.pre-kicker,.sc-nav h4,.sy-binder h4){font:var(--o-label);letter-spacing:.14em;text-transform:uppercase;color:var(--o-labc)}
+html.orbit :is(#board .bd-stage,#post .post-preview,#script .sc-scroll,#story .sy-main,#notes .nt-doc).nx-scan::after{display:none}
+/* segmented plan tabs (Start, Whiteboard, Storyboard …) */
+html.orbit body:not(.phone) .plan-tabs{gap:0;padding:3px;border-radius:var(--pill);background:var(--o-seg);box-shadow:var(--o-inset)}
+html.orbit body:not(.phone) .plan-tabs>button{border:0;margin:0;border-radius:var(--pill);background:transparent;box-shadow:none;color:var(--dim)}
+html.orbit body:not(.phone) .plan-tabs>button:hover{color:var(--tx);background:color-mix(in srgb,var(--ac) 12%,transparent)}
+html.orbit body:not(.phone) .plan-tabs>:is(button.on,button[aria-current],button[aria-selected="true"]){background:var(--o-seg-on);color:var(--o-seg-on-ink);font-weight:700;box-shadow:0 0 12px color-mix(in srgb,var(--ac) 35%,transparent)}
+/* Pre-Production start cards are keycaps */
+html.orbit body:not(.phone) #prehome .pre-card{border:0;border-radius:18px;background:var(--o-pins),var(--o-bz);box-shadow:var(--o-shadow);transition:transform var(--d-fast) var(--o-ease),box-shadow var(--d-fast)}
+html.orbit body:not(.phone) #prehome .pre-card:hover{transform:translateY(-2px)}
+html.orbit body:not(.phone) #prehome .pre-card.on{box-shadow:var(--o-shadow),0 0 0 2px var(--ac),0 0 18px color-mix(in srgb,var(--ac) 35%,transparent)}
+html.orbit body:not(.phone) #prehome .pre-idea{border-radius:var(--pill);background:var(--o-seg);box-shadow:var(--o-inset);border:0}
+/* dashboards: Post-Production list, Review, Versions and Class are device modules on a recessed screen */
+html.orbit body:not(.phone) #post .post-item{border:0;border-radius:14px;background:var(--o-seg);box-shadow:var(--o-inset)}
+html.orbit body:not(.phone) #post .post-item.on{background:color-mix(in srgb,var(--ac) 18%,var(--o-seg));box-shadow:var(--o-inset),inset 3px 0 0 var(--ac)}
+html.orbit body:not(.phone) #post .post-row{border-radius:var(--pill);background:var(--o-seg);box-shadow:var(--o-inset);padding:4px}
+html.orbit :is(.rv-modal,.ch,.rv-vlist) :is(.ch-card,.rv-v,.rv-item,.sd-card){border:0;border-radius:var(--o-r);background:var(--o-bz);box-shadow:var(--o-shadow)}
+html.orbit :is(.rv-modal,.ch) .vd-tabs{border-radius:var(--pill);background:var(--o-seg);box-shadow:var(--o-inset);padding:3px}
+/* Arcade */
+html.orbit body:not(.phone) #arcade .ac-grid>*{border:0;border-radius:var(--o-r);background:var(--o-pins),var(--o-bz);box-shadow:var(--o-shadow)}
+/* Writing focus: only the page stays lit; a panel comes back while the pointer or keyboard is in it */
+html.orbit.orb-focus body:not(.phone):is([data-page="script"],[data-page="story"],[data-page="notes"]) :is(#script,#story,#notes) :is(.nx-side,.nx-inspector,.sc-gridbar,.nx-status),
+html.orbit.orb-focus body:not(.phone):is([data-page="script"],[data-page="story"],[data-page="notes"]) :is(#titlebar,#nx-layer .nx-frail){opacity:.16;transition:opacity var(--d-slow) var(--o-ease)}
+html.orbit.orb-focus body:not(.phone) :is(#script,#story,#notes,#titlebar,#nx-layer) :is(.nx-side,.nx-inspector,.sc-gridbar,.nx-status,.nx-frail):is(:hover,:focus-within),
+html.orbit.orb-focus body:not(.phone) #titlebar:is(:hover,:focus-within){opacity:1}
+html:not(.orbit) .orb-focus-pill{display:none}
+.orb-focus-pill{max-width:none;display:inline-flex;align-items:center;gap:6px;margin-left:6px}
+.orb-focus-pill i{width:8px;height:8px;border-radius:50%;background:color-mix(in srgb,var(--mute) 50%,var(--void))}
+.orb-focus-pill[aria-pressed="true"] i{background:var(--o-seg-on-ink)}
+/* Playtest bot gauge */
+.orb-ptg{display:flex;align-items:center;gap:12px;margin:4px 0 8px;padding:8px 14px 8px 8px;border-radius:var(--pill);background:var(--o-seg,var(--s2));box-shadow:var(--o-inset,none);width:max-content;max-width:100%}
+html:not(.orbit) .orb-ptg{display:none}
+.orb-ptg .ring{position:relative;width:64px;height:64px;flex:none}
+.orb-ptg svg{width:100%;height:100%;display:block}
+.orb-ptg circle{fill:none;stroke-width:7;stroke-linecap:round}
+.orb-ptg .trk{stroke:color-mix(in srgb,var(--mute) 30%,var(--void))}
+.orb-ptg .seg.stop{stroke:var(--bad)}.orb-ptg .seg.warn{stroke:var(--warn)}.orb-ptg .seg.note{stroke:var(--mute)}.orb-ptg .seg.ok{stroke:var(--go)}
+.orb-ptg b{position:absolute;inset:0;display:grid;place-items:center;font:700 15px/1 var(--f-mono);color:var(--tx)}
+.orb-ptg span{font:var(--o-label);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.orb-ptg[data-state="ok"] span{color:var(--go)}.orb-ptg[data-state="stop"] span{color:var(--bad-tx,var(--bad))}
+@media (prefers-reduced-motion:reduce){html.orbit #prehome .pre-card,html.orbit.orb-focus *{transition:none!important}html.orbit #prehome .pre-card:hover{transform:none}}

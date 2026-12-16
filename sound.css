@@ -16,7 +16,6 @@
 #sound .lx-ib:hover:not(:disabled){background:var(--rail-hover)}
 #sound .lx-ib:disabled{opacity:.35;cursor:default}
 #sound .lx-ib.on{background:var(--grad-fill);color:#fff}
-:root[data-theme="light"] #sound .lx-ib.on{background:var(--ac);color:var(--ac-ink)}
 #sound .lx-ib.sm{min-width:26px;height:26px;padding:0 5px;border-radius:7px}
 #sound .lx-ib.sm .lx-ic{width:15px;height:15px}
 #sound .lx-ib.ai{color:var(--ai)}
