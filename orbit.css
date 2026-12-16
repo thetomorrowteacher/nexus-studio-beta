@@ -1,0 +1,274 @@
+/* Nexus Studio — Orbit look (markup and behaviour: orbit.js). Classic is html without .orbit.
+   Rule for this file: every colour, gradient, glow and shade comes from the theme variables in hud.css
+   (--void --s1..--s4 --line --line2 --tx --dim --mute --ac --vi --ai --go --warn --bad --mag --grad …), mixed with
+   color-mix(). No literal colours, so a PFLX Reality Warp skin (html[data-warp], same variables) repaints all of it.
+   Work surfaces that need true colour (Design artboard, Art canvas, Video monitors) never get tints, grids or skins. */
+
+/* ================= 1. Orbit tokens (derived only) ================= */
+html.orbit{
+  --o-sh:var(--void);--o-labc:var(--mute);
+  --o-r:24px;--o-r2:16px;
+  --o-hi:color-mix(in srgb,var(--tx) 16%,transparent);
+  --o-lo:color-mix(in srgb,var(--o-sh) 60%,transparent);
+  --o-rim:var(--ac);
+  --o-bz:linear-gradient(180deg,color-mix(in srgb,var(--s4) 62%,var(--s2)) 0%,var(--s2) 34%,color-mix(in srgb,var(--s2) 70%,var(--o-sh)) 100%);
+  --o-seg:color-mix(in srgb,var(--void) 72%,var(--s2));
+  --o-seg-on:var(--ac);--o-seg-on-ink:var(--ac-ink);
+  --o-shadow:inset 0 1px 0 var(--o-hi),inset 0 -3px 4px var(--o-lo),inset 0 0 0 1px color-mix(in srgb,var(--line2) 55%,transparent),
+    0 0 0 1px color-mix(in srgb,var(--o-sh) 70%,transparent),0 0 22px color-mix(in srgb,var(--o-rim) 13%,transparent),0 16px 34px color-mix(in srgb,var(--o-sh) 55%,transparent);
+  --o-inset:inset 0 2px 6px color-mix(in srgb,var(--o-sh) 75%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--line) 80%,transparent),0 1px 0 var(--o-hi);
+  --o-pin-c:color-mix(in srgb,var(--line2) 80%,var(--tx));
+  --o-pin:radial-gradient(circle,var(--o-pin-c) 0 1.5px,color-mix(in srgb,var(--o-sh) 70%,transparent) 2px,transparent 2.6px);
+  --o-pins:var(--o-pin) 5px 5px/12px 12px no-repeat,var(--o-pin) calc(100% - 5px) 5px/12px 12px no-repeat,var(--o-pin) 5px calc(100% - 5px)/12px 12px no-repeat,var(--o-pin) calc(100% - 5px) calc(100% - 5px)/12px 12px no-repeat;
+  --o-gridc:color-mix(in srgb,var(--ac) 7%,transparent);
+  --o-grid:linear-gradient(var(--o-gridc) 1px,transparent 1px) 0 0/14px 14px,linear-gradient(90deg,var(--o-gridc) 1px,transparent 1px) 0 0/14px 14px;
+  --o-scan:repeating-linear-gradient(180deg,color-mix(in srgb,var(--ac) 3%,transparent) 0 1px,transparent 1px 3px);
+  --o-screen:var(--o-scan),var(--o-grid),var(--void);
+  --o-label:500 10.5px/1.2 var(--f-mono);
+  --o-ease:cubic-bezier(.16,1,.3,1);
+}
+html.orbit[data-theme="light"]{--o-sh:var(--tx);--o-labc:var(--dim);--o-hi:color-mix(in srgb,var(--s1) 90%,transparent);--o-lo:color-mix(in srgb,var(--tx) 14%,transparent);
+  --o-seg:color-mix(in srgb,var(--s3) 80%,var(--s4));--o-gridc:color-mix(in srgb,var(--ac) 9%,transparent);
+  --o-shadow:inset 0 1px 0 var(--o-hi),inset 0 -3px 4px var(--o-lo),inset 0 0 0 1px color-mix(in srgb,var(--line2) 70%,transparent),0 0 0 1px color-mix(in srgb,var(--tx) 10%,transparent),0 0 22px color-mix(in srgb,var(--o-rim) 14%,transparent),0 14px 30px color-mix(in srgb,var(--tx) 16%,transparent);
+  --o-inset:inset 0 2px 5px color-mix(in srgb,var(--tx) 14%,transparent),inset 0 0 0 1px var(--line),0 1px 0 var(--o-hi);
+  --o-bz:linear-gradient(180deg,var(--s1) 0%,var(--s2) 40%,color-mix(in srgb,var(--s3) 80%,var(--s4)) 100%);--o-screen:var(--o-grid),var(--s1)}
+/* pathway rim light: each studio glows faintly in its own role colour */
+html.orbit body:is([data-page="world"],:not([data-page])){--o-rim:var(--ai)}
+html.orbit body[data-page="art"]{--o-rim:var(--warn)}
+html.orbit body[data-page="design"]{--o-rim:color-mix(in srgb,var(--ac) 55%,var(--vi))}
+html.orbit body[data-page="sound"]{--o-rim:var(--ac)}
+html.orbit body[data-page="video"]{--o-rim:var(--mag)}
+html.orbit body:is([data-page="arcade"],[data-page="game2d"]){--o-rim:var(--go)}
+html.orbit body:is([data-page="plan"],[data-page="board"],[data-page="storyboard"],[data-page="story"],[data-page="chars"],[data-page="shots"]){--o-rim:var(--vi)}
+html.orbit body:is([data-page="script"],[data-page="writing"],[data-page="notes"]){--o-rim:var(--dim)}
+html.orbit body:is([data-page="post"],[data-page="review"]){--o-rim:var(--go)}
+
+/* ================= 2. Bezels: the moulded shell every panel and bar wears ================= */
+html.orbit body:not(.phone):not(.present) :is(#titlebar,#ribbon,#left,#right,#bottom,#dock-rail,#world-actions,#scenebar,.nx-frail,#status .nx-status,.orb-bezel){
+  background:var(--o-pins),var(--o-bz);border:0;border-radius:var(--o-r);box-shadow:var(--o-shadow);
+  transition:box-shadow var(--d-base),opacity var(--d-base) var(--o-ease),transform var(--d-base) var(--o-ease)}
+html.orbit body:not(.phone):not(.present) :is(#dock-rail,#world-actions,.nx-frail){border-radius:28px}
+html.orbit body:not(.phone):not(.present) #status .nx-status{border-radius:var(--pill);background:var(--o-bz)}
+/* buttons depress */
+html.orbit :is(button,.tool):active:not(:disabled){transform:translateY(1px) scale(.985);box-shadow:inset 0 2px 4px color-mix(in srgb,var(--o-sh) 55%,transparent)}
+html.orbit :where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* top bar: segmented studio tabs, pixel project readout */
+html.orbit body.dock:not(.phone):not(.tablet):not(.present) #titlebar{height:56px;top:10px;padding:0 12px;gap:4px}
+html.orbit body.dock:not(.phone):not(.present) #titlebar .pages :is(.pg-tab,.pg-post){height:34px;margin:0;padding:0 11px;border-radius:0;background:var(--o-seg);box-shadow:inset 0 1px 2px color-mix(in srgb,var(--o-sh) 60%,transparent);color:var(--dim);font-weight:500}
+html.orbit body.dock:not(.phone):not(.present) #titlebar .pages .pg-tab:first-of-type,html.orbit body.dock:not(.phone):not(.present) #titlebar .pages #btn-plan{border-radius:var(--pill) 0 0 var(--pill);padding-left:14px}
+html.orbit body.dock:not(.phone):not(.present) #titlebar .pages .pg-post{border-radius:0 var(--pill) var(--pill) 0;padding-right:14px}
+html.orbit body.dock:not(.phone):not(.present) #titlebar .pages :is(.pg-tab,.pg-post):hover{background:color-mix(in srgb,var(--ac) 16%,var(--o-seg));color:var(--tx)}
+html.orbit body.dock:not(.phone):not(.present) #titlebar .pages :is(.pg-tab,.pg-post).on{background:var(--o-seg-on);color:var(--o-seg-on-ink);font-weight:700;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--tx) 40%,transparent),0 0 12px color-mix(in srgb,var(--ac) 35%,transparent)}
+html.orbit #titlebar .pg-ind{display:none}
+html.orbit #proj-name{font:600 12px/1 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--tx);background:transparent;border-color:transparent;text-align:center;padding:0 2px}
+html.orbit #proj-name:hover{border-color:var(--line)}html.orbit #proj-name:focus{text-transform:none;letter-spacing:.04em;background:var(--void)}
+html.orbit .orb-par{font:600 12px/1 var(--f-mono);color:var(--ac);flex:none;user-select:none}
+html.orbit .orb-par.r{position:relative}
+html.orbit.orb-typing .orb-par.r::before{content:"";position:absolute;left:-6px;top:-2px;width:7px;height:15px;background:var(--ac);animation:orb-caret .5s steps(1) 3}
+@keyframes orb-caret{50%{opacity:0}}
+html:not(.orbit) .orb-par,html:not(.orbit) .orb-leds{display:none}
+/* status LEDs */
+.orb-leds{display:inline-flex;align-items:center;gap:7px;padding:0 9px;height:26px;border-radius:var(--pill);background:var(--o-seg);box-shadow:var(--o-inset);flex:none}
+.orb-led{width:9px;height:9px;border-radius:50%;background:color-mix(in srgb,var(--mute) 40%,var(--void));box-shadow:inset 0 1px 1px color-mix(in srgb,var(--o-sh) 70%,transparent);cursor:help}
+.orb-led.on[data-k="save"]{background:var(--ac);box-shadow:0 0 8px var(--ac)}
+.orb-led.on.busy[data-k="save"]{animation:orb-pulse .9s ease-in-out infinite}
+.orb-led.on[data-k="pflx"]{background:var(--vi);box-shadow:0 0 8px var(--vi)}
+.orb-led.on[data-k="net"]{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.orb-led:focus-visible{outline-offset:3px}
+@keyframes orb-pulse{50%{opacity:.35;box-shadow:0 0 2px var(--ac)}}
+
+/* ribbon: tool segments on a recessed track */
+html.orbit body.dock:not(.phone):not(.tablet):not(.present) #ribbon{top:76px;height:62px}
+html.orbit #ribbon .rgroup{background:var(--o-seg);border-radius:18px;box-shadow:var(--o-inset);margin:0 3px;padding:2px 4px}
+html.orbit #ribbon .rgroup::before,html.orbit #ribbon .rgroup::after{color:var(--o-labc);font:var(--o-label);letter-spacing:.12em;text-transform:uppercase}
+html.orbit #ribbon .tool{border-radius:12px}
+html.orbit body:not(.phone) .tool.on{background:var(--o-seg-on);color:var(--o-seg-on-ink);box-shadow:0 0 10px color-mix(in srgb,var(--ac) 30%,transparent)}
+
+/* device panels: bezel shell, recessed screen inset, mono labels */
+html.orbit body.dock:not(.phone):not(.present) :is(#left,#right){padding:6px 8px 10px}
+html.orbit body:not(.phone):not(.present) :is(#left,#right) > nav.tabs{border:0;background:var(--o-seg);border-radius:var(--pill);box-shadow:var(--o-inset);padding:3px;margin:4px 4px 8px;gap:2px;min-height:0;flex-wrap:nowrap}
+html.orbit body:not(.phone):not(.present) :is(#left,#right) > nav.tabs button{font:600 10.5px/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;border:0;border-radius:var(--pill);padding:8px 9px;min-height:28px;color:var(--dim);background:transparent;flex:1 1 auto;white-space:nowrap}
+html.orbit body:not(.phone):not(.present) :is(#left,#right) > nav.tabs button.on{background:var(--o-seg-on);color:var(--o-seg-on-ink);border-image:none}
+html.orbit body:not(.phone):not(.present) :is(#left,#right) > .pane{background:var(--o-screen);border-radius:var(--o-r2);box-shadow:var(--o-inset);margin:0 2px}
+html.orbit body:not(.phone):not(.present) #right :is(h3,h4,.sec>b,.sec-h,summary,label>span:first-child,.row>span:first-child,.row>label){font-family:var(--f-mono);letter-spacing:.08em}
+html.orbit body:not(.phone):not(.present) #right :is(h3,h4,summary){text-transform:uppercase;font-size:10.5px;color:var(--o-labc)}
+html.orbit #right input[type=range]{appearance:none;-webkit-appearance:none;height:18px;background:transparent}
+html.orbit #right input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:linear-gradient(90deg,var(--ac),var(--vi))}
+html.orbit #right input[type=range]::-moz-range-track{height:3px;border-radius:3px;background:linear-gradient(90deg,var(--ac),var(--vi))}
+html.orbit #right input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5.5px;border-radius:50%;background:var(--o-bz);box-shadow:0 0 0 2px var(--ac),0 2px 4px var(--o-lo)}
+html.orbit #right input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;border:0;background:var(--s3);box-shadow:0 0 0 2px var(--ac)}
+html.orbit #right input[type=checkbox]:not(.raw){appearance:none;-webkit-appearance:none;width:30px;height:17px;border-radius:var(--pill);background:var(--o-seg);box-shadow:var(--o-inset);position:relative;cursor:pointer;flex:none;margin:0 4px;vertical-align:middle;transition:background var(--d-fast)}
+html.orbit #right input[type=checkbox]:not(.raw)::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:var(--mute);transition:transform var(--d-fast) var(--o-ease),background var(--d-fast)}
+html.orbit #right input[type=checkbox]:not(.raw):checked{background:color-mix(in srgb,var(--ac) 30%,var(--o-seg))}
+html.orbit #right input[type=checkbox]:not(.raw):checked::after{transform:translateX(13px);background:var(--ac)}
+/* round chevron at the bezel end + grip for pulling a module off */
+.orb-chev,.orb-grip{display:none}
+html.orbit body.dock:not(.phone):not(.tablet):not(.present):not(.playing) :is(#left,#right) > :is(.orb-chev,.orb-grip){display:inline-flex}
+.orb-chev{position:absolute;z-index:3;top:-11px;width:26px;height:26px;padding:0;border-radius:50%;align-items:center;justify-content:center;background:var(--o-bz);box-shadow:var(--o-shadow);color:var(--dim);font:700 12px/1 var(--f-mono)}
+#right > .orb-chev{left:-11px}#left > .orb-chev{right:-11px}
+.orb-chev:hover{color:var(--ac)}
+.orb-grip{position:absolute;z-index:3;left:50%;top:-6px;transform:translateX(-50%);width:54px;height:12px;padding:0;border-radius:var(--pill);background:var(--o-seg);box-shadow:var(--o-inset);cursor:grab;align-items:center;justify-content:center;gap:4px}
+.orb-grip::before{content:"";width:28px;height:3px;border-radius:3px;background:repeating-linear-gradient(90deg,var(--mute) 0 3px,transparent 3px 6px)}
+.orb-grip:active{cursor:grabbing}
+html.orbit body.dock:not(.phone):not(.tablet) :is(#left,#right).orb-float{z-index:var(--z-float);bottom:auto !important;height:min(560px,calc(100vh - 120px));box-shadow:var(--o-shadow),0 0 0 2px color-mix(in srgb,var(--ac) 50%,transparent)}
+html.orbit .orb-snap-hint{position:fixed;z-index:var(--z-float);pointer-events:none;border-radius:var(--o-r);border:2px dashed color-mix(in srgb,var(--ac) 70%,transparent);background:color-mix(in srgb,var(--ac) 8%,transparent)}
+/* collapsed device panel: tabs only (1366x768 and below, or the chevron) */
+html.orbit body.dock:not(.phone):not(.tablet):not(.present) #right.orb-tabs{width:74px !important;padding:8px 6px}
+html.orbit body.dock:not(.phone):not(.tablet):not(.present) #right.orb-tabs > nav.tabs{flex-direction:column;border-radius:20px;padding:4px}
+html.orbit body.dock:not(.phone):not(.tablet):not(.present) #right.orb-tabs > nav.tabs button{writing-mode:vertical-rl;padding:10px 0;min-height:64px;font-size:10px}
+html.orbit body.dock:not(.phone):not(.tablet):not(.present) #right.orb-tabs > .pane{display:none}
+html.orbit body.dock:not(.phone):not(.tablet):not(.present) #right.orb-tabs .orb-knobs{flex-direction:column;gap:6px;padding:6px 0}
+html.orbit body.dock:not(.phone):not(.tablet):not(.present) #right.orb-tabs .orb-knob{--k:40px}
+html.orbit body.dock:not(.phone):not(.tablet):not(.present) #right.orb-tabs .orb-knob b{display:none}
+
+/* knobs */
+.orb-knobs{display:none}
+html.orbit body:not(.phone):not(.present) #right .orb-knobs{display:flex;justify-content:space-around;align-items:flex-start;gap:4px;padding:10px 2px 2px;flex:none}
+html.orbit body:not([data-page="world"])[data-page] #right .orb-knobs{display:none}
+.orb-knob{--k:54px;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
+.orb-knob b{font:var(--o-label);letter-spacing:.12em;text-transform:uppercase;color:var(--o-labc)}
+.orb-dial{width:var(--k);height:var(--k);border-radius:50%;position:relative;cursor:ns-resize;touch-action:none;
+  background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--s4) 80%,var(--tx)) 0,var(--s3) 38%,color-mix(in srgb,var(--s2) 70%,var(--o-sh)) 72%);
+  box-shadow:0 0 0 3px var(--o-seg),0 0 0 4px color-mix(in srgb,var(--line2) 60%,transparent),0 5px 10px var(--o-lo),inset 0 1px 0 var(--o-hi)}
+.orb-dial::before{content:"";position:absolute;inset:-7px;border-radius:50%;background:conic-gradient(from 225deg,var(--ac) 0 var(--p,0deg),color-mix(in srgb,var(--line) 70%,transparent) var(--p,0deg) 270deg,transparent 270deg);
+  -webkit-mask:radial-gradient(circle,transparent calc(50% - 2px),var(--void) calc(50% - 1.5px));mask:radial-gradient(circle,transparent calc(50% - 2px),var(--void) calc(50% - 1.5px));z-index:-1}
+.orb-dial i{position:absolute;left:50%;top:7%;width:3px;height:30%;margin-left:-1.5px;border-radius:2px;background:var(--ac);box-shadow:0 0 6px var(--ac);transform-origin:50% 143%;transform:rotate(var(--a,0deg))}
+.orb-dial[aria-disabled="true"]{opacity:.45;cursor:not-allowed}.orb-dial[aria-disabled="true"] i{background:var(--mute);box-shadow:none}
+.orb-chip{font:600 10.5px/1 var(--f-mono);color:var(--tx);background:var(--void);border-radius:var(--pill);padding:4px 7px;box-shadow:var(--o-inset);min-width:46px;text-align:center;white-space:nowrap}
+
+/* ================= 3. 3D & Games: lens, compass, blueprint marks, arcs ================= */
+#orb-lens,#orb-arcs,#orb-mini,#orb-hotbar{display:none}
+html.orbit body:is([data-page="world"],:not([data-page])):not(.phone):not(.present):not(.playing):not(.mode2d) #orb-lens{display:block}
+html.orbit body:is([data-page="world"],:not([data-page])):not(.phone):not(.present):not(.playing) #orb-arcs{display:block}
+html.orb-small :is(#orb-lens,#orb-arcs){display:none !important}
+#orb-lens{position:fixed;inset:0;z-index:20;pointer-events:none}
+#orb-lens svg{width:100%;height:100%;display:block;overflow:visible}
+#orb-lens .vig{fill:color-mix(in srgb,var(--o-sh) 30%,transparent)}
+#orb-lens .bgrid{stroke:color-mix(in srgb,var(--ac) 9%,transparent);stroke-width:1}
+#orb-lens .ring-band{fill:none;stroke:color-mix(in srgb,var(--s2) 88%,var(--o-sh));stroke-opacity:.92}
+#orb-lens .ring-hi{fill:none;stroke:var(--o-hi);stroke-width:1.2}
+#orb-lens .ring-lo{fill:none;stroke:color-mix(in srgb,var(--line2) 80%,transparent);stroke-width:1}
+#orb-lens .ring-rim{fill:none;stroke:color-mix(in srgb,var(--o-rim) 55%,transparent);stroke-width:1.5;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--o-rim) 60%,transparent))}
+#orb-lens .guide{fill:none;stroke:color-mix(in srgb,var(--ac) 16%,transparent);stroke-width:1;stroke-dasharray:2 7}
+#orb-lens .cross{stroke:color-mix(in srgb,var(--ac) 38%,transparent);stroke-width:1}
+#orb-lens .tick{stroke:color-mix(in srgb,var(--mute) 70%,transparent);stroke-width:1}
+#orb-lens .tick.big{stroke:var(--ac);stroke-width:1.5}
+#orb-lens .card{font:600 10px var(--f-mono);fill:var(--ac);letter-spacing:.1em}
+#orb-lens :is(.mark,.title,.card){paint-order:stroke;stroke:color-mix(in srgb,var(--o-sh) 80%,transparent);stroke-width:3px;stroke-linejoin:round}
+#orb-lens .mark{font:500 10px var(--f-mono);fill:var(--o-labc);letter-spacing:.08em}
+#orb-lens .mark.hot{fill:var(--tx)}
+#orb-lens .title{font:600 11px var(--f-mono);fill:var(--tx);letter-spacing:.32em}
+#orb-lens .hdg{fill:var(--ac)}
+#orb-lens .spin{transition:transform var(--d-slow) var(--o-ease)}
+#orb-lens .rect .ring-band{rx:46px}
+#orb-arcs{position:fixed;inset:0;z-index:36;pointer-events:none}
+#orb-arcs .orb-seg{position:absolute;pointer-events:auto;height:30px;min-width:30px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:5px;border:0;border-radius:var(--pill);
+  background:var(--o-seg);color:var(--dim);font:600 10.5px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;box-shadow:var(--o-inset);transform:translate(-50%,-50%) rotate(var(--r,0deg));
+  transition:background var(--d-fast),color var(--d-fast),transform var(--d-base) var(--o-ease),opacity var(--d-base) var(--o-ease)}
+#orb-arcs .orb-seg svg{width:15px;height:15px;flex:none}
+#orb-arcs .orb-seg:hover{color:var(--tx);background:color-mix(in srgb,var(--ac) 18%,var(--o-seg))}
+#orb-arcs .orb-seg.on{background:var(--o-seg-on);color:var(--o-seg-on-ink);box-shadow:0 0 12px color-mix(in srgb,var(--ac) 40%,transparent)}
+#orb-arcs .orb-seg:active{transform:translate(-50%,-50%) rotate(var(--r,0deg)) translateY(1px)}
+#orb-arcs .orb-seg:disabled{opacity:.4}
+#orb-arcs .orb-seg.icon{padding:0;width:34px}
+#orb-arcs .orb-run{position:absolute;pointer-events:auto;width:74px;height:74px;border-radius:50%;border:0;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  background:var(--go);color:var(--go-ink);font:800 11px/1 var(--f-mono);letter-spacing:.14em;text-transform:uppercase;
+  box-shadow:0 0 0 5px var(--o-seg),0 0 0 7px color-mix(in srgb,var(--ac) 70%,var(--vi)),0 0 26px color-mix(in srgb,var(--go) 45%,transparent),0 10px 20px var(--o-lo),inset 0 2px 0 color-mix(in srgb,var(--tx) 45%,transparent),inset 0 -4px 6px color-mix(in srgb,var(--o-sh) 30%,transparent)}
+#orb-arcs .orb-run svg{width:22px;height:22px}
+#orb-arcs .orb-run:hover{filter:brightness(1.08)}
+#orb-arcs .orb-run:active{transform:translate(-50%,-50%) translateY(2px) scale(.97);box-shadow:0 0 0 5px var(--o-seg),0 0 0 7px var(--ac),inset 0 4px 8px color-mix(in srgb,var(--o-sh) 45%,transparent)}
+#orb-arcs .orb-track{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#orb-arcs .orb-track path{fill:none;stroke:var(--o-seg);stroke-linecap:round;opacity:.9}
+#orb-arcs.in .orb-seg{animation:orb-in var(--d-base) var(--o-ease) both}
+@keyframes orb-in{from{opacity:0;transform:translate(-50%,-50%) rotate(var(--r,0deg)) translateY(var(--dy,8px))}}
+/* sculpt / draw / pose: a compact brush arc instead of the full toolbars */
+html.orbit body:has(#viewport:is(.sculpting,.drawing3d,.posing)) :is(#ribbon,#scenebar){opacity:0;pointer-events:none;transform:translateY(-8px)}
+html.orbit body:has(#viewport:is(.sculpting,.drawing3d,.posing)) #orb-arcs .orb-seg:not(.keep){opacity:0;pointer-events:none}
+html.orbit body:not(.phone) :is(.sculpt-bar,#draw3d-bar,#pose-bar){background:var(--o-pins),var(--o-bz) !important;border:0 !important;box-shadow:var(--o-shadow) !important;border-radius:28px 28px 60px 60px / 28px 28px 34px 34px !important;padding:10px 22px 16px !important}
+/* the curved left icon rail */
+html.orbit body:not(.phone) .nx-frail .nx-tool{transform:translateX(var(--cx,0px));border-radius:50%}
+html.orbit body:not(.phone) .nx-frail .nx-tool.on{background:var(--o-seg-on);color:var(--o-seg-on-ink);box-shadow:0 0 10px color-mix(in srgb,var(--ac) 40%,transparent)}
+html.orbit body:not(.phone) .nx-frail{padding-inline:6px 10px}
+
+/* play: chrome fades; minimap lens + curved hotbar stay */
+html.orbit body.playing:not(.phone) :is(#left,#right,#dock-rail,#world-actions,#scenebar,.nx-frail,#ws-pad-tab){opacity:0 !important;pointer-events:none !important}
+html.orbit body.playing:not(.phone):not(.present) #orb-mini{display:block;position:fixed;z-index:60;top:122px;right:20px;width:150px;height:150px;border-radius:50%;overflow:hidden;
+  background:var(--o-screen);box-shadow:0 0 0 7px color-mix(in srgb,var(--s2) 90%,var(--o-sh)),0 0 0 8px color-mix(in srgb,var(--line2) 70%,transparent),0 0 0 9px color-mix(in srgb,var(--o-rim) 40%,transparent),0 12px 26px var(--o-lo)}
+#orb-mini canvas{width:100%;height:100%;display:block}
+#orb-mini span{position:absolute;left:0;right:0;bottom:12px;text-align:center;font:var(--o-label);letter-spacing:.14em;color:var(--o-labc)}
+html.orbit body.playing:not(.phone):not(.present) #orb-hotbar{display:flex;position:fixed;z-index:60;left:18px;bottom:18px;align-items:flex-end;gap:6px;padding:10px 14px 12px;border-radius:30px 30px 30px 30px}
+#orb-hotbar button{width:44px;height:44px;padding:0;border-radius:50%;border:0;background:var(--o-seg);color:var(--dim);box-shadow:var(--o-inset);display:grid;place-items:center;transform:translateY(var(--hy,0px))}
+#orb-hotbar button svg{width:18px;height:18px}
+#orb-hotbar button:hover{color:var(--tx)}
+#orb-hotbar button.stop{background:var(--bad);color:var(--bad-ink)}
+
+html.orbit body.playing:not(.phone):not(.present) :is(#titlebar,#status){opacity:.28;transition:opacity var(--d-base)}
+html.orbit body.playing:not(.phone):not(.present) :is(#titlebar,#status):is(:hover,:focus-within){opacity:1}
+
+/* ================= 4. Power-on (once per session, under 1.2 s, skippable) ================= */
+html.orbit.orb-power body :is(#titlebar,#ribbon,#left,#right,#dock-rail,#world-actions,#scenebar,.nx-frail){animation:orb-on .9s var(--o-ease) both}
+html.orbit.orb-power body #right{animation-delay:.12s}html.orbit.orb-power body #left{animation-delay:.08s}html.orbit.orb-power body #ribbon{animation-delay:.05s}
+html.orbit.orb-power #orb-lens .spin{animation:orb-spin 1.05s var(--o-ease) both}
+html.orbit.orb-power #orb-arcs .orb-seg,html.orbit.orb-power #orb-arcs .orb-run{animation:orb-in .5s .45s var(--o-ease) both}
+@keyframes orb-on{0%{opacity:0;filter:brightness(.3)}45%{opacity:1;filter:brightness(1.6)}100%{opacity:1;filter:none}}
+@keyframes orb-spin{from{transform:rotate(-140deg);opacity:0}to{opacity:1}}
+
+/* ================= 5. Home: the studio dial ================= */
+html:not(.orbit) .orb-home{display:none}
+html.orbit #home-page .hp-resume,html.orbit #home-page .hp-sec,html.orbit #home-page .hp-learn,html.orbit .orb-home{background:var(--o-pins),var(--o-bz);border:0;border-radius:var(--o-r);box-shadow:var(--o-shadow)}
+html.orbit #home-page{background:var(--o-grid),var(--skin)}
+html.orbit #home-page .hp-path{border-radius:20px;background:var(--o-seg);box-shadow:var(--o-inset);border:0}
+html.orbit #home-page .hp-path:hover{box-shadow:var(--o-inset),0 0 0 2px var(--ac)}
+html.orbit #home-page .hp-learn h2,html.orbit #home-page .hp-sec h2{font-family:var(--f-mono);letter-spacing:.14em;text-transform:uppercase;font-size:13px}
+.orb-home{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:22px;padding:22px 26px;margin-bottom:16px;position:relative;overflow:hidden}
+.orb-home h2{grid-column:1/-1;margin:0;font:600 12px/1 var(--f-mono);letter-spacing:.32em;color:var(--tx)}
+.orb-dialwrap{position:relative;width:300px;height:300px;flex:none}
+.orb-dialwrap svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.orb-sring{cursor:grab;touch-action:none;outline:none}
+.orb-sring:active{cursor:grabbing}
+.orb-sring:focus-visible .face{stroke:var(--focus);stroke-width:2}
+.orb-dialwrap .face{fill:color-mix(in srgb,var(--s2) 80%,var(--o-sh));stroke:color-mix(in srgb,var(--line2) 80%,transparent)}
+.orb-dialwrap .band{fill:none;stroke:var(--o-seg);stroke-width:44}
+.orb-dialwrap .det{stroke:var(--mute);stroke-width:1.5}
+.orb-dialwrap .lab{font:600 10px var(--f-mono);letter-spacing:.08em;fill:var(--dim);text-transform:uppercase;cursor:pointer}
+.orb-dialwrap .lab.on{fill:var(--tx)}
+.orb-dialwrap .dot{transition:r var(--d-fast)}
+.orb-dialwrap .notch{fill:var(--ac);filter:drop-shadow(0 0 4px var(--ac))}
+.orb-dialwrap .rot{transition:transform 260ms var(--o-ease)}
+.orb-dialwrap .rot.drag{transition:none}
+.orb-hub{position:absolute;left:50%;top:50%;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px;
+  background:var(--go);color:var(--go-ink);font:800 13px/1.1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;text-align:center;
+  box-shadow:0 0 0 6px var(--o-seg),0 0 0 8px color-mix(in srgb,var(--ac) 60%,var(--vi)),0 0 30px color-mix(in srgb,var(--go) 35%,transparent),inset 0 2px 0 color-mix(in srgb,var(--tx) 45%,transparent)}
+.orb-hub small{font:600 9.5px/1.2 var(--f-body);letter-spacing:0;text-transform:none;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orb-hub:active{transform:translateY(2px) scale(.98)}
+.orb-card{background:var(--o-screen);border-radius:var(--o-r2);box-shadow:var(--o-inset);padding:18px 20px;min-height:170px;display:flex;flex-direction:column;gap:8px;border-left:3px solid var(--c,var(--ac));
+  animation:orb-slide .32s var(--o-ease) both}
+@keyframes orb-slide{from{opacity:0;transform:translateX(-26px)}}
+.orb-card small{font:var(--o-label);letter-spacing:.16em;text-transform:uppercase;color:var(--o-labc)}
+.orb-card h3{margin:0;font:700 22px/1.1 var(--f-display);color:var(--tx)}
+.orb-card p{margin:0;color:var(--dim);max-width:46ch}
+.orb-card .hp-row{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:900px){.orb-home{grid-template-columns:1fr;justify-items:center}.orb-dialwrap{width:260px;height:260px}}
+
+/* ================= 6. Sizes: 1366x768 shrinks, 1024 straightens, phones use the mobile layout ================= */
+@media (max-width:1440px),(max-height:800px){
+  html.orbit body.dock:not(.phone):not(.tablet):not(.present) #titlebar .pages :is(.pg-tab,.pg-post){padding:0 8px}
+  #orb-arcs .orb-seg{height:28px;font-size:10px;padding:0 8px}#orb-arcs .orb-seg .lbl{display:none}#orb-arcs .orb-seg{width:32px;padding:0}
+  #orb-arcs .orb-run{width:64px;height:64px}
+}
+html.orbit body.tablet #titlebar{border-radius:0 0 var(--o-r) var(--o-r)}
+html.orbit body.tablet #orb-arcs .orb-seg{transform:translate(-50%,-50%)}
+html.orbit body.tablet #orb-arcs .orb-seg.top{display:none}
+html.orbit body.phone .orb-leds{display:none}
+html.orbit body.phone :is(#orb-lens,#orb-arcs,.orb-knobs){display:none !important}
+
+/* ================= 7. Reality Warp hook: a faint texture on the screen insets, from the skin's own colours ================= */
+html.orbit[data-warp] body:not(.phone) :is(#left,#right) > .pane,html.orbit[data-warp] .orb-card{background:
+  radial-gradient(circle at 1px 1px,color-mix(in srgb,var(--vi) 14%,transparent) 1px,transparent 1.5px) 0 0/9px 9px,var(--o-screen)}
+
+/* ================= 8. Calm: reduced motion and low power ================= */
+@media (prefers-reduced-motion:reduce){
+  html.orbit *,html.orbit *::before,html.orbit *::after{animation:none !important;transition-duration:0s !important}
+}
+html.orbit body:is(.lowfx,.motion-off) :is(#orb-lens .spin,#orb-arcs .orb-seg,.orb-card,.orb-led){animation:none !important;transition:none !important}
