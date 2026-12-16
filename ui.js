@@ -137,6 +137,7 @@ export function buildUI(ctx) {
       row('Visible', h('input', { type: 'checkbox', checked: o.visible, onchange: e => { o.visible = e.target.checked; bus.emit('changed', o); drawOutliner(); } })),
       h('div', { class: 'btns' }, h('button', { onclick: () => ctx.duplicate() }, 'Duplicate'), h('button', { onclick: () => ctx.focus(o) }, 'Focus'), h('button', { class: 'danger', onclick: () => ctx.deleteSelected() }, 'Delete')),
     ]));
+    root.append(prefabSection(o));
     // transform
     const T = [h('div', { class: 'row xyz' }, h('label', null, 'Position'), ...['x', 'y', 'z'].map(a => num(() => o.position[a], v => { const b = X(o); o.position[a] = v; ctx.recordTransform(o, b); }))),
       h('div', { class: 'row xyz' }, h('label', null, 'Rotation°'), ...['x', 'y', 'z'].map(a => num(() => deg(o.rotation[a]), v => { const b = X(o); o.rotation[a] = rad(v); ctx.recordTransform(o, b); }, 5)))];
@@ -173,6 +174,31 @@ export function buildUI(ctx) {
     root.append(h('div', { class: 'hint', style: 'padding:0 4px 12px' }, `${Math.round(tris).toLocaleString()} triangles` + (o.userData.imported ? ` · from ${o.userData.file}` : '')));
   }
   const X = o => ({ p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() });
+  /* Prefabs (Unity prefabs / Godot scenes): save an object as a reusable part, place copies, then change one and push the
+     change to every copy. Each copy keeps its own place and turn. Stored in plus.data.prefabs; each copy carries
+     userData.prefab, which Duplicate keeps, so duplicates of a copy are copies too. */
+  const prefabs = () => { const d = ctx.plus && ctx.plus.data; if (!d) return []; if (!Array.isArray(d.prefabs)) d.prefabs = []; return d.prefabs; };
+  const copiesOf = id => ctx.things().filter(c => c.userData.prefab === id);
+  const pfData = o => { const d = ctx.serializeObject(o); delete d.nid; delete d.pos; delete d.rot; delete d.name; return d; };
+  function placePrefab(pf, near) { const live = copiesOf(pf.id)[0], at = near ? near.position.toArray() : null; if (at) at[0] += 1.5;
+    let c = null; if (live) c = ctx.cloneObject(live, { name: pf.name, pos: at || undefined });
+    else if (pf.d.asset) { c = ctx.addAsset(pf.d.asset, { name: pf.name, pos: at || undefined }); if (c) ctx.applyObjectData(c, { ...pf.d, name: undefined }); }
+    if (!c) return ctx.toast('This prefab came from an imported model that is no longer in the scene. Import it again to place copies.');
+    c.userData.prefab = pf.id; ctx.select(c); bus.emit('changed', c); return c; }
+  function pushPrefab(o) { const pf = prefabs().find(p => p.id === o.userData.prefab); if (!pf) return; const d = pfData(o), others = copiesOf(pf.id).filter(c => c !== o);
+    const before = others.map(c => ({ c, d: ctx.serializeObject(c) })), was = pf.d; const apply = c => ctx.applyObjectData(c, { ...d, name: undefined, pos: c.position.toArray(), rot: [c.rotation.x, c.rotation.y, c.rotation.z] });
+    pf.d = d; others.forEach(apply); ctx.pushCmd({ undo: () => { pf.d = was; before.forEach(b => ctx.applyObjectData(b.c, { ...b.d, name: undefined })); bus.emit('changed'); }, redo: () => { pf.d = d; others.forEach(apply); bus.emit('changed'); } });
+    bus.emit('changed'); ctx.toast(others.length ? 'Updated ' + others.length + ' cop' + (others.length === 1 ? 'y' : 'ies') + ' of ' + pf.name + '. Each one kept its place and turn.' : 'Saved the prefab. Place copies and they will match.'); renderInspector(); }
+  function prefabSection(o) { const list = prefabs(), mine = list.find(p => p.id === o.userData.prefab), B = [];
+    if (mine) { const n = copiesOf(mine.id).length;
+      B.push(h('div', { class: 'hint' }, 'A copy of the prefab "' + mine.name + '" (' + n + ' in the scene). Change this one, then press Apply to all copies.'),
+        h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: () => pushPrefab(o), title: 'Copy this object\'s look, size, role and behaviours to every copy' }, 'Apply to all copies'),
+          h('button', { onclick: () => placePrefab(mine, o) }, 'Place a copy'), h('button', { onclick: () => { ctx.setProp(o, 'prefab', null); renderInspector(); }, title: 'This object stops following the prefab' }, 'Unlink')));
+    } else B.push(h('div', { class: 'btns' }, h('button', { onclick: () => { if (list.length >= 40) return ctx.toast('A project can keep 40 prefabs. Delete one first.'); const pf = { id: 'pf' + Math.random().toString(36).slice(2, 8), name: String(o.name).replace(/\s*\d+$/, '').slice(0, 30) || 'Prefab', d: pfData(o) }; list.push(pf); o.userData.prefab = pf.id; bus.emit('changed', o); ctx.toast('Saved "' + pf.name + '" as a prefab. Place copies from here; change any copy and apply it to all.'); renderInspector(); }, title: 'Make this a reusable part' }, 'Save as prefab')));
+    if (list.length) { const pick = h('select', { 'aria-label': 'Prefab to place' }, list.map(p => h('option', { value: p.id }, p.name + ' (' + copiesOf(p.id).length + ')')));
+      B.push(row('Place', pick, h('button', { onclick: () => { const pf = list.find(p => p.id === pick.value); if (pf) placePrefab(pf, o); } }, 'Add'), h('button', { 'aria-label': 'Delete this prefab (copies stay, unlinked)', title: 'Delete this prefab. Copies stay in the scene, unlinked.', onclick: () => { const i = list.findIndex(p => p.id === pick.value); if (i < 0) return; const id = list[i].id; list.splice(i, 1); copiesOf(id).forEach(c => delete c.userData.prefab); bus.emit('changed'); renderInspector(); } }, icon('close')))); }
+    return sec('Prefab', B); }
+  ctx.prefabs = { list: prefabs, place: id => { const pf = prefabs().find(p => p.id === id); return pf ? placePrefab(pf) : null; }, push: pushPrefab };
   function materialSection(o) {
     const mats = ctx.matsOf(o); if (ctx.matTarget >= mats.length) ctx.matTarget = -1;
     const names = mats.map((m, i) => { const ms = []; o.traverse(c => c.isMesh && [].concat(c.material).includes(m) && ms.push(c.name)); return `${i + 1}. ${m.name || ms[0] || 'material'}`; });

@@ -27,13 +27,13 @@ export function initProject(ctx) {
   ctx.lightOf = lightOf;
   ctx.serializeObject = o => {
     const d = { nid: o.userData.nid, asset: o.userData.assetId, name: o.name, pos: o.position.toArray(), rot: [o.rotation.x, o.rotation.y, o.rotation.z], scale: o.scale.toArray(), visible: o.visible,
-      role: o.userData.role, beh: o.userData.beh, text: o.userData.text, keys: o.userData.keys, autoClip: o.userData.autoClip, mats: matsOf(o).map(serMat) };
+      role: o.userData.role, beh: o.userData.beh, text: o.userData.text, keys: o.userData.keys, autoClip: o.userData.autoClip, prefab: o.userData.prefab, mats: matsOf(o).map(serMat) };
     const l = lightOf(o); if (l) d.light = { c: hex(l.color), i: l.intensity, d: l.distance };
     return d;
   };
   ctx.applyObjectData = (o, d) => {
     if (d.name) o.name = ctx.uniqueName(d.name, o); if (d.pos) o.position.set(...d.pos); if (d.rot) o.rotation.set(...d.rot); if (d.scale) o.scale.set(...d.scale);
-    if (d.visible !== undefined) o.visible = d.visible; Object.assign(o.userData, { role: d.role ?? o.userData.role, beh: d.beh ?? o.userData.beh, keys: d.keys, autoClip: d.autoClip });
+    if (d.visible !== undefined) o.visible = d.visible; Object.assign(o.userData, { role: d.role ?? o.userData.role, beh: d.beh ?? o.userData.beh, keys: d.keys, autoClip: d.autoClip }); if (d.prefab) o.userData.prefab = d.prefab;
     if (d.text !== undefined && d.text !== o.userData.text) { o.userData.text = d.text; ctx.applyText(o); }
     if (d.mats) matsOf(o).forEach((m, i) => d.mats[i] && applyMat(m, d.mats[i]));
     const l = lightOf(o); if (l && d.light) { l.color.set(d.light.c); l.intensity = d.light.i; if (d.light.d !== undefined) l.distance = d.light.d; }

@@ -63,7 +63,18 @@ export function initGame2d(ctx) {
   const cellPos = (L, cx, cy) => [cx - L.w / 2 + .5, cy, 0];
   const posCell = (L, x, y) => [Math.floor(x + L.w / 2), Math.floor(y + .001)];
   const tilesOf = n => ctx.things().filter(o => o.userData.level === n && o.userData.tile);
-  const changed = () => { bus.emit('changed'); bus.emit('game2d'); };
+  /* Auto-tiling (Godot/Unity tilemaps): a ground tile with ground or brick right above it is buried, so it shows plain soil
+     with no grass; a ground tile with sky above keeps its grass top. Edge tiles (open on the left or right) get a darker
+     side so platforms read as solid blocks. Only the look changes: the tile stays "ground" in the level data. */
+  const own = new WeakMap(); let soil = null, soilL = null, soilR = null;
+  const soilTex = edge => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#8a5a32'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#6f4526'; for (let i = 0; i < 6; i++) g.fillRect((i * 37) % 100, (i * 23) % 110, 14, 7);
+    if (edge) { g.fillStyle = 'rgba(40,20,8,.35)'; g.fillRect(edge < 0 ? 0 : 116, 0, 12, 128); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t; };
+  const autotile = n => { if (!has()) return; const L = levelOf(n), grid = new Map(); const ts = tilesOf(n); ts.forEach(o => { const [x, y] = posCell(L, o.position.x, o.position.y); if (SOLID.has(o.userData.tile) && o.userData.tile !== 'oneway' && o.userData.tile !== 'door') grid.set(x + ',' + y, 1); });
+    if (!soil) { soil = soilTex(0); soilL = soilTex(-1); soilR = soilTex(1); }
+    ts.forEach(o => { if (o.userData.tile !== 'ground') return; const m = meshOf(o); if (!m) return; if (!own.has(m)) own.set(m, m.material.map); const [x, y] = posCell(L, o.position.x, o.position.y);
+      const buried = grid.has(x + ',' + (y + 1)), l = !grid.has((x - 1) + ',' + y), r = !grid.has((x + 1) + ',' + y); const want = buried ? (l && !r ? soilL : r && !l ? soilR : soil) : own.get(m);
+      if (m.material.map !== want) { m.material.map = want; m.material.needsUpdate = true; } }); };
+  const changed = () => { autotile(cur()); bus.emit('changed'); bus.emit('game2d'); };
 
   /* ---------- level visibility, bounds outline and backdrop ---------- */
   const extra = new THREE.Group(); extra.name = 'g2-extra'; ctx.scene.add(extra);
@@ -84,7 +95,7 @@ export function initGame2d(ctx) {
     layers.forEach((draw, i) => { const z = i ? -12 : -26, ww = L.w + 90 + (i ? 0 : 60), hh = i ? 16 : 26, t = paint(1024, 256, draw); t.repeat.x = Math.max(1, Math.round(ww / (hh * 4))); const m = new THREE.Mesh(new THREE.PlaneGeometry(ww, hh), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: false })); m.position.set(0, hh / 2 - (i ? .5 : 2), z); m.renderOrder = -2 + i; backdrop.add(m); });
     extra.add(backdrop); };
   const showLevel = (n, playing) => { if (!has()) return; const d = raw(); n = clamp(n, 0, d.levels.length - 1); if (!playing) d.cur = n; ctx.things().forEach(o => { if (o.userData.level != null) o.visible = o.userData.level === n; }); if (!playing) { ctx.select && ctx.select(null); drawBackdrop(); drawLevels(); syncPanel(); } else { const keep = d.cur; d.cur = n; bgKey = ''; drawBackdrop(); d.cur = keep; bgKey = ''; } };
-  const afterLoad = () => { if (has()) { ensure(); showLevel(cur(), false); } else { drawBackdrop(); drawLevels(); syncPanel(); } refreshSprites(); drawPalette(); };
+  const afterLoad = () => { if (has()) { ensure(); showLevel(cur(), false); autotile(cur()); [300, 1500, 4000].forEach(t => setTimeout(() => autotile(cur()), t)); } else { drawBackdrop(); drawLevels(); syncPanel(); } refreshSprites(); drawPalette(); };
 
   /* ---------- placing tiles ---------- */
   const at = (L, n, cx, cy) => tilesOf(n).filter(o => { const [x, y] = posCell(L, o.position.x, o.position.y); return x === cx && y === cy; });
@@ -222,9 +233,9 @@ export function initGame2d(ctx) {
   bus.on('mode', async m => { stopTune(); if (m !== 'play') return; const p = playInfo(); if (!p || p.music !== 'song' || !ctx.songAudio) return; try { const s = await ctx.songAudio(); if (!s || !s.blob || !ctx.playing) return; tune = new Audio(URL.createObjectURL(s.blob)); tune.loop = true; tune.volume = .5; tune.play().catch(() => {}); } catch (e) { /* no song: play in silence */ } });
 
   /* ---------- wiring ---------- */
-  bus.on('project-loaded', afterLoad); bus.on('settings', () => { mount(); bgKey = ''; drawBackdrop(); });
+  bus.on('project-loaded', afterLoad); let atT = 0; const atSoon = () => { clearTimeout(atT); atT = setTimeout(() => autotile(cur()), 300); }; bus.on('added', o => { if (o && o.userData && o.userData.tile === 'ground') atSoon(); }); bus.on('changed', () => { if (has()) atSoon(); }); let atSig = ''; setInterval(() => { if (document.hidden || !has() || ctx.playing) return; const n = cur(), ts = tilesOf(n), sig = n + ':' + ts.length + ':' + (ts[0] ? ts[0].uuid : ''); if (sig !== atSig) { atSig = sig; autotile(n); } }, 1000); bus.on('settings', () => { mount(); bgKey = ''; drawBackdrop(); autotile(cur()); });
   bus.on('mode', m => { if (m !== 'play' && has()) { bgKey = ''; setTimeout(() => { showLevel(cur(), false); }, 0); } if (m === 'play' && armed) arm(armed); });
-  ctx.game2d = { palette: () => [...TILES.map(t => ({ id: t.id, name: t.name, kind: t.kind, ch: t.ch, asset: t.asset })), ...sprites().map(s => ({ id: 'spr:' + s.id, name: s.name, kind: 'player' }))],
+  ctx.game2d = { autotile: () => autotile(cur()), palette: () => [...TILES.map(t => ({ id: t.id, name: t.name, kind: t.kind, ch: t.ch, asset: t.asset })), ...sprites().map(s => ({ id: 'spr:' + s.id, name: s.name, kind: 'player' }))],
     applyLevel, summary, get levels() { return has() ? raw().levels.map(fixLevel) : []; }, cur, goLevel: n => { ensure(); showLevel(n, false); changed(); return cur(); }, showLevel, playInfo, toGrid, repair: j => { const r = repair(j); return { fixed: r.fixed, w: r.W, h: r.H, rows: r.g.slice().reverse().map(row => row.map(id => (id === '.' ? '.' : byId(id).ch)).join('')) }; },
     add: id => { ensure(); const L = levelOf(), log = [], [cx] = posCell(L, ctx.controls.target.x, 0); let cy = 1; while (cy < L.h - 1 && at(L, cur(), cx, cy).length) cy++; const o = place(id, clamp(cx, 0, L.w - 1), cy, cur(), L, log); commit(log); return o; },
     pick: id => { if (armed !== id) arm(id); }, armed: () => armed, sprites, spriteFromArt, spriteFromCanvases, starters: () => STARTERS.map(s => s.name), starter, tiles: TILES };
