@@ -436,3 +436,78 @@ html:not(.orbit) .orb-ptg{display:none}
 .orb-ptg span{font:var(--o-label);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
 .orb-ptg[data-state="ok"] span{color:var(--go)}.orb-ptg[data-state="stop"] span{color:var(--bad-tx,var(--bad))}
 @media (prefers-reduced-motion:reduce){html.orbit #prehome .pre-card,html.orbit.orb-focus *{transition:none!important}html.orbit #prehome .pre-card:hover{transform:none}}
+
+/* ================= 12. Stage 5: Learn and the 2D pixel level editor (markup: orbit-px.js) ================= */
+/* Learn hub: tabs are one segmented pill, cards are keycaps, the minutes/Done tag is an LED chip, a course meter sits above the lessons */
+html.orbit .home-tabs{display:inline-flex;gap:0;padding:3px;border:0;border-radius:var(--pill);background:var(--o-seg);box-shadow:var(--o-inset);max-width:100%;overflow-x:auto}
+html.orbit .home-tabs button{border:0;margin:0;border-radius:var(--pill);color:var(--dim);background:transparent;white-space:nowrap}
+html.orbit .home-tabs button:hover{color:var(--tx);background:color-mix(in srgb,var(--ac) 12%,transparent)}
+html.orbit .home-tabs button.on{background:var(--o-seg-on);color:var(--o-seg-on-ink);box-shadow:0 0 12px color-mix(in srgb,var(--ac) 35%,transparent)}
+html.orbit .home-card{border:0;border-radius:18px;background:var(--o-pins),var(--o-bz);box-shadow:var(--o-shadow);transition:transform var(--d-fast) var(--o-ease),box-shadow var(--d-fast)}
+html.orbit .home-card:hover{transform:translateY(-2px);box-shadow:var(--o-shadow),0 0 0 2px color-mix(in srgb,var(--ac) 70%,transparent)}
+html.orbit .home-card:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
+html.orbit .home-card em{border:0;background:var(--o-seg);box-shadow:var(--o-inset);font:var(--o-label);letter-spacing:.08em;display:inline-flex;align-items:center;gap:5px}
+html.orbit .home-card em::before{content:"";width:6px;height:6px;border-radius:50%;background:color-mix(in srgb,var(--mute) 60%,var(--void))}
+html.orbit .home-card em.ok{color:var(--go)}
+html.orbit .home-card em.ok::before{background:var(--go);box-shadow:0 0 6px var(--go)}
+.orb-course{display:flex;align-items:center;gap:14px;margin:0 0 var(--sp3);padding:8px 16px 8px 8px;border-radius:var(--pill);background:var(--o-seg,var(--s2));box-shadow:var(--o-inset,none);flex-wrap:wrap}
+html:not(.orbit) .orb-course{display:none}
+.orb-course .ring{position:relative;width:56px;height:56px;flex:none}
+.orb-course svg{width:100%;height:100%;display:block}
+.orb-course circle{fill:none;stroke-width:7;stroke-linecap:round}
+.orb-course .trk{stroke:color-mix(in srgb,var(--mute) 30%,var(--void))}
+.orb-course .val{stroke:var(--go)}
+.orb-course .ring b{position:absolute;inset:0;display:grid;place-items:center;font:700 13px/1 var(--f-mono);color:var(--tx)}
+.orb-course .txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.orb-course .txt b{font:700 var(--t-md) var(--f-display);color:var(--tx)}
+.orb-course .txt small{color:var(--dim);font-size:var(--t-sm)}
+.orb-course .cells{display:flex;gap:3px;flex-wrap:wrap;max-width:220px}
+.orb-course .cells i{width:9px;height:14px;border-radius:3px;background:color-mix(in srgb,var(--mute) 28%,var(--void))}
+.orb-course .cells i.ok{background:var(--go);box-shadow:0 0 5px color-mix(in srgb,var(--go) 60%,transparent)}
+/* the lesson coach: a pinned module, one light per step */
+html.orbit #tutor{border:0;border-radius:var(--o-r);background:var(--o-pins),var(--o-bz);box-shadow:var(--o-shadow),inset 4px 0 0 var(--ac)}
+html.orbit #tutor .tutor-head span{font:var(--o-label);letter-spacing:.12em;text-transform:uppercase;color:var(--o-labc)}
+html.orbit #tutor .tutor-bar{position:relative;height:auto;min-height:12px;background:transparent;box-shadow:none;overflow:visible}
+html.orbit #tutor .tutor-bar>i{display:none}
+html:not(.orbit) .orb-steps{display:none}
+.orb-steps{display:flex;gap:4px;padding:3px;border-radius:var(--pill);background:var(--o-seg,var(--s2));box-shadow:var(--o-inset,none)}
+.orb-steps i{flex:1;height:6px;border-radius:var(--pill);background:color-mix(in srgb,var(--mute) 30%,var(--void));transition:background var(--d-fast)}
+.orb-steps i.ok{background:var(--go)}
+.orb-steps i.now{background:var(--ac);box-shadow:0 0 8px color-mix(in srgb,var(--ac) 60%,transparent)}
+html.orbit #tutor .tutor-ok{color:var(--go)}
+html.orbit #tutor .tutor-foot button:last-child{border-radius:var(--pill)}
+
+/* 2D pixel level editor: bezel strips, tile keycaps with crisp pixels and a colour edge per kind, a readout of the brush */
+html.orbit #g2 :is(#g2-palette,#g2-levels,#g2-level){border:0;border-radius:var(--o-r2);background:var(--o-bz);box-shadow:var(--o-shadow)}
+html.orbit #g2 .g2-cap{font:var(--o-label);letter-spacing:.14em;color:var(--o-labc);opacity:1}
+html.orbit #g2-palette button{position:relative;border:0;border-radius:11px;background:var(--o-seg);box-shadow:inset 0 1px 0 var(--o-hi),inset 0 -2px 3px var(--o-lo),inset 0 0 0 1px color-mix(in srgb,var(--line2) 45%,transparent);transition:transform var(--d-fast) var(--o-ease)}
+html.orbit #g2-palette button :is(canvas,img){image-rendering:pixelated;image-rendering:crisp-edges}
+html.orbit #g2-palette button::after{content:"";position:absolute;left:8px;right:8px;bottom:3px;height:3px;border-radius:2px;background:var(--k,transparent)}
+html.orbit #g2-palette button[data-kind="solid"]{--k:color-mix(in srgb,var(--mute) 70%,var(--tx))}
+html.orbit #g2-palette button[data-kind="hazard"]{--k:var(--bad)}
+html.orbit #g2-palette button[data-kind="pickup"]{--k:var(--warn)}
+html.orbit #g2-palette button[data-kind="goal"]{--k:var(--go)}
+html.orbit #g2-palette button[data-kind="enemy"]{--k:var(--mag)}
+html.orbit #g2-palette button[data-kind="player"]{--k:var(--ac)}
+html.orbit #g2-palette button.orb-kgap{margin-left:8px}
+html.orbit #g2-palette button.orb-kgap::before{content:"";position:absolute;left:-7px;top:10px;bottom:10px;width:1px;background:color-mix(in srgb,var(--line2) 70%,transparent)}
+html.orbit #g2-palette button:hover{transform:translateY(-1px)}
+html.orbit #g2-palette button.on{transform:translateY(1px);background:color-mix(in srgb,var(--ac) 16%,var(--o-seg));box-shadow:var(--o-inset),0 0 0 2px var(--ac),0 0 14px color-mix(in srgb,var(--ac) 40%,transparent)}
+html.orbit #g2-palette button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.orb-g2-now{flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 12px;min-height:32px;border-radius:var(--pill);background:var(--o-seg,var(--s2));box-shadow:var(--o-inset,none);font:var(--o-label);letter-spacing:.06em;color:var(--dim);white-space:nowrap}
+.orb-g2-now::before{content:"";width:8px;height:8px;border-radius:2px;background:color-mix(in srgb,var(--mute) 50%,var(--void))}
+.orb-g2-now:not([data-kind=""]){color:var(--tx)}
+.orb-g2-now[data-kind="solid"]::before{background:color-mix(in srgb,var(--mute) 70%,var(--tx))}.orb-g2-now[data-kind="hazard"]::before{background:var(--bad)}
+.orb-g2-now[data-kind="pickup"]::before{background:var(--warn)}.orb-g2-now[data-kind="goal"]::before{background:var(--go)}
+.orb-g2-now[data-kind="enemy"]::before{background:var(--mag)}.orb-g2-now[data-kind="player"]::before{background:var(--ac)}
+.orb-g2-now[data-kind="erase"]::before{background:transparent;box-shadow:inset 0 0 0 1.5px var(--dim)}
+html:not(.orbit) .orb-g2-now{display:none}
+/* levels strip: the level buttons read as one segmented pill */
+html.orbit #g2-levels button{border:0;border-radius:var(--pill);background:var(--o-seg);box-shadow:var(--o-inset);padding:0 14px}
+html.orbit #g2-levels button.on{background:var(--o-seg-on);color:var(--o-seg-on-ink);box-shadow:0 0 12px color-mix(in srgb,var(--ac) 35%,transparent)}
+html.orbit #g2-level :is(input,select){border:0;border-radius:10px;background:var(--o-seg);box-shadow:var(--o-inset)}
+html.orbit #g2-level label{font:var(--o-label);letter-spacing:.08em;color:var(--o-labc)}
+@media (max-width:1400px){html.orbit #g2-palette button{min-width:40px;min-height:40px}.orb-g2-now{padding:0 9px}}
+@media (prefers-reduced-motion:reduce){html.orbit :is(.home-card,#g2-palette button),.orb-steps i{transition:none!important}html.orbit :is(.home-card,#g2-palette button):is(:hover,.on){transform:none}}
+html.orbit body.dock:not(.phone):not(.tablet):not(.present) #g2{right:var(--orb-g2r,92px)}
+html.orbit .home-card:has(>em)>b{padding-right:68px}

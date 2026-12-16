@@ -69,7 +69,7 @@ const isWorld = () => !B.dataset.page || B.dataset.page === 'world';
     const side = id => { const n = $(id); if (!vis(n) || n.classList.contains('orb-float')) return false; const q = n.getBoundingClientRect(); if (!hit(q)) return false; if ((q.left + q.right) / 2 < (l + r) / 2) l = Math.max(l, q.right + 14); else r = Math.min(r, q.left - 14); return true; };
     side('left'); if (!side('right')) side('dock-rail'); { const rb = $('ribbon'); if (vis(rb)) { const q = rb.getBoundingClientRect(); if (q.height > q.width * 1.5) side('ribbon'); } }
     ['titlebar', 'ribbon', 'scenebar'].forEach(id => { const n = $(id); if (!vis(n)) return; const q = n.getBoundingClientRect(); if (q.height > q.width) return; if (hit(q) && (q.top + q.bottom) / 2 < (t + b) / 2) t = Math.max(t, q.bottom + 10); });
-    [$('bottom'), D.querySelector('#status .nx-status')].forEach(n => { if (!vis(n)) return; const q = n.getBoundingClientRect(); if (hit(q) && (q.top + q.bottom) / 2 > (t + b) / 2) b = Math.min(b, q.top - 8); });
+    [$('bottom'), D.querySelector('#status .nx-status'), $('g2')].forEach(n => { if (!vis(n)) return; const q = n.getBoundingClientRect(); if (hit(q) && (q.top + q.bottom) / 2 > (t + b) / 2) b = Math.min(b, q.top - 8); });
     return { l, r, t, b, w: Math.max(0, r - l), h: Math.max(0, b - t) };
   }
   function layout() {
@@ -291,5 +291,8 @@ const isWorld = () => !B.dataset.page || B.dataset.page === 'world';
   bus.on('studio', () => { setTimeout(() => { layout(); compact(); }, 80); arcs.classList.remove('in'); void arcs.offsetWidth; arcs.classList.add('in'); });
   bus.on('mode', () => setTimeout(layout, 60));
   new MutationObserver(() => requestAnimationFrame(layout)).observe(B, { attributes: true, attributeFilter: ['class'] });
+  // the 2D editor's strips grow when its level panel opens: keep the Run dial above them
+  { let g2seen = null; const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => setTimeout(layout, 30)) : null;
+    new MutationObserver(() => { const g = $('g2'); if (ro && g && g !== g2seen) { if (g2seen) ro.unobserve(g2seen); g2seen = g; ro.observe(g); } }).observe(B, { childList: true, subtree: true }); }
   ready = true; setTimeout(layout, 200); setTimeout(layout, 1500); tick();
 })();
