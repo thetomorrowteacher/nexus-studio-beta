@@ -930,3 +930,11 @@ body.ws-noside .nt-body.has-margin,body.ws-zero:not(.ws-peek-side) .nt-body.has-
 .pg-dlg{width:100%;max-width:720px;min-width:0;box-sizing:border-box}
 .pg-dlg .pg-grid{grid-template-columns:repeat(auto-fill,minmax(min(128px,100%),1fr))}
 .pg-dlg :is(.btns,.pg-row,.pg-custom,.pg-cats){flex-wrap:wrap;min-width:0}
+/* Reality Warp (skin from PFLX via bridge/ttt-skin.js, which sets html[data-warp]): the skin repaints the chrome, never the
+   work. The surfaces around canvases, artboards, the script page and video monitors fall back to neutral greys mixed only
+   from black and white, so a student's colours read true under every skin, in both looks. */
+html[data-warp] :is(.ar-stage,.dz-stage,.bd-stage,.post-pic,.vd-view){background:color-mix(in srgb,black 82%,white)}
+html[data-warp][data-theme="light"] :is(.ar-stage,.dz-stage,.bd-stage,.post-pic){background:color-mix(in srgb,black 12%,white)}
+html.orb-grey[data-warp] #art .ar-stage{background:color-mix(in srgb,black 50%,white)}
+html[data-warp] #script .sc-page{background:white;color:color-mix(in srgb,black 93%,white)}
+html[data-warp] :is(.ar-stage,.dz-stage,.bd-stage,.post-pic,.vd-view).nx-scan::after{display:none}

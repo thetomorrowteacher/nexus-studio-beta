@@ -41,7 +41,7 @@ const isWorld = () => !B.dataset.page || B.dataset.page === 'world';
     ['save', 'pflx', 'net'].map(k => el('i', { class: 'orb-led', 'data-k': k, role: 'img', tabindex: '0' })));
   const tb = $('titlebar'); if (tb) { const g = tb.querySelector('.nx-global'); g ? g.before(leds) : tb.append(leds); }
   const led = (k, lit, busy, label) => { const n = leds.querySelector(`[data-k="${k}"]`); n.classList.toggle('on', lit); n.classList.toggle('busy', !!busy); n.title = label; n.setAttribute('aria-label', label); };
-  const pflxLinked = () => !!H.dataset.warp || (window.top !== window.self && /pflx|thetomorrowteacher/i.test(D.referrer || ''));
+  const pflxLinked = () => !!H.dataset.warp; // set only by the PFLX skin bridge (bridge/ttt-skin.js) on a verified PFLX parent
   function paintLeds() {
     const chip = D.querySelector('.nx-chip[data-state]'), st = chip ? chip.dataset.state : 'saved', busy = st === 'saving' || st === 'dirty';
     led('save', true, busy, busy ? 'Saving on this device' : st === 'saved' ? 'Saved on this device' : 'Not saved yet: open the save chip');
@@ -49,7 +49,7 @@ const isWorld = () => !B.dataset.page || B.dataset.page === 'world';
     const off = !navigator.onLine; led('net', off, false, off ? 'Offline: your work still saves on this device' : 'Online');
     if (pn && pn.value !== lastName) { lastName = pn.value; typed(); }
   }
-  setInterval(paintLeds, 600); addEventListener('online', paintLeds); addEventListener('offline', paintLeds); paintLeds();
+  setInterval(paintLeds, 600); addEventListener('online', paintLeds); addEventListener('nexus-skin-changed', paintLeds); addEventListener('offline', paintLeds); paintLeds();
 
   /* ---------- the 3D lens ---------- */
   const lens = el('div', { id: 'orb-lens', 'aria-hidden': 'true' }); B.append(lens);
