@@ -41,11 +41,27 @@ export function initDesign(ctx) {
   const P = () => D.pages[pg], I = () => P().items.find(i => i.id === sel), kits = () => ({ ...KITS, ...(D && D.kits && typeof D.kits === 'object' && !Array.isArray(D.kits) ? D.kits : {}) }), kit = () => { const k = kits()[D.kit]; return Array.isArray(k) && k.length >= 5 ? k : KITS.Nexus; };
   // Symbols (Affinity): items that share a link id are copies of one symbol. Change one and every copy, on any page,
   // takes the same look and size; each copy keeps its own place and turn.
-  const OWN = new Set(['id', 'x', 'y', 'rot', 'link', 'grid', 'cell', 'hide', 'lock']);
-  function syncSymbol() { const it = D && D.pages && I(); if (!it || !it.link) return; D.pages.forEach(p => p.items.forEach(o => { if (o === it || o.link !== it.link) return;
-    Object.keys(o).forEach(k => { if (!OWN.has(k) && !(k in it)) delete o[k]; }); Object.keys(it).forEach(k => { if (!OWN.has(k)) o[k] = JSON.parse(JSON.stringify(it[k])); }); })); }
-  const symCount = it => it && it.link ? D.pages.reduce((n, p) => n + p.items.filter(o => o.link === it.link).length, 0) : 0;
-  function commit() { syncSymbol(); const now = JSON.stringify(D); if (now !== last) { undo.push(last); if (undo.length > 60) undo.shift(); redo = []; last = now; } ctx.project.design = D; bus.emit('changed'); tell(); draw(); toolsTell(); }
+  const OWN = new Set(['id', 'x', 'y', 'rot', 'link', 'grid', 'cell', 'hide', 'lock', 'rg', 'rgi']), CELL_OWN = new Set(['text', 'src', 'crop']);
+  function syncSymbol() { const it = D && D.pages && I(); if (!it || !it.sym) return; D.pages.forEach(p => p.items.forEach(o => { if (o === it || o.sym !== it.sym) return; const own = k => OWN.has(k) || (o.rgOf && o.rgOf === it.rgOf && CELL_OWN.has(k));
+    Object.keys(o).forEach(k => { if (!own(k) && !(k in it)) delete o[k]; }); Object.keys(it).forEach(k => { if (!own(k)) o[k] = JSON.parse(JSON.stringify(it[k])); }); })); }
+  /* Repeat grid (Adobe XD): one item repeated across and down. The first cell holds rg = { id, c, r, gx, gy }; every cell has
+     rgOf = id, its place rgi and a shared symbol id, so colour, size and style follow the cell you change while each
+     cell keeps its own words and picture. Changing Across, Down or Gap lays the cells out again from the first one. */
+  const rgCells = id => P().items.filter(o => o.rgOf === id).sort((a, b) => (a.rgi || 0) - (b.rgi || 0));
+  const rgMaster = it => it && it.rgOf ? P().items.find(o => o.rgOf === it.rgOf && o.rg) : null;
+  function rgLayout(m) { const g = m.rg, old = rgCells(g.id), keep = new Map(old.map(o => [o.rgi || 0, o])); const n = g.c * g.r, items = P().items;
+    old.forEach(o => { if (o !== m && (o.rgi || 0) >= n) items.splice(items.indexOf(o), 1); });
+    for (let k = 1; k < n; k++) { let o = keep.get(k); if (!o) { o = { ...JSON.parse(JSON.stringify(m)), id: uid(), rgi: k }; delete o.rg; delete o.link; items.splice(items.indexOf(m) + k, 0, o); }
+      o.x = m.x + (k % g.c) * (m.w + g.gx); o.y = m.y + Math.floor(k / g.c) * (m.h + g.gy); o.rot = m.rot || 0; } }
+  function makeGrid(it) { const id = uid(); it.rgOf = id; it.rgi = 0; it.sym = it.sym || 'g' + id; it.rg = { id, c: 3, r: 2, gx: Math.round(D.w * .02), gy: Math.round(D.w * .02) }; rgLayout(it); commit(); ctx.toast('Repeat grid made. Change Across and Down to add cells; restyle any cell and every cell follows.'); }
+  function ungrid(m) { rgCells(m.rgOf).forEach(o => { delete o.rgOf; delete o.rgi; delete o.rg; delete o.sym; }); commit(); }
+  async function fillCells(m) { const cells = rgCells(m.rgOf), texts = cells.filter(o => o.t === 'text'); if (!texts.length) return ctx.toast('Fill with a list works on text. Make a grid from a text box to fill it.');
+    const v = await askPrompt(ctx, 'Fill the grid', { label: 'One line per cell, in order: left to right, then down. Ctrl+Enter fills.', value: texts.map(o => o.text || '').join('\n'), multiline: true, maxLength: 6000, ok: 'Fill' }); if (v == null) return;
+    String(v).split('\n').forEach((line, i) => { if (texts[i]) texts[i].text = line.slice(0, 400); }); commit(); }
+  const symCount = it => it && it.sym ? D.pages.reduce((n, p) => n + p.items.filter(o => o.sym === it.sym).length, 0) : 0;
+  // A symbol id used to live in item.link, which prototype links also use ({ to, fx }); move any old string id to item.sym.
+  const fixSym = () => D && D.pages && D.pages.forEach(p => p.items.forEach(o => { if (typeof o.link === 'string') { o.sym = o.link; delete o.link; } }));
+  function commit() { fixSym(); syncSymbol(); const now = JSON.stringify(D); if (now !== last) { undo.push(last); if (undo.length > 60) undo.shift(); redo = []; last = now; } ctx.project.design = D; bus.emit('changed'); tell(); draw(); toolsTell(); }
   const restore = s => { last = s; D = JSON.parse(s); ctx.project.design = D; pg = clamp(pg, 0, D.pages.length - 1); if (!I()) sel = null; bus.emit('changed'); tell(); draw(); };
   const doUndo = () => { if (!undo.length) return false; redo.push(last); restore(undo.pop()); return true; }, doRedo = () => { if (!redo.length) return false; undo.push(last); restore(redo.pop()); return true; };
   if (ctx.history) ctx.history.register('design', { undo: doUndo, redo: doRedo, canUndo: () => undo.length > 0, canRedo: () => redo.length > 0, ownKeys: false });
@@ -313,9 +329,12 @@ export function initDesign(ctx) {
       it.t === 'rect' || it.t === 'img' ? num('Round', 'radius', 0, Math.round(Math.min(it.w, it.h) / 2), 1) : null,
       SHAPES.has(it.t) ? row('Combine', ...COMBINE.map(([k, l, t]) => btn(l, () => combine(k), t))) : null,
       SHAPES.has(it.t) ? row('3D', btn('Make 3D', () => toThreeD(it), 'Send this shape to the 3D studio as a solid you can walk round')) : null,
-      row('Symbol', ...(it.link ? [btn('Place a copy', () => { const b = { ...JSON.parse(JSON.stringify(it)), id: uid(), x: it.x + D.w * .03, y: it.y + D.w * .03 }; P().items.push(b); sel = b.id; commit(); }, 'Another copy that changes with this one'), btn('Detach', () => { delete it.link; commit(); ctx.toast('This item is no longer a symbol copy. The other copies stay linked.'); }, 'Stop this item following the symbol')]
-        : [btn('Make symbol', () => { it.link = uid(); commit(); ctx.toast('Symbol made. Place copies, then change any one: every copy follows.'); }, 'Turn this into a symbol: copies of it change together')])),
-      it.link ? h('p', { class: 'dz-hint' }, symCount(it) + ' linked cop' + (symCount(it) === 1 ? 'y' : 'ies') + '. Colour, size, words and style change on all of them; place and turn stay your own.') : null,
+      row('Symbol', ...(it.sym ? [btn('Place a copy', () => { const b = { ...JSON.parse(JSON.stringify(it)), id: uid(), x: it.x + D.w * .03, y: it.y + D.w * .03 }; P().items.push(b); sel = b.id; commit(); }, 'Another copy that changes with this one'), btn('Detach', () => { delete it.sym; commit(); ctx.toast('This item is no longer a symbol copy. The other copies stay linked.'); }, 'Stop this item following the symbol')]
+        : [btn('Make symbol', () => { it.sym = uid(); commit(); ctx.toast('Symbol made. Place copies, then change any one: every copy follows.'); }, 'Turn this into a symbol: copies of it change together')])),
+      it.sym ? h('p', { class: 'dz-hint' }, symCount(it) + ' linked cop' + (symCount(it) === 1 ? 'y' : 'ies') + '. Colour, size, words and style change on all of them; place and turn stay your own.') : null,
+      ...(() => { const m = rgMaster(it); if (!m) return [row('Repeat', btn('Repeat grid', () => makeGrid(it), 'Repeat this across and down, like a gallery or a list of cards'))];
+        const g = m.rg, nIn = (label, key, a, b) => h('label', { class: 'dz-rg' }, label + ' ', h('input', { type: 'number', min: a, max: b, value: g[key], 'aria-label': label, onchange: e => { g[key] = clamp(Math.round(+e.target.value) || a, a, b); if (key === 'gx') g.gy = g.gx; if (g.c * g.r > 48) { g[key] = Math.max(1, Math.floor(48 / (key === 'c' ? g.r : g.c))); ctx.toast('A repeat grid can have 48 cells.'); } rgLayout(m); commit(); } }));
+        return [row('Repeat', nIn('Across', 'c', 1, 12), nIn('Down', 'r', 1, 12), nIn('Gap', 'gx', 0, 400)), row('', btn('Fill with list…', () => fillCells(m), 'Type one line per cell'), btn('Ungroup grid', () => ungrid(m), 'Keep the cells as separate items'))]; })(),
       num('Turn', 'rot', -180, 180, 1), num('Opacity', 'op', 0, 1, .05, 1),
       row('Line up', ...[['l', 'Left'], ['c', 'Centre'], ['r', 'Right'], ['t', 'Top'], ['m', 'Middle'], ['b', 'Bottom']].map(([k, l]) => btn(l, () => align(k), 'Line this up with the page: ' + l.toLowerCase()))),
       row('Layer', btn('To front', () => order('top')), btn('Forward', () => order(1)), btn('Back', () => order(-1)), btn('To back', () => order('bottom'))),
@@ -406,7 +425,7 @@ export function initDesign(ctx) {
     ['design.zoomin', 'Zoom in', 'Ctrl++', () => zoomBy(1.25)], ['design.zoomout', 'Zoom out', 'Ctrl+-', () => zoomBy(.8)], ['design.fit', 'Fit the page in view', 'Ctrl+0', () => setZoom(0)], ['design.pan', 'Move around the page', 'Space+drag', () => ctx.toast('Hold Space and drag the page.')], ['design.nudge', 'Nudge the selected item (Shift for 10)', 'Arrows', () => {}], ['design.addpage', 'Add a page', '', () => { D.pages.splice(pg + 1, 0, { bg: P().bg, items: [] }); pg++; sel = null; commit(); }]]
     .forEach(([id, label, keys, run]) => ctx.addCommand({ id, label, studio: 'design', keys, run: () => { if (!open) ctx.goStudio('design'); ensure(); return run(); } }));
 
-  proto = initProto(ctx, { D: () => ensure(), page: () => pg, sel: () => I(), goPage: i => { if (!D || i === pg || !D.pages[i]) return; pg = i; sel = null; draw(); }, commit, decode: p => decode(p), pageCanvas, img, fonts: FONTS, pathD: it => pathD(it), title: () => document.getElementById('proj-name')?.value || 'My site' });
+  proto = initProto(ctx, { paintPage: (c, page, W, H) => paintPage(c, page, W, H), D: () => ensure(), page: () => pg, sel: () => I(), goPage: i => { if (!D || i === pg || !D.pages[i]) return; pg = i; sel = null; draw(); }, commit, decode: p => decode(p), pageCanvas, img, fonts: FONTS, pathD: it => pathD(it), title: () => document.getElementById('proj-name')?.value || 'My site' });
   if (ctx.tools && ctx.tools.register && !ctx.tools.defs.has('pen')) ctx.tools.register('pen', { name: 'Pen', key: 'P', kind: 'mode', group: 'make', hint: 'Click for corners, drag for curves. Click the first point to close the shape.', icon: 'M4 20l3-9 6-6 6 6-6 6zM13 5l6 6M4 20l6-6' });
   if (ctx.tools && ctx.tools.adapt) { const lockT = () => { const it = I(); if (!it) return false; if (it.lock) delete it.lock; else it.lock = true; commit(); };
     ctx.tools.adapt('design', {

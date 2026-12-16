@@ -3,7 +3,7 @@
 // Saved data: page.id (optional) and item.link = { to: pageId, fx: 'fade'|'slide'|'pop'|'none' } (optional).
 import { h } from './ui.js';
 
-const FX = { fade: 'Fade', slide: 'Slide', pop: 'Pop', none: 'No motion' };
+const FX = { fade: 'Fade', slide: 'Slide', pop: 'Pop', smart: 'Smart animate (matching items move)', none: 'No motion' };
 const uid = () => 'p' + Math.random().toString(36).slice(2, 9);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pc = (v, of) => +(v / of * 100).toFixed(3) + '%';
@@ -63,13 +63,29 @@ export function initProto(ctx, api) {
       h('div', { class: 'dzp-bar' }, nav('Previous page (Left arrow)', 'Back', () => step(-1)), count, nav('Next page (Right arrow)', 'Next', () => step(1)), h('button', { class: 'dzp-btn dzp-x', title: 'Leave (Escape)', onclick: () => stop() }, 'Close')));
     let cur = -1, view = null;
     const fit = () => { const W = el.clientWidth - 24, H = el.clientHeight - 84, k = Math.min(W / D.w, H / D.h); frame.style.width = Math.max(40, Math.floor(D.w * k)) + 'px'; frame.style.height = Math.max(40, Math.floor(D.h * k)) + 'px'; };
+    // Smart animate (Figma / XD auto-animate): items that appear on both pages glide from their old place, size, turn,
+    // colour and opacity to the new ones; the rest fade. Items match by symbol, then by layer name, then by the same words.
+    const keyOf = (it, seen) => { if (it.sym) return 's:' + it.sym + ':' + (it.rgi || 0); if (it.name) return 'n:' + it.name; if (it.t === 'text' && it.text) return 't:' + it.text; const n = seen[it.t] = (seen[it.t] || 0) + 1; return 'k:' + it.t + ':' + n; };   // last: the nth shape of that kind, like default layer names
+    const hx = c => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16)) : null);
+    const mixC = (a, b, t) => { const x = hx(a), y = hx(b); return x && y ? '#' + x.map((v, k) => Math.round(v + (y[k] - v) * t).toString(16).padStart(2, '0')).join('') : t < .5 ? a : b; };
+    const ease = t => 1 - Math.pow(1 - t, 3);
+    function smart(c, from, to) { return new Promise(done => { const D = api.D(), g = c.getContext('2d'), olds = new Map(), s1 = {}, s2 = {}; from.items.forEach(it => { const k = keyOf(it, s1); if (k && !it.hide && !olds.has(k)) olds.set(k, it); });
+      const toKeys = to.items.map(it => keyOf(it, s2)), t0 = performance.now(), dur = 420;
+      const frame = now => { const t = ease(Math.min(1, (now - t0) / dur)), items = [], used = new Set();
+        to.items.forEach((it, j) => { if (it.hide) return; const k = toKeys[j], o = k && olds.get(k); if (o) { used.add(k); const L = (p, d = 0) => (o[p] ?? d) + ((it[p] ?? d) - (o[p] ?? d)) * t;
+            items.push({ ...it, x: L('x'), y: L('y'), w: L('w'), h: L('h'), rot: L('rot'), op: L('op', 1), size: it.size != null ? L('size', it.size) : it.size, fill: mixC(o.fill, it.fill, t), color: mixC(o.color, it.color, t) }); }
+          else items.push({ ...it, op: (it.op ?? 1) * t }); });
+        olds.forEach((o, k) => { if (!used.has(k)) items.push({ ...o, op: (o.op ?? 1) * (1 - t) }); });
+        const ms = D.pages.find(q => q.master), under = ms && ms !== to && !to.noMaster ? ms.items : []; api.paintPage(g, { bg: mixC(from.bg || '#ffffff', to.bg || '#ffffff', t), items: [...under, ...items] }, D.w, D.h); if (t < 1 && player) requestAnimationFrame(frame); else done(); };
+      frame(t0); }); }
     async function show(i, fx = 'none', dir = 1) {
       i = Math.max(0, Math.min(pages().length - 1, i)); if (i === cur) return; const page = pages()[i]; await api.decode(page); if (!player) return;
       const c = api.pageCanvas(i); c.className = 'dzp-cv'; const nv = h('div', { class: 'dzp-view' }, c);
       page.items.forEach(it => { const l = linkOf(it); if (!l || it.hide) return; nv.append(h('button', { class: 'dzp-hot', 'aria-label': 'Go to page ' + (l.i + 1), style: `left:${pc(it.x, D.w)};top:${pc(it.y, D.h)};width:${pc(it.w, D.w)};height:${pc(it.h, D.h)};transform:rotate(${+it.rot || 0}deg)`, onclick: e => { e.stopPropagation(); back.push(cur); show(l.i, l.fx, 1); } })); });
       nv.addEventListener('click', () => { nv.classList.remove('hint'); void nv.offsetWidth; nv.classList.add('hint'); });   // a click that misses shows where the links are
-      const old = view; view = nv; cur = i; frame.append(nv); count.textContent = (i + 1) + ' / ' + pages().length;
-      if (old) { if (calm || fx === 'none' || !nv.animate) old.remove(); else { const from = fx === 'slide' ? { transform: `translateX(${dir * 100}%)` } : fx === 'pop' ? { transform: 'scale(.86)', opacity: 0 } : { opacity: 0 };
+      const old = view, was = cur; view = nv; cur = i; frame.append(nv); count.textContent = (i + 1) + ' / ' + pages().length;
+      if (old && fx === 'smart' && !calm && api.paintPage && pages()[was]) { old.remove(); const fin = api.pageCanvas(i); await smart(c, pages()[was], page); c.getContext('2d').setTransform(1, 0, 0, 1, 0, 0); c.getContext('2d').drawImage(fin, 0, 0); }
+      else if (old) { if (calm || fx === 'none' || !nv.animate) old.remove(); else { const from = fx === 'slide' ? { transform: `translateX(${dir * 100}%)` } : fx === 'pop' ? { transform: 'scale(.86)', opacity: 0 } : { opacity: 0 };
         const a = nv.animate([from, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' }); if (fx === 'slide') old.animate([{ transform: 'none' }, { transform: `translateX(${-dir * 100}%)` }], { duration: 260, easing: 'cubic-bezier(.2,.7,.2,1)' }); a.onfinish = a.oncancel = () => old.remove(); } }
       const hot = nv.querySelector('.dzp-hot'); (hot || el).focus({ preventScroll: true });
     }
