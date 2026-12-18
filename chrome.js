@@ -119,6 +119,22 @@ export function initChrome(ctx) {
     bus.emit('theme', t);
   }
   ctx.theme = { get: () => root.dataset.theme === 'light' ? 'light' : 'dark', set: t => setTheme(t, true), toggle: () => setTheme(root.dataset.theme === 'light' ? 'dark' : 'light', true) };
+  /* Skins: Nexus's own colour sets (hud.css, html[data-skin]); saved per device as nexus.skin. A PFLX Reality Warp
+     (html[data-warp]) outranks any skin in hud.css, so nothing here needs to watch for it. */
+  const SK = 'nexus.skin', SKINS = [
+    { id: 'navy', name: 'Navy', hint: 'The standard Nexus look', dot: ['#1c2752', '#3de0ff'] },
+    { id: 'frost', name: 'Frost', hint: 'Navy with lighter, slate-toned panels', dot: ['#344774', '#8cecff'] },
+    { id: 'cyan', name: 'Cyan', hint: 'Cyan accents on cyan-tinted panels', dot: ['#183d50', '#3de0ff'] },
+    { id: 'violet', name: 'Violet', hint: 'Violet panels with lilac highlights', dot: ['#322268', '#a78bfa'] },
+    { id: 'lilac', name: 'Lilac Light', hint: 'An airy lilac light look (turns on Light)', dot: ['#f1edfc', '#6d28d9'] },
+    { id: 'studio', name: 'Studio colours', hint: 'Each studio takes its own pathway colour', dot: ['#ffb547', '#5cf2a6', '#ff5d8f', '#a78bfa'] }];
+  const skinOk = id => SKINS.some(k => k.id === id) ? id : 'navy';
+  let skinSaved = null; try { skinSaved = localStorage.getItem(SK); } catch (e) { /* private mode */ }
+  const paintSkin = id => { id = skinOk(id); if (id === 'navy') delete root.dataset.skin; else root.dataset.skin = id; return id; };
+  let skinCur = paintSkin(skinSaved);
+  ctx.skin = { list: () => SKINS.map(k => ({ ...k })), get: () => skinCur,
+    preview: id => paintSkin(id == null ? skinCur : id),
+    set: id => { skinCur = paintSkin(id); try { localStorage.setItem(SK, skinCur); } catch (e) { /* ignore */ } if (skinCur === 'lilac' && ctx.theme.get() !== 'light') ctx.theme.set('light'); bus.emit('skin', skinCur); return skinCur; } };
   setTheme(saved === 'light' ? 'light' : 'dark');
 
   /* File menu */

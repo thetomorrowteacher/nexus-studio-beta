@@ -43,8 +43,8 @@
 :root[data-theme="light"]{
   color-scheme:light;
   --void:#dfe5f4;--bg:#eef2fb;--s1:#ffffff;--s2:#f5f7fd;--s3:#e9edf8;--s4:#d9e0f2;--line:#d5dcee;--line2:#b4bfdc;
-  --tx:#0c1330;--dim:#46527a;--mute:#6b769b;
-  --ac:#0077a8;--ac-hi:#005f87;--ac-ink:#ffffff;--ac-soft:rgba(0,119,168,.12);
+  --tx:#0c1330;--dim:#46527a;--mute:#55607d;
+  --ac:#00668f;--ac-hi:#00557a;--ac-ink:#ffffff;--ac-soft:rgba(0,119,168,.12);
   --vi:#6d28d9;--ai:#6d4fd8;--ai-soft:rgba(109,79,216,.12);
   --go:#0f7a50;--go-ink:#ffffff;--bad:#c2263c;--bad-ink:#ffffff;--bad-tx:#c2263c;--warn:#8a5a00;--warn-ink:#ffffff;--mag:#c2265f;
   --grad-tint:linear-gradient(135deg,rgba(0,119,168,.07),rgba(109,40,217,.08));
@@ -994,3 +994,90 @@ html[data-warp] :is(.ar-stage,.dz-stage,.bd-stage,.post-pic,.vd-view).nx-scan::a
 .ar-lapse input[type=range]{width:100%;margin:var(--sp2) 0}
 .ar-lapse-len{display:inline-flex;align-items:center;gap:6px;color:var(--dim);font-size:var(--t-sm)}
 .ar-lapse-len select{height:32px}
+
+/* ================= Nexus skins (Workspace settings › Look › Skin; chrome.js sets html[data-skin]) =================
+   Each skin is the same token set as :root, so every Classic and Orbit surface follows it. Navy is the default and
+   sets nothing. A PFLX Reality Warp (html[data-warp]) always wins: every rule here stops while it is on, and the
+   student's skin comes back by itself when the warp clears. Work surfaces turn neutral grey (rules at the end). */
+:root[data-skin]:not([data-skin="navy"]):not([data-warp]):not([data-theme="light"]){
+  --glow-1:0 0 0 1px color-mix(in srgb,var(--ac) 35%,transparent);--glow-2:0 0 0 1px color-mix(in srgb,var(--ac) 60%,transparent),0 0 18px color-mix(in srgb,var(--ac) 25%,transparent);
+  --glow-ai:0 0 0 1px color-mix(in srgb,var(--ai) 55%,transparent),0 0 18px color-mix(in srgb,var(--ai) 25%,transparent);
+  --grad-tint:linear-gradient(135deg,color-mix(in srgb,var(--ac) 10%,transparent),color-mix(in srgb,var(--vi) 14%,transparent));
+  --skin:var(--circuit),radial-gradient(1100px 700px at 0% 0%,color-mix(in srgb,var(--ac) 16%,transparent),transparent 62%),radial-gradient(1100px 760px at 100% 100%,color-mix(in srgb,var(--vi) 22%,transparent),transparent 62%),var(--bg)}
+:root[data-skin]:not([data-skin="navy"]):not([data-warp])[data-theme="light"]{
+  --glow-1:0 0 0 1px color-mix(in srgb,var(--ac) 40%,transparent);--glow-2:0 0 0 2px color-mix(in srgb,var(--ac) 45%,transparent);--glow-ai:0 0 0 2px color-mix(in srgb,var(--ai) 40%,transparent);
+  --grad-tint:linear-gradient(135deg,color-mix(in srgb,var(--ac) 7%,transparent),color-mix(in srgb,var(--vi) 8%,transparent));
+  --skin:radial-gradient(1100px 700px at 0% 0%,color-mix(in srgb,var(--ac) 10%,transparent),transparent 62%),radial-gradient(1100px 760px at 100% 100%,color-mix(in srgb,var(--vi) 10%,transparent),transparent 62%),var(--bg)}
+
+/* Frost: the same navy with lifted, slate-toned panel and bezel tiles */
+:root[data-skin="frost"]:not([data-warp]):not([data-theme="light"]){
+  --void:#0d1429;--bg:#141d3a;--s1:#1f2b4d;--s2:#283860;--s3:#324573;--s4:#3e5385;--line:#4a5e94;--line2:#6479b4;
+  --tx:#f2f5ff;--dim:#d3dbf3;--mute:#bfcae9;--code:#0d1530;--scrim:rgba(6,10,24,.6)}
+:root[data-skin="frost"]:not([data-warp])[data-theme="light"]{
+  --void:#d9dfeb;--bg:#e9edf5;--s1:#f7f9fc;--s2:#eef1f7;--s3:#e1e6f0;--s4:#d0d8e6;--line:#cdd5e3;--line2:#a9b5cb;
+  --tx:#0e1529;--dim:#434e6b;--mute:#4f5a76;--ac:#005f87;--ac-hi:#004c6d;--ac-soft:rgba(0,95,135,.12);--code:#f2f5fa}
+
+/* Cyan: cyan-led accents on cyan-tinted tiles */
+:root[data-skin="cyan"]:not([data-warp]):not([data-theme="light"]){
+  --void:#03111a;--bg:#06171f;--s1:#091e29;--s2:#0c2533;--s3:#112f3f;--s4:#183d50;--line:#1d4a5f;--line2:#2c6b85;
+  --tx:#e6fbff;--dim:#a6d3e0;--mute:#86b6c6;--vi:#0e7490;--code:#04141c;
+  --grad:linear-gradient(135deg,#8cecff,#3de0ff);--grad-fill:linear-gradient(135deg,#0e7490,#0b5a73);--grad-line:linear-gradient(90deg,#3de0ff,#8cecff)}
+:root[data-skin="cyan"]:not([data-warp])[data-theme="light"]{
+  --void:#d2edf3;--bg:#e8f7fa;--s1:#ffffff;--s2:#f2fbfd;--s3:#e0f3f7;--s4:#c9e9f0;--line:#c4e2ea;--line2:#94c7d4;
+  --tx:#06222c;--dim:#2f5a68;--mute:#3e6573;--ac:#005f87;--ac-hi:#004c6d;--ac-soft:rgba(0,95,135,.12);--vi:#0e7490;--code:#f2fbfd;
+  --grad:linear-gradient(135deg,#0e7490,#005f87);--grad-fill:linear-gradient(135deg,#0e7490,#0b5a73);--grad-line:linear-gradient(90deg,#0e7490,#005f87)}
+
+/* Violet: violet-led, lilac highlights */
+:root[data-skin="violet"]:not([data-warp]):not([data-theme="light"]){
+  --void:#0b0618;--bg:#100a24;--s1:#160e31;--s2:#1c1340;--s3:#25194f;--s4:#322268;--line:#3a2c74;--line2:#5843a0;
+  --tx:#f1ecff;--dim:#c3b6ea;--mute:#a597d3;--ac:#a78bfa;--ac-hi:#c4b5fd;--ac-ink:#14082e;--ac-soft:rgba(167,139,250,.16);
+  --ai:#c4b5fd;--ai-soft:rgba(196,181,253,.16);--code:#0d0820;
+  --grad:linear-gradient(135deg,#c4b5fd,#7c3aed);--grad-fill:linear-gradient(135deg,#6d28d9,#4c1d95);--grad-line:linear-gradient(90deg,#c4b5fd,#7c3aed)}
+:root[data-skin="violet"]:not([data-warp])[data-theme="light"]{
+  --void:#e4dcf7;--bg:#f2edfd;--s1:#ffffff;--s2:#f8f5ff;--s3:#ece5fb;--s4:#ddd2f6;--line:#ddd4f2;--line2:#bdaee3;
+  --tx:#170c33;--dim:#4b3f73;--mute:#5d5185;--ac:#6d28d9;--ac-hi:#5b21b6;--ac-ink:#ffffff;--ac-soft:rgba(109,40,217,.12);--ai:#6d28d9;--code:#f8f5ff;
+  --grad:linear-gradient(135deg,#7c3aed,#5b21b6);--grad-fill:linear-gradient(135deg,#6d28d9,#4c1d95);--grad-line:linear-gradient(90deg,#7c3aed,#a78bfa)}
+
+/* Lilac Light: an airy lilac light look (picking it turns on Light); in Dark it becomes a soft lilac dusk */
+:root[data-skin="lilac"]:not([data-warp])[data-theme="light"]{
+  --void:#ece8fa;--bg:#f6f3fe;--s1:#ffffff;--s2:#fbf9ff;--s3:#f1edfc;--s4:#e4ddf8;--line:#e2dcf4;--line2:#c6bce6;
+  --tx:#1a1238;--dim:#4d4475;--mute:#625a88;--ac:#6d28d9;--ac-hi:#5b21b6;--ac-ink:#ffffff;--ac-soft:rgba(109,40,217,.10);--ai:#7c3aed;--code:#fbf9ff;
+  --grad:linear-gradient(135deg,#a78bfa,#6d28d9);--grad-fill:linear-gradient(135deg,#6d28d9,#5b21b6);--grad-line:linear-gradient(90deg,#a78bfa,#3de0ff)}
+:root[data-skin="lilac"]:not([data-warp]):not([data-theme="light"]){
+  --void:#120d26;--bg:#191433;--s1:#211a40;--s2:#29214d;--s3:#33295c;--s4:#41356f;--line:#4a3e7e;--line2:#6a5ba6;
+  --tx:#f4f0ff;--dim:#cfc4f0;--mute:#b2a6dc;--ac:#c4b5fd;--ac-hi:#ddd6fe;--ac-ink:#1a1238;--ac-soft:rgba(196,181,253,.16);--ai:#ddd6fe;--code:#161030}
+
+/* Studio colours: each studio's tiles and accents take its own pathway colour */
+:root[data-skin="studio"]:not([data-warp]){--pw:var(--pw-3d)}
+:root[data-skin="studio"]:not([data-warp]):has(>body:is([data-page="art"],[data-page="design"],[data-page="chars"],[data-page="board"])){--pw:var(--pw-da)}
+:root[data-skin="studio"]:not([data-warp]):has(>body:is([data-page="video"],[data-page="post"],[data-page="script"],[data-page="story"],[data-page="storyboard"],[data-page="shots"],[data-page="writing"])){--pw:var(--pw-cc)}
+:root[data-skin="studio"]:not([data-warp]):has(>body[data-page="sound"]){--pw:var(--pw-sd)}
+:root[data-skin="studio"]:not([data-warp]):has(>body[data-page="arcade"]){--pw:var(--pw-gd)}
+:root[data-skin="studio"]:not([data-warp]):has(>body:is([data-page="notes"],[data-page="plan"],[data-page="review"])){--pw:var(--pw-cs)}
+:root[data-skin="studio"]:not([data-warp]):not([data-theme="light"]){
+  --void:color-mix(in srgb,var(--pw) 4%,#050814);--bg:color-mix(in srgb,var(--pw) 5%,#070b1a);--s1:color-mix(in srgb,var(--pw) 6%,#0b1126);--s2:color-mix(in srgb,var(--pw) 8%,#0e1530);
+  --s3:color-mix(in srgb,var(--pw) 10%,#131c3d);--s4:color-mix(in srgb,var(--pw) 13%,#1c2752);--line:color-mix(in srgb,var(--pw) 18%,#24305e);--line2:color-mix(in srgb,var(--pw) 28%,#3a4a85);
+  --mute:#a3afd6;--ac:color-mix(in srgb,var(--pw) 82%,white);--ac-hi:color-mix(in srgb,var(--pw) 55%,white);--ac-ink:#060912;--ac-soft:color-mix(in srgb,var(--pw) 14%,transparent);
+  --grad:linear-gradient(135deg,var(--pw),color-mix(in srgb,var(--pw) 45%,#7c3aed));--grad-line:linear-gradient(90deg,var(--pw),color-mix(in srgb,var(--pw) 40%,#7c3aed))}
+:root[data-skin="studio"]:not([data-warp])[data-theme="light"]{
+  --bg:color-mix(in srgb,var(--pw) 5%,#eef2fb);--s2:color-mix(in srgb,var(--pw) 4%,#f5f7fd);--s3:color-mix(in srgb,var(--pw) 8%,#e9edf8);--s4:color-mix(in srgb,var(--pw) 13%,#d9e0f2);
+  --line:color-mix(in srgb,var(--pw) 14%,#d5dcee);--line2:color-mix(in srgb,var(--pw) 24%,#b4bfdc);--mute:#4f5a76;--dim:#3f4a6e;
+  --ac:color-mix(in srgb,var(--pw) 42%,black);--ac-hi:color-mix(in srgb,var(--pw) 34%,black);--ac-ink:#ffffff;--ac-soft:color-mix(in srgb,var(--pw) 14%,transparent);
+  --grad:linear-gradient(135deg,var(--ac),color-mix(in srgb,var(--ac) 50%,#6d28d9));--grad-line:linear-gradient(90deg,var(--ac),color-mix(in srgb,var(--pw) 60%,#6d28d9))}
+
+/* work surfaces read true colour under every skin, as under a warp */
+html[data-skin]:not([data-skin="navy"]):not([data-warp]) :is(.ar-stage,.dz-stage,.bd-stage,.post-pic,.vd-view){background:color-mix(in srgb,black 82%,white)}
+html[data-skin]:not([data-skin="navy"]):not([data-warp])[data-theme="light"] :is(.ar-stage,.dz-stage,.bd-stage,.post-pic){background:color-mix(in srgb,black 12%,white)}
+html.orb-grey[data-skin]:not([data-skin="navy"]):not([data-warp]) #art .ar-stage{background:color-mix(in srgb,black 50%,white)}
+html[data-skin]:not([data-skin="navy"]):not([data-warp]) #script .sc-page{background:white;color:color-mix(in srgb,black 93%,white)}
+html[data-skin]:not([data-skin="navy"]):not([data-warp]) :is(.ar-stage,.dz-stage,.bd-stage,.post-pic,.vd-view).nx-scan::after{display:none}
+
+/* the Skin picker */
+.sk-row{display:flex;flex-wrap:wrap;gap:var(--sp3);margin:var(--sp2) 0}
+.sk-chip{display:flex;flex-direction:column;align-items:center;gap:var(--sp1);background:none;border:0;padding:0;color:var(--dim);font-size:var(--t-xs);cursor:pointer;min-width:56px}
+.sk-dot{width:34px;height:34px;border-radius:50%;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tx) 22%,transparent);transition:transform var(--d-fast) var(--e-out),box-shadow var(--d-fast)}
+.sk-chip:hover .sk-dot{transform:scale(1.08)}
+.sk-chip[aria-pressed="true"]{color:var(--tx);font-weight:600}
+.sk-chip[aria-pressed="true"] .sk-dot{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ac)}
+.sk-chip:focus-visible{outline:none}.sk-chip:focus-visible .sk-dot{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--focus)}
+@media (prefers-reduced-motion:reduce){.sk-dot{transition:none}.sk-chip:hover .sk-dot{transform:none}}
