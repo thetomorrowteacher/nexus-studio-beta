@@ -316,15 +316,27 @@
       var send = el('button', { class: 'ttb-btn pri', type: 'button' }, token ? 'Send to PFLX' : 'Sign in to send');
       var dl = el('button', { class: 'ttb-btn', type: 'button' }, 'Download');
       var cancel = el('button', { class: 'ttb-btn', type: 'button' }, 'Cancel');
+      // PFLX Creator Showdown: when Nexus was opened from a battle, offer to send this export straight back to it
+      var SD = window.NexusShowdown && window.NexusShowdown.active ? window.NexusShowdown : null;
+      var sd = SD ? el('button', { class: 'ttb-btn pri', type: 'button' }, token ? 'Submit to Showdown' : 'Sign in to submit') : null;
       var card = el('div', { class: 'ttb-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ttb-x' },
         el('h2', { id: 'ttb-x' }, 'Save ' + name), msg, token ? el('label', null, 'Title in PFLX', title) : null, token ? taskLabel : null, token ? tagLabel : null,
-        el('div', { class: 'ttb-row' }, cancel, dl, send));
+        el('div', { class: 'ttb-row' }, cancel, dl, sd ? null : send, sd));
+      if (sd) msg.textContent = token ? 'Submit this to your Showdown battle. It is also saved in your Nexus creations.' : 'Sign in to PFLX to submit this to your Showdown battle.';
       var scrim = el('div', { class: 'ttb-scrim' }, card);
       function close() { scrim.remove(); document.removeEventListener('keydown', esc, true); }
       function esc(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); var x = new Error('cancelled'); x.code = 'cancelled'; rej(x); } }
       document.addEventListener('keydown', esc, true);
       cancel.onclick = function () { close(); var x = new Error('cancelled'); x.code = 'cancelled'; rej(x); };
       dl.onclick = function () { close(); nativeDownload(name, blob); res('download'); };
+      if (sd) sd.onclick = function () {
+        if (!token) { close(); showSignIn('Sign in, then export again to submit it.'); var x = new Error('cancelled'); x.code = 'cancelled'; return rej(x); }
+        sd.disabled = dl.disabled = true; msg.className = ''; msg.textContent = 'Sending to your battle…';
+        SD.submit(name, blob, title.value.trim()).then(function (r) {
+          msg.textContent = r.delivered ? 'Sent. Go back to the Arena tab and press Submit entry.' : 'Saved to PFLX. The link is in the Showdown panel to paste into your entry.';
+          sd.textContent = 'Done'; sd.disabled = false; sd.onclick = function () { close(); res('sent'); }; dl.disabled = false; cancel.remove();
+        }, function (e) { sd.disabled = dl.disabled = false; msg.className = 'ttb-err'; msg.textContent = 'Sending failed (' + e.message + '). Try again, or download it.'; });
+      };
       send.onclick = function () {
         if (!token) { close(); showSignIn('Sign in, then export again to send it to PFLX.'); var x = new Error('cancelled'); x.code = 'cancelled'; return rej(x); }
         send.disabled = dl.disabled = true; msg.className = ''; msg.textContent = 'Sending ' + Math.max(1, Math.round(blob.size / 1024)) + ' KB to PFLX…';
