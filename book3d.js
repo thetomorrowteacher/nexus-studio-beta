@@ -107,7 +107,10 @@ export function initBook3d(ctx) {
         h('label', { class: 'wr-f b3-chk' }, h('input', { type: 'checkbox', checked: !!e.foil, onchange: ev => { e.foil = ev.target.checked; keep(); } }), 'Foil title')),
       h('div', { class: 'btns' }, ctx.compile ? h('button', { type: 'button', onclick: () => { ctx.closeModal(); ctx.compile.open(); } }, 'Book & cover settings…') : null,
         h('button', { type: 'button', onclick: savePng }, 'Save as PNG'), h('button', { type: 'button', class: 'primary', onclick: () => ctx.closeModal() }, 'Done')));
-    redraw(); ctx.modal(body, { label: '3D book', wide: true }); }
+    redraw(); ctx.modal(body, { label: '3D book', wide: true });
+    // a slow turn on open that settles facing the reader (skipped with reduced motion)
+    const rm = (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) || document.body.classList.contains('motion-off');
+    if (!rm && view && view.show) { const t0 = performance.now(), D = 1700, from = -200, to = 24; const step = t => { if (!view.isConnected) return; const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3); view.show(from + (to - from) * e, 6 + Math.sin(k * Math.PI) * 6); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); } }
 
   // Small book for the Story & World header; null when the story has no chapters yet.
   function mini() { if (!chapters().length) return null; const n = el(26, { mini: true, ry: 32, rx: 4, label: '' }); n.removeAttribute('role');

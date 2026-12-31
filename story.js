@@ -8,13 +8,13 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const TYPES = {
   char: { name: 'Character', many: 'Characters', hue: '#f04be0', fields: [['role', 'Role in the story'], ['want', 'What they want'], ['fear', 'What they fear'], ['look', 'How they look'], ['voice', 'How they talk']] },
   place: { name: 'Place', many: 'Places', hue: '#22b8cf', fields: [['kind', 'Kind of place'], ['feel', 'Mood and weather'], ['who', 'Who lives here'], ['secret', 'Its secret']] },
-  item: { name: 'Item', many: 'Items', hue: '#f2a516', fields: [['does', 'What it does'], ['owner', 'Who has it'], ['cost', 'Its cost or danger']] },
-  group: { name: 'Group', many: 'Groups', hue: '#7c5cff', fields: [['goal', 'Their goal'], ['leader', 'Who leads'], ['rival', 'Their rivals']] },
+  item: { name: 'Item', many: 'Items', hue: '#f2a516', fields: [['does', 'What it does'], ['owner', 'Who has it'], ['cost', 'Its cost or danger'], ['origin', 'Where it came from']] },
+  group: { name: 'Faction', many: 'Factions', hue: '#7c5cff', fields: [['goal', 'Their goal'], ['leader', 'Who leads'], ['rival', 'Their rivals'], ['symbol', 'Their symbol or colours'], ['belief', 'What they believe']] },
   event: { name: 'Event', many: 'Events', hue: '#ff6b5e', fields: [['when', 'When (a number: year, day or order)'], ['where', 'Where'], ['result', 'What changed']] },
   lore: { name: 'Lore', many: 'Lore', hue: '#2bb673', fields: [['rule', 'The rule or fact'], ['why', 'Why it matters']] },
   chapter: { name: 'Chapter', many: 'Chapters', hue: '#8a93a8', fields: [['goal', 'What must happen'], ['pov', 'Whose eyes we see through'], ['status', 'Status (idea, draft, done)']] },
 };
-const VIEWS = [['write', 'Write'], ['board', 'Corkboard'], ['map', 'Constellation'], ['time', 'Timeline'], ['book', 'Manuscript'], ['rel', 'Relationships'], ['track', 'Trackers'], ['atlas', 'Map'], ['beats', 'Beat board'], ['calendar', 'Calendar'], ['mission', 'Mission'], ['arg', 'Clue trail'], ['collage', 'Collage']];   // the last four are drawn by bible.js
+const VIEWS = [['write', 'Write'], ['wall', 'Gallery'], ['lanes', 'Story lanes'], ['pulse', 'Writing Pulse'], ['board', 'Corkboard'], ['map', 'Constellation'], ['time', 'Timeline'], ['book', 'Manuscript'], ['rel', 'Relationships'], ['track', 'Trackers'], ['atlas', 'Map'], ['beats', 'Beat board'], ['calendar', 'Calendar'], ['mission', 'Mission'], ['arg', 'Clue trail'], ['collage', 'Collage']];   // the last four are drawn by bible.js
 const words = s => (String(s || '').match(/\S+/g) || []).length;
 
 export function initStory(ctx) {
@@ -132,7 +132,7 @@ export function initStory(ctx) {
   }
   const TYPE_HUE = t => (TYPES[t] || TYPES.lore).hue;
   const bibleApi = { L: () => L, save: () => save(), draw: () => draw(), go: id => { if (E(id)) { cur = id; view = 'write'; draw(); } }, btn, hue: TYPE_HUE };
-  function draw() { if (!open) return; bar(); const extra = ctx.bible && ['rel', 'track', 'atlas', 'beats'].includes(view) ? ctx.bible.view(view, bibleApi) : view === 'mission' && ctx.mission ? ctx.mission.view(bibleApi) : view === 'calendar' && ctx.calendar ? ctx.calendar.view(bibleApi) : view === 'arg' && ctx.argTrail ? ctx.argTrail.view(bibleApi) : view === 'collage' && ctx.collage ? ctx.collage.view(bibleApi) : null; if ((view === 'mission' || view === 'calendar' || view === 'arg' || view === 'collage') && !extra) view = 'write'; if (!extra && ['rel', 'track', 'atlas', 'beats'].includes(view)) view = 'write';
+  function draw() { if (!open) return; bar(); const extra = ctx.bible && ['rel', 'track', 'atlas', 'beats'].includes(view) ? ctx.bible.view(view, bibleApi) : view === 'mission' && ctx.mission ? ctx.mission.view(bibleApi) : view === 'calendar' && ctx.calendar ? ctx.calendar.view(bibleApi) : view === 'arg' && ctx.argTrail ? ctx.argTrail.view(bibleApi) : view === 'collage' && ctx.collage ? ctx.collage.view(bibleApi) : ['wall', 'lanes', 'pulse'].includes(view) && ctx.writing2 ? ctx.writing2.view(view, bibleApi) : null; if (['wall', 'lanes', 'pulse'].includes(view) && !extra) view = 'write'; if ((view === 'mission' || view === 'calendar' || view === 'arg' || view === 'collage') && !extra) view = 'write'; if (!extra && ['rel', 'track', 'atlas', 'beats'].includes(view)) view = 'write';
     const mainEl = extra || (view === 'board' ? boardView() : view === 'map' ? mapView() : view === 'time' ? timeView() : view === 'book' ? bookView() : writeView()); mainEl.classList.add('nx-stage'); mainEl.setAttribute('data-hud', ''); body.replaceChildren(binder(), mainEl); }
 
   /* ---------- AI and other studios add to the world through these (ai.js owns the prompts; the buttons carry data-ai) ---------- */
