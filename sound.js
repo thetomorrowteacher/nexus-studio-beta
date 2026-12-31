@@ -6,7 +6,7 @@
 import { h } from './ui.js';
 import { nodeEditor, nodeVal } from './nodes.js';
 import { vals, normSlots, rack, knob } from './fx.js';
-import { askConfirm, askPrompt, toolTail } from './commands.js';
+import { askConfirm, askPrompt, toolTail, popMenu } from './commands.js';
 import { transport } from './transport.js';
 import { makeZip } from './pdfmini.js';
 
@@ -189,16 +189,28 @@ export function initSound(ctx) {
   async function exportWav() { if (empty()) return ctx.toast('Your song is empty. Add some notes and put a pattern on the playlist first.'); ctx.toast('Mixing your song…'); const b = wav(await renderSong()); if (await ctx.download((($('proj-name').value || 'song').replace(/[^\w\- ]+/g, '').trim() || 'song') + '.wav', b)) ctx.toast('Your song is saved as a WAV sound file.'); }
   // Stems: every playlist track on its own, from bar 1 to the end of the song, so they line up when dropped into any other mixer
   function stemTracks() { const trk = S.trk || []; return trk.map((t, i) => ({ t, i })).filter(({ t, i }) => t && !t.mute && S.clips.some(c => c.track === i && !c.mute)); }
-  async function exportStems() { if (empty()) return ctx.toast('Your song is empty. Add some notes and put a pattern on the playlist first.');
+  // how loud a bounced stem is: its peak and average level in dB below full scale, for the mix notes
+  const levels = buf => { let pk = 0, sum = 0, n = 0; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i += 4) { const v = Math.abs(d[i]); if (v > pk) pk = v; sum += v * v; n++; } }
+    const db = v => v > 0 ? Math.round(20 * Math.log10(v) * 10) / 10 : -Infinity; return { peak: db(pk), avg: db(Math.sqrt(sum / Math.max(1, n))) }; };
+  const dbTxt = v => v === -Infinity ? 'silent' : v + ' dB';
+  async function exportStems(dest = 'zip') { if (empty()) return ctx.toast('Your song is empty. Add some notes and put a pattern on the playlist first.');
     const list = stemTracks(); if (!list.length) return ctx.toast('No track has a region to export. Put a pattern or sound on the playlist first.');
     const keep = (S.trk || []).map(t => t ? !!t.solo : false), base = (($('proj-name').value || 'song').replace(/[^\w\- ]+/g, '').replace(/\s+/g, ' ').trim() || 'song'), files = [], used = new Set();
     try { for (let k = 0; k < list.length; k++) { const { t, i } = list[k]; ctx.toast('Bouncing stem ' + (k + 1) + ' of ' + list.length + ': ' + (t.name || 'Track ' + (i + 1)) + '…');
-        S.trk.forEach((x, j) => { if (x) x.solo = j === i; }); const b = wav(await renderSong());
+        S.trk.forEach((x, j) => { if (x) x.solo = j === i; }); const buf = await renderSong(), b = wav(buf), lv = levels(buf);
         let nm = String(k + 1).padStart(2, '0') + ' ' + (String(t.name || 'Track ' + (i + 1)).replace(/[^\w\- ]+/g, '').trim() || 'Track ' + (i + 1)); while (used.has(nm)) nm += '-2'; used.add(nm);
-        files.push({ name: nm + '.wav', data: new Uint8Array(await b.arrayBuffer()) }); }
-      S.trk.forEach((x, j) => { if (x) x.solo = keep[j]; }); files.push({ name: '00 Full mix.wav', data: new Uint8Array(await wav(await renderSong()).arrayBuffer()) });
+        files.push({ name: nm + '.wav', data: new Uint8Array(await b.arrayBuffer()), blob: b, label: String(t.name || 'Track ' + (i + 1)), lv }); }
+      S.trk.forEach((x, j) => { if (x) x.solo = keep[j]; }); const mixBuf = await renderSong(), mb = wav(mixBuf); files.push({ name: '00 Full mix.wav', data: new Uint8Array(await mb.arrayBuffer()), blob: mb, label: 'Full mix', lv: levels(mixBuf) });
     } finally { S.trk.forEach((x, j) => { if (x) x.solo = keep[j]; }); }
     files.push({ name: 'README.txt', data: 'Stems from "' + base + '" made in Nexus Studio.\nEach file is one track, starting at the beginning of the song, ' + (S.bpm || '') + (S.bpm ? ' BPM' : '') + '.\nDrop them all in at the same start time and they line up.\n' });
+    // mix notes: a level for every stem, and what to listen for, so the remix starts from a plan
+    const wavs = files.filter(f => f.lv), loud = wavs.filter(f => f.label !== 'Full mix').sort((a, b) => b.lv.avg - a.lv.avg);
+    const notes = ['MIX NOTES for "' + base + '"', '', 'Stem'.padEnd(24) + 'Loudest'.padEnd(12) + 'Average', ...wavs.map(f => f.label.slice(0, 22).padEnd(24) + dbTxt(f.lv.peak).padEnd(12) + dbTxt(f.lv.avg)), '',
+      loud.length ? 'Loudest part of the song: ' + loud[0].label + '. Quietest: ' + loud[loud.length - 1].label + '.' : '', ...wavs.filter(f => f.lv.peak > -0.5).map(f => 'Watch out: ' + f.label + (f.lv.peak > 0 ? ' goes past the top' : ' touches the top') + ' (loudest ' + dbTxt(f.lv.peak) + '; 0 dB is the limit). Turn it down so it does not crackle.'),
+      'Try this: mute one stem at a time and listen. Which one carries the feeling of the song?'].filter(x => x !== '');
+    files.push({ name: 'Mix notes.txt', data: notes.join('\n') + '\n' });
+    if (dest === 'library') { if (!ctx.library || !ctx.library.add) return ctx.toast('The Library is not open in this project.'); let n = 0; for (const f of wavs) { const id = await ctx.library.add({ kind: 'audio', name: (f.label === 'Full mix' ? 'Mix' : 'Stem') + ' · ' + f.label, blob: f.blob }); if (id) { n++; if (ctx.library.setTags) ctx.library.setTags(id, ['remix kit', base.slice(0, 24)]); } }
+      if (n) ctx.toast('Remix kit ready: ' + n + ' sounds in the Library, tagged "remix kit". Drag them into Video or another song.'); return; }
     if (await ctx.download(base + '-stems.zip', new Blob([makeZip(files)], { type: 'application/zip' }))) ctx.toast('Saved ' + list.length + ' stem' + (list.length === 1 ? '' : 's') + ' and the full mix in a zip.'); }
   ctx.songAudio = async () => empty() ? null : { blob: wav(await renderSong()), seconds: songSteps() * stepLen() };
   // game music: loop the song while the world is playing
@@ -668,7 +680,7 @@ export function initSound(ctx) {
       h('div', { class: 'lx-scrolly' }, h('h5', null, 'Your sounds'), h('div', { class: 'lx-loops' }, sounds),
         h('div', { class: 'lx-chips' }, btn('Upload a sound…', () => { audioWant = 'clip'; fileIn.click(); }, 'Add a sound file from this device. Record on your device first, then upload it here.')),
         h('h5', null, 'Starter songs'), h('div', { class: 'lx-loops' }, Object.keys(STARTERS).map(k => h('div', { class: 'lx-loop' }, h('span', null, h('b', null, k)), btn('Open', async () => { if (!empty() && !await askConfirm(ctx, 'Replace your song with the "' + k + '" starter? You can undo this.', { title: 'Open a starter song', ok: 'Replace' })) return; S = STARTERS[k](); pat = 0; sel = 'lead'; selClip = null; picked = new Set(); rerig(); save(); draw(); }, 'Replace this song with the ' + k + ' starter')))),
-        h('h5', null, 'Export'), h('div', { class: 'lx-chips' }, btn('Bounce to WAV', exportWav, 'Download the song as a sound file'), btn('Stems (.zip)', exportStems, 'Each track as its own WAV, lined up from the start, plus the full mix: for mixing in another app'), btn('Send to Video', async () => { if (empty()) return ctx.toast('Your song is empty.'); ctx.goStudio('video'); ctx.videoAddSong && ctx.videoAddSong(); }))));
+        h('h5', null, 'Export'), h('div', { class: 'lx-chips' }, btn('Bounce to WAV', exportWav, 'Download the song as a sound file'), btn('Stems…', e => popMenu(e.currentTarget, [{ head: 'Each track as its own sound, lined up from the start' }, { label: 'Remix kit in the Library', hint: 'for Video and other songs', run: () => exportStems('library') }, { label: 'Save as a .zip', hint: 'WAVs + mix notes', run: () => exportStems('zip') }]), 'Each track as its own sound with mix notes: as a remix kit in the Library, or a zip for another app'), btn('Send to Video', async () => { if (empty()) return ctx.toast('Your song is empty.'); ctx.goStudio('video'); ctx.videoAddSong && ctx.videoAddSong(); }))));
   }
 
   /* ---------- bottom: Editors, Mixer and Smart Controls ---------- */
@@ -894,7 +906,7 @@ export function initSound(ctx) {
       (S.audio || []).slice(0, 12).forEach(a => out.push({ id: 'sound:audio:' + a.id, kind: 'audio', name: a.name, get: async () => ({ url: a.data }) })); return out; });
     ctx.library.accept('sound', { kinds: ['audio'], label: 'Sound: a track', take: async item => { if (ctx.project.song !== S) load(); const blob = await ctx.library.toBlob(item), a = await addAudio(blob, item.name || 'Sound'); if (!a) return false; audioWant = 'clip'; gotAudio(a); return { note: a.name + ' is on a track in Sound at the playhead.' }; } });
   }
-  if (ctx.addCommand) [['sound.play', 'Play or stop the song', 'Space', () => { playing ? stop() : play(true); }], ['sound.stems', 'Export stems: each track as its own WAV (zip)', '', () => exportStems()], ['sound.typing', 'Musical Typing: play notes with the letter keys', 'Ctrl+Shift+K', () => { mt = !mt; bar(); draw(); }], ['sound.record', 'Record what you play into the pattern', 'R', () => recordNow()], ['sound.cycle', 'Cycle: loop the marked area', 'C', () => toggleCycle()],
+  if (ctx.addCommand) [['sound.play', 'Play or stop the song', 'Space', () => { playing ? stop() : play(true); }], ['sound.stems', 'Export stems: each track as its own WAV (zip)', '', () => exportStems()], ['sound.remixkit', 'Remix kit: every track as its own sound in the Library', '', () => exportStems('library')], ['sound.typing', 'Musical Typing: play notes with the letter keys', 'Ctrl+Shift+K', () => { mt = !mt; bar(); draw(); }], ['sound.record', 'Record what you play into the pattern', 'R', () => recordNow()], ['sound.cycle', 'Cycle: loop the marked area', 'C', () => toggleCycle()],
     ['sound.mixer', 'Open or close the Mixer', 'X', () => { view = view === 'mixer' ? '' : 'mixer'; draw(); }], ['sound.editors', 'Open or close the Editors', 'E', () => { view = isEd(view) ? '' : edTab; draw(); }], ['sound.tools', 'Tool menu', 'T', () => { const b = toolRow.querySelector('.lx-toolbtn'); if (b) toolMenu(b, 1); }], ['sound.help', 'Quick Help', '/', () => { help = !help; qh.hidden = !help; bar(); }], ['sound.start', 'Go to the beginning', 'Enter', () => goTo(0)]]
     .forEach(([id, label, keys, run]) => ctx.addCommand({ id, label, studio: 'sound', keys, run: () => { if (open) run(); } }));
 }

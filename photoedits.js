@@ -17,9 +17,16 @@ export function initPhotoEdits(ctx) {
   const clip = () => { try { const v = JSON.parse(localStorage.getItem(CLIP_KEY) || 'null'); return Array.isArray(v) ? v : null; } catch (e) { return null; } };
   const setClip = list => { try { localStorage.setItem(CLIP_KEY, JSON.stringify(list || [])); } catch (e) { /* storage full: copy stays for this page only */ } mem = list; };
   let mem = null;
+  const editingLook = new Set();   // pictures whose panel is editing the project look (kept across panel redraws)
   const usable = list => norm(list).filter(f => f.on);
   // Art keeps a few looks; offer them here too (they are lists of the same effects)
   const presets = () => { try { return (ctx.art && ctx.art.fxPresets ? ctx.art.fxPresets() : []).filter(p => p && Array.isArray(p.fx)); } catch (e) { return []; } };
+
+  // ---- the project look: one named list of edits kept with the project. Pictures can follow it (linked), so changing
+  // the look once changes every picture that follows it, across every page.
+  const lookData = () => { const d = ctx.plus && ctx.plus.data; return d && d.look && Array.isArray(d.look.fx) ? d.look : null; };
+  const projectLook = () => { const l = lookData(); return l ? norm(l.fx) : []; };
+  const setProjectLook = (list, name) => { const d = ctx.plus && ctx.plus.data; if (!d) return false; d.look = { name: String(name || (d.look && d.look.name) || 'Project look').slice(0, 30), fx: norm(list) }; if (ctx.bus) { ctx.bus.emit('changed'); ctx.bus.emit('look-changed'); } return true; };
 
   // ---- rendering: the edited picture is cached per picture + settings, made at most 1600 px on its long side
   const cache = new Map();
@@ -35,8 +42,11 @@ export function initPhotoEdits(ctx) {
 
   // ---- the panel: list of edits with their sliders, add, looks, copy / paste
   function panel(getList, setList, o = {}) {
-    const root = h('div', { class: 'pe-panel' });
-    const draw = () => { const list = norm(getList()); const cp = clip() || mem;
+    const root = h('div', { class: 'pe-panel' }), EK = o.key || 'one', isEd = () => editingLook.has(EK), setEd = b => b ? editingLook.add(EK) : editingLook.delete(EK);
+    const draw = () => { const linked = o.linked && o.linked.get(), look = lookData();
+      if (linked) { root.replaceChildren(h('p', { class: 'pe-linked' }, h('b', null, '🔗 Following “' + (look ? look.name : 'Project look') + '”'), h('span', null, look && look.fx.length ? look.fx.filter(f => f.on !== false).map(f => (def(f.id) || {}).name).filter(Boolean).join(' → ') : 'The project look is empty.')),
+          h('div', { class: 'pe-btns' }, h('button', { type: 'button', class: 'nx-tool', title: 'Change the project look: every picture that follows it changes too', onclick: () => { setEd(true); o.linked.set(false); setList(projectLook(), false); draw(); } }, 'Edit the look'), h('button', { type: 'button', class: 'nx-tool', title: 'Stop following; keep a copy of the look that you can change on this picture only', onclick: () => { o.linked.set(false); setList(projectLook(), false); draw(); } }, 'Unlink (keep a copy)'))); return; }
+      const list = norm(getList()); const cp = clip() || mem;
       const rows = list.map((f, i) => { const d = def(f.id), open = o.openIndex === i;
         const sliders = open ? h('div', { class: 'pe-ctl' }, d.ctl.map(([k, label, lo, hi]) => h('label', { class: 'pe-sl' }, h('span', null, label), h('input', { type: 'range', min: lo, max: hi, step: 1, value: f.o[k], 'aria-label': d.name + ': ' + label,
           oninput: e => { f.o[k] = +e.target.value; e.target.nextSibling.textContent = String(f.o[k]); setList(list, true); }, onchange: () => setList(list, false) }), h('em', null, String(f.o[k]))))) : null;
@@ -57,10 +67,12 @@ export function initPhotoEdits(ctx) {
           list.length ? h('button', { type: 'button', class: 'nx-tool', title: 'Copy these edits. Paste them on another picture here, or on a layer in Art', onclick: () => { setClip(list); ctx.toast('Edits copied. Paste them on another picture, or on an Art layer.'); draw(); } }, 'Copy edits') : null,
           cp && cp.length ? h('button', { type: 'button', class: 'nx-tool', title: 'Replace this picture\'s edits with the copied ones (' + cp.length + ')', onclick: () => { setList(norm(cp), false); o.openIndex = -1; ctx.toast('Edits pasted.'); draw(); } }, 'Paste edits') : null,
           o.pasteAll && cp && cp.length ? h('button', { type: 'button', class: 'nx-tool', title: o.pasteAllTitle || 'Paste on every picture', onclick: () => { const n = o.pasteAll(norm(cp)); ctx.toast(n ? 'Edits pasted on ' + n + ' picture' + (n === 1 ? '' : 's') + '.' : 'No other pictures here.'); } }, o.pasteAllLabel || 'Paste on all') : null,
+          o.linked && list.length ? h('button', { type: 'button', class: isEd() ? 'nx-tool primary' : 'nx-tool', title: 'Keep these edits with the project as its look. Pictures that follow the look all change together.', onclick: () => { const nm = look ? look.name : 'Project look'; setEd(false); setProjectLook(list, nm); o.linked.set(true); setList([], false); ctx.toast('Saved as the project look. Pictures that follow it now change together.'); draw(); } }, isEd() ? 'Save the look for all' : 'Save as project look') : null,
+          o.linked && look && look.fx.length && !isEd() ? h('button', { type: 'button', class: 'nx-tool', title: 'Follow the project look: when it changes, this picture changes too', onclick: () => { setList([], false); o.linked.set(true); draw(); } }, '🔗 Follow project look') : null,
           list.length ? h('button', { type: 'button', class: 'nx-tool', title: 'Take every edit off this picture', onclick: () => { setList([], false); o.openIndex = -1; draw(); } }, 'Clear') : null));
     };
     draw(); root.redraw = draw; return root;
   }
 
-  ctx.photoEdits = { defs: () => DEFS.slice(), norm, render, panel, clip: () => clip() || mem, setClip };
+  ctx.photoEdits = { defs: () => DEFS.slice(), norm, render, panel, projectLook, setProjectLook, lookData, clip: () => clip() || mem, setClip };
 }
