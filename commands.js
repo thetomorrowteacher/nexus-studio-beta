@@ -69,7 +69,8 @@ export function toolTail(ctx, studio, o = {}) {
   const send = h('button', { class: 'nx-send', 'aria-haspopup': 'menu', title: 'Send this work to another studio', onclick: () => ctx.library ? ctx.library.sendMenu(send, studio, o.sendItem && o.sendItem()) : ctx.toast('Nothing to send yet.') }, 'Send to');
   const exp = o.onExport ? h('button', { class: 'nx-export', title: (o.exportTitle || 'Save this to your device') + ' (Ctrl/Cmd+E)', onclick: () => o.onExport() }, o.exportLabel || 'Export') : null;
   if (o.onExport && ctx.addCommand) ctx.addCommand({ id: 'export:' + studio, label: (o.exportLabel || 'Export') + ' from ' + studioName(studio), studio, run: () => o.onExport() });
-  return [h('span', { class: 'nx-tail-gap', style: 'flex:1 1 auto' }), h('span', { class: 'nx-slot', 'data-slot': 'ai' }), send, exp];
+  const pr = h('button', { class: 'nx-prompt', title: 'Prompt Designer: build a prompt for an AI tool and save it as .md', onclick: () => ctx.prompts ? ctx.prompts.open({ studio }) : null }, 'Prompt');
+  return [h('span', { class: 'nx-tail-gap', style: 'flex:1 1 auto' }), h('span', { class: 'nx-slot', 'data-slot': 'ai' }), pr, send, exp];
 }
 
 export function initCommands(ctx) {
