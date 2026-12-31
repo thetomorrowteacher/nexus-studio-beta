@@ -30,7 +30,7 @@ export function initHome(ctx) {
   async function keep() {
     if (ctx.playing || ctx.booting || open) return;
     try { const p = await ctx.serializeProject({ glb: false }), json = JSON.stringify(p); if (!ctx.hasWork(p)) return;
-      const meta = { name: ($('proj-name') && $('proj-name').value) || 'My project', thumb: thumb(), n: (p.objects || []).length };
+      const meta = { name: ($('proj-name') && $('proj-name').value) || 'My project', thumb: (ctx.book3d && ctx.book3d.thumb()) || thumb(), book: !!(ctx.book3d && ctx.book3d.has()), n: (p.objects || []).length };
       if (R()) { await R().put(cur, meta, json); if (list().some(x => x.id === cur)) { ls.del(ITEM + cur); ls.set(LIST, JSON.stringify(list().filter(x => x.id !== cur))); } return; }
       if (json.length > BIG) return;
       let l = list().filter(x => x.id !== cur); l.unshift({ id: cur, at: Date.now(), ...meta });

@@ -1151,3 +1151,21 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 .wh-pick{display:flex;flex-direction:column;gap:var(--sp3);max-width:min(520px,92vw)}
 .wh-pick-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--sp2);max-height:50vh;overflow:auto}
 .wh-pick-list button{text-align:left}.wh-pick-list small{color:var(--mute)}
+/* ================= 3D book (book3d.js) ================= */
+.b3-scene{perspective:1400px;display:inline-grid;place-items:center;touch-action:none;user-select:none}
+.b3-scene.mini{perspective:300px}
+.b3-scene[tabindex]{cursor:grab;border-radius:var(--r2)}.b3-scene[tabindex]:active{cursor:grabbing}
+.b3-scene[tabindex]:focus-visible{outline:2px solid var(--focus);outline-offset:8px}
+.b3{position:relative;transform-style:preserve-3d;transition:transform .45s cubic-bezier(.2,.7,.2,1)}
+.b3-f{position:absolute;top:0;left:0;backface-visibility:hidden;overflow:hidden}
+.b3-f canvas{display:block;width:100%;height:100%}
+.b3-front{border-radius:0 3px 3px 0;box-shadow:inset 6px 0 10px -6px color-mix(in srgb,var(--void) 70%,transparent)}
+.b3-back{border-radius:3px 0 0 3px}
+.b3-foil{position:absolute;inset:0;pointer-events:none;mix-blend-mode:overlay;background:linear-gradient(115deg,transparent 30%,color-mix(in srgb,white 55%,transparent) 45%,transparent 60%) 0 0/250% 100%;animation:b3-shine 4s ease-in-out infinite}
+@keyframes b3-shine{0%{background-position:120% 0}60%,100%{background-position:-120% 0}}
+.b3-stage{display:grid;place-items:center;min-height:min(460px,56vh);padding:var(--sp4);border-radius:var(--r3);background:radial-gradient(60% 60% at 50% 45%,color-mix(in srgb,var(--ac) 14%,var(--s2)),var(--s1))}
+.b3-dlg{display:flex;flex-direction:column;gap:var(--sp3)}.b3-views{justify-content:center}
+.b3-chk{flex-direction:row;align-items:center;gap:var(--sp2)}
+.b3-mini-btn{padding:0 6px;display:inline-grid;place-items:center}
+.b3-mini-btn:hover .b3{transform:rotateX(4deg) rotateY(12deg)!important}
+@media (prefers-reduced-motion:reduce){.b3{transition:none}.b3-foil{animation:none}}

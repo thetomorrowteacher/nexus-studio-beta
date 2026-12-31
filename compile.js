@@ -131,7 +131,7 @@ export function initCompile(ctx) {
       h('div', { class: 'row' }, B('Done', () => ctx.closeModal())));
     spec(); pub(); touchTargets(body); ctx.modal(body, { label: 'Book, cover, cards and comic' });
   }
-  ctx.compile = { open, saveBook, saveCover, saveCards, saveComic, wiki, wikiState, askPublish, goLive, spec: o => coverSpec({ trim: book().trim || '6x9', pages: book().pages || pagesGuess() || 100, paper: book().paper || 'white', ...o }), pages: pagesGuess, cards, TRIMS,
+  ctx.compile = { book, title, author, open, saveBook, saveCover, saveCards, saveComic, wiki, wikiState, askPublish, goLive, spec: o => coverSpec({ trim: book().trim || '6x9', pages: book().pages || pagesGuess() || 100, paper: book().paper || 'white', ...o }), pages: pagesGuess, cards, TRIMS,
     pure: { bookPdf, bookEpub, coverSpec, coverPdf, cardsPdf, comicPdf, wikiHtml } };
   if (ctx.addCommand) ctx.addCommand({ id: 'compile:open', label: 'Book, cover, trading cards, comic and wiki', run: open });
 }
