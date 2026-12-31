@@ -2366,3 +2366,12 @@ body:not(.dock) .acad-pill{right:16px}
 .dzp-tilt.on>.dzp-shine{opacity:1}
 @media (prefers-reduced-motion:reduce){.dzp-tilt,.dzp-shine{transition:none}}
 .acad-preview{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}.acad-preview summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
+/* Art: 3D layers (art3d.js) */
+#modal-card:has(.a3-dlg){max-width:none;width:min(860px,calc(100vw - 24px))}.a3-dlg{width:100%}.a3-body{display:flex;gap:14px;align-items:flex-start}
+@media (max-width:760px){.a3-body{flex-wrap:wrap}}
+.a3-pv{flex:none;max-width:100%;border:1px solid var(--line);border-radius:8px;cursor:grab;touch-action:none}
+.a3-pv:active{cursor:grabbing}.a3-pv:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.a3-side{flex:1;min-width:240px;display:grid;gap:5px;max-height:min(400px,52vh);overflow:auto;padding-right:4px}
+.a3-row{display:grid;grid-template-columns:84px 1fr 52px;gap:8px;align-items:center;font-size:12px;color:var(--mute)}.a3-row select,.a3-row input[type=color]{grid-column:2/4;min-height:28px}
+.a3-chk{grid-template-columns:auto 1fr}.a3-row[hidden]{display:none}
+button.ly-badge.ly-3d{border:0;cursor:pointer;min-height:16px;background:color-mix(in srgb,var(--ac) 30%,transparent)}button.ly-badge.ly-3d:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
