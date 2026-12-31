@@ -2,6 +2,7 @@
 // pressure-sensitive brushes, and Vector shapes that stay sharp at any size. Trace turns a painted drawing into vector shapes
 // (outline tracing with Colours, Detail and Smoothing, the controls CorelDRAW's PowerTRACE gives). Frames turn drawings into animation.
 import { h } from './ui.js';
+import { camDialog, camPlan, shoot } from './artcam.js';
 import { tweenShapes, EASE } from './tween.js';
 import { askConfirm, askPrompt, toolTail } from './commands.js';
 import { BRUSHES, BLENDS, loadBrushes, saveBrush, stroke, preview, floating, ic } from './paint.js';
@@ -537,7 +538,11 @@ export function initArt(ctx) {
     ctx.toast('Frame ' + (at + 1) + ' deleted.', { ms: 8000, action: { label: 'Undo', fn: () => doUndo() } }); };
   const moveFrame = d => { const i = A.cur, j = i + d; if (j < 0 || j >= A.frames.length) return; snapFrames(); const [f] = A.frames.splice(i, 1); A.frames.splice(j, 0, f); show(j); ctx.project.art = A; bus.emit('changed'); bar(); };
   async function frameCanvas(f, solid) { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); let im = null; if (f.png) { im = new Image(); await new Promise(r => { im.onload = im.onerror = r; im.src = f.png; }); } compose(x, f, im, solid); return c; }
-  async function play() { if (playing) { clearInterval(playing); playing = 0; show(A.cur); return bar(); } keepNow(); const cs = await Promise.all(A.frames.map(f => frameCanvas(f, true))); let i = 0; playing = setInterval(() => { vg.drawImage(cs[i % cs.length], 0, 0); i++; }, 1000 / A.fps); bar(); }
+  const camOn = () => !!(A.cam && A.cam.on && Array.isArray(A.cam.stops) && A.cam.stops.length);
+  async function play() { if (playing) { clearInterval(playing); playing = 0; show(A.cur); return bar(); } keepNow(); const cs = await Promise.all(A.frames.map(f => frameCanvas(f, true))); let i = 0;
+    if (camOn()) { const P = camPlan(cs.length, A.fps, A.cam); playing = setInterval(() => { const st = P.at(i % P.n); shoot(vg, cs[st.frame], W, H, A.cam, st.u, st.t); i++; }, 1000 / A.fps); return bar(); }
+    playing = setInterval(() => { vg.drawImage(cs[i % cs.length], 0, 0); i++; }, 1000 / A.fps); bar(); }
+  async function camera() { keepNow(); const frames = await Promise.all(A.frames.map(f => frameCanvas(f, true))); camDialog(ctx, { A, W, H, frames, save: cam => { if (cam) A.cam = cam; else delete A.cam; ctx.project.art = A; bus.emit('changed'); bar(); ctx.toast(cam ? 'Camera saved. Press Play to watch it, or send the animation to Video.' : 'Camera removed.'); } }); }
 
   /* ---------- trace ---------- */
   function traceDialog() {
@@ -580,13 +585,13 @@ export function initArt(ctx) {
     const body = F().shapes.map(s => { const t = tf(s); return t ? `<g transform="${t}">${d(s)}</g>` : d(s); }).join('');
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">` + (defs2.length ? '<defs>' + defs2.join('') + '</defs>' : '') + body + '</svg>'; }
   async function toVideo() {
-    keepNow(); if (A.frames.length === 1) { const c = await frameCanvas(F(), true); ctx.goStudio('video'); ctx.videoAdd({ kind: 'image', data: c.toDataURL('image/jpeg', .92), name: 'Drawing' }); return; }
+    keepNow(); if (A.frames.length === 1 && !camOn()) { const c = await frameCanvas(F(), true); ctx.goStudio('video'); ctx.videoAdd({ kind: 'image', data: c.toDataURL('image/jpeg', .92), name: 'Drawing' }); return; }
     if (!window.MediaRecorder) return ctx.toast('This browser cannot make a video clip from frames.'); ctx.toast('Making your animation into a clip…');
     const cs = await Promise.all(A.frames.map(f => frameCanvas(f, true))), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(cs[0], 0, 0);
     const type = ctx.video.pickType(), rec = new MediaRecorder(c.captureStream(30), type ? { mimeType: type } : {}), chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-    const loops = Math.max(1, Math.ceil(2 / (cs.length / A.fps))), totalF = cs.length * loops; let i = 0;
+    const P = camOn() ? camPlan(cs.length, A.fps, A.cam) : null, loops = Math.max(1, Math.ceil(2 / (cs.length / A.fps))), totalF = P ? P.n : cs.length * loops; let i = 0;
     rec.onstop = () => { ctx.goStudio('video'); ctx.videoAdd({ kind: 'video', blob: new Blob(chunks, { type: rec.mimeType || 'video/webm' }), name: 'Animation', dur: totalF / A.fps }); };
-    rec.start(100); const iv = setInterval(() => { if (i >= totalF) { clearInterval(iv); setTimeout(() => rec.stop(), 150); return; } x.drawImage(cs[i % cs.length], 0, 0); i++; }, 1000 / A.fps);
+    rec.start(100); const iv = setInterval(() => { if (i >= totalF) { clearInterval(iv); setTimeout(() => rec.stop(), 150); return; } if (P) { const st = P.at(i); shoot(x, cs[st.frame], W, H, A.cam, st.u, st.t); } else x.drawImage(cs[i % cs.length], 0, 0); i++; }, 1000 / A.fps);
   }
   async function toWorld() { const b = await png(); ctx.goStudio('world'); ctx.importFiles([new File([b], 'drawing.png', { type: 'image/png' })]); ctx.toast('Your drawing is now a picture in your world.'); }
   async function toBoard() { keepNow(); const c = await frameCanvas(F(), true), b = ctx.project.board || (ctx.project.board = { items: [], view: { x: -400, y: -300, z: 1 } }); b.items.push({ id: uid(), t: 'img', src: c.toDataURL('image/jpeg', .9), x: b.view.x + 120, y: b.view.y + 100, w: 480, h: Math.round(480 * H / W) }); ctx.goStudio('board'); ctx.toast('Your drawing is on the whiteboard.'); }
@@ -798,7 +803,7 @@ export function initArt(ctx) {
         btn('Centre', () => { snap(); const [x, y, w, hh] = bbox(sel); sel.dx = W / 2 - (x + w / 2); sel.dy = H / 2 - (y + hh / 2); keep(); draw(); }, 'Move to the middle of the page'),
         (() => { const l = F().shapes, i = l.indexOf(sel), above = l[i + 1]; return above && sel.t !== 'line' && sel.t !== 'text' && above.t !== 'line' && above.t !== 'text' ? [btn('Cut out', () => { snap(); toPath(sel); toPath(above); sel.subs.push(...above.subs); sel.rule = 'evenodd'; l.splice(l.indexOf(above), 1); keep(); draw(); bar(); }, 'Use the shape just above this one as a cookie cutter: where they overlap becomes a hole'), btn('Join', () => { snap(); toPath(sel); toPath(above); sel.subs.push(...above.subs); sel.rule = 'nonzero'; l.splice(l.indexOf(above), 1); keep(); draw(); bar(); }, 'Join this shape and the one just above it into one shape')] : null; })(),
         btn('To back', () => { snap(); const l = F().shapes; l.unshift(l.splice(l.indexOf(sel), 1)[0]); keep(); draw(); bar(); }), btn('To front', () => { snap(); const l = F().shapes; l.push(l.splice(l.indexOf(sel), 1)[0]); keep(); draw(); }), btn('Delete shape', () => { snap(); F().shapes = F().shapes.filter(s => s !== sel); sel = null; keep(); draw(); bar(); })) : null].flat(4).filter(Boolean));
-    root.querySelector('.ar-fbtns').replaceChildren(btn(playing ? '■ Stop' : '▶ Play', play, 'Play the frames as an animation', playing ? 'danger' : 'run'), btn('+ Frame', () => addFrame(false), 'Add an empty frame after this one'), btn('Copy frame', () => addFrame(true), 'Add a copy of this frame, with its layers, so you can change it a little'), btn('Delete frame', delFrame), btn('Tween…', tweenDlg, 'Make in-between frames that move and morph your vector shapes from this frame to the next'), btn('Earlier', () => moveFrame(-1), 'Move this frame one place earlier'), btn('Later', () => moveFrame(1), 'Move this frame one place later'),
+    root.querySelector('.ar-fbtns').replaceChildren(btn(playing ? '■ Stop' : '▶ Play', play, 'Play the frames as an animation', playing ? 'danger' : 'run'), btn('+ Frame', () => addFrame(false), 'Add an empty frame after this one'), btn('Copy frame', () => addFrame(true), 'Add a copy of this frame, with its layers, so you can change it a little'), btn('Delete frame', delFrame), btn('Tween…', tweenDlg, 'Make in-between frames that move and morph your vector shapes from this frame to the next'), btn((camOn() ? '🎥 Camera ✓' : '🎥 Camera…'), camera, 'A camera that glides, zooms and turns over your drawing while the frames play'), btn('Earlier', () => moveFrame(-1), 'Move this frame one place earlier'), btn('Later', () => moveFrame(1), 'Move this frame one place later'),
       h('label', { class: 'st-check', title: 'Show a faint copy of the frame before, to help you draw the next one' }, h('input', { type: 'checkbox', checked: onion, onchange: e => { onion = e.target.checked; draw(); } }), 'Show last frame'),
       h('label', { class: 'st-group' }, 'Speed', h('input', { type: 'range', min: 2, max: 24, value: A.fps, 'aria-label': 'Frames per second', oninput: e => { A.fps = +e.target.value; e.target.nextSibling.textContent = A.fps + ' fps'; ctx.project.art = A; } }), h('span', { class: 'st-num' }, A.fps + ' fps')));
     fitOpts();
