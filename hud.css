@@ -1169,3 +1169,26 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 .b3-mini-btn{padding:0 6px;display:inline-grid;place-items:center}
 .b3-mini-btn:hover .b3{transform:rotateX(4deg) rotateY(12deg)!important}
 @media (prefers-reduced-motion:reduce){.b3{transition:none}.b3-foil{animation:none}}
+/* ================= Explorable map (worldmap.js) ================= */
+.wm{display:flex;flex-direction:column;gap:var(--sp2)}
+.wm-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2)}
+.wm-sw{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.wm-sw>button[style]{width:26px;height:26px;min-height:0;padding:0;border-radius:50%;border:2px solid var(--line2)}
+.wm-sw>button[aria-checked="true"]{outline:2px solid var(--ac);outline-offset:2px}
+.wm-stamp.on{border-color:var(--ac);color:var(--ac)}
+.wm-style{flex-direction:row;align-items:center;gap:var(--sp2)}
+.wm-wrap{position:relative}
+.wm-cv{width:100%;height:auto;display:block;border-radius:var(--r2)}
+.wm-cv:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.wm-card{position:absolute;width:260px;z-index:3;display:flex;flex-direction:column;gap:var(--sp1);padding:var(--sp3);border-radius:var(--r3);background:color-mix(in srgb,var(--s1) 96%,transparent);border:1px solid var(--line2);box-shadow:var(--e3,var(--e2));color:var(--tx)}
+.wm-card img{width:100%;max-height:120px;object-fit:cover;border-radius:var(--r2)}
+.wm-card h4{margin:0;font-size:var(--t-lg)}.wm-card p{margin:0;font-size:var(--t-sm);color:var(--dim)}
+.wm-x{position:absolute;top:6px;right:6px;min-height:0;width:28px;height:28px;padding:0}
+.wm-chips{display:flex;flex-wrap:wrap;gap:6px}
+.wm-wiki{display:flex;flex-direction:column;gap:var(--sp3);max-width:min(760px,92vw)}
+.wm-wiki-head{display:flex;gap:var(--sp3);align-items:flex-start}
+.wm-wiki-head img{width:160px;height:160px;object-fit:cover;border-radius:var(--r3)}
+.wm-wiki-head h3{margin:2px 0 var(--sp2)}
+.wm-wiki-head dl{display:grid;grid-template-columns:auto 1fr;gap:2px var(--sp3);margin:0;font-size:var(--t-sm)}
+.wm-wiki-head dt{color:var(--mute);text-transform:capitalize}.wm-wiki-head dd{margin:0;color:var(--tx)}
+.wm-wiki-body{max-height:40vh;overflow:auto;line-height:1.6;color:var(--tx)}
