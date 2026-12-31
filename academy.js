@@ -1,12 +1,14 @@
 // Nexus Studio — Core Pathway modules launcher.
 // The modules themselves live on the Core Pathways site: each opens as a sidebar beside an embedded Nexus Studio
 // and submits to PFLX for approval there. This file only lists them (academy-data.js: ids, titles, package folders,
-// studios), lets the student pick a pathway, a module and a level, and opens the live module page in a new tab.
+// studios) and lets the student pick a pathway and a module. Start in PFLX is the real way in (work is saved and sent
+// for approval there); Preview opens the module page directly, at a level, with nothing sent to PFLX.
 // When Nexus is already running inside a Core Pathways module, the launcher hides itself.
 import { h } from './ui.js';
 import { icon } from './chrome.js';
 
 const PORTAL = 'https://pflx-pathway-portal.vercel.app/';
+const PFLX = 'https://www.prototypeflx.com';
 const LV = [['starter', 'Starter', 'I am new to this.'], ['novice', 'Novice', 'I know a little.'], ['pro', 'Pro', 'I have made this before.']];
 const STUDIO_NAME = { world: '3D & Games', design: 'Design', art: 'Art', sound: 'Sound', video: 'Video', plan: 'Pre-Production', script: 'Script', storyboard: 'Storyboard', board: 'Whiteboard', post: 'Post-Production' };
 const HAS_ART = ['gd', 'cc', 'da', '3d', 'sd', 'cs'];   // pathways/*.png; Professional Entrepreneur has none yet
@@ -31,7 +33,7 @@ export function initAcademy(ctx) {
   function launch(m, tier) {
     ls('last', m.id); ls('tier', tier);
     const a = h('a', { href: moduleUrl(m.pkg, tier), target: '_blank', rel: 'noopener' }); a.click();   // a real link, so pop-up blockers let it through
-    ctx.closeModal(); ctx.toast(m.t + ' is opening in a new tab.', { ms: 3500 });
+    ctx.closeModal(); ctx.toast('Preview of ' + m.t + ' is opening in a new tab. Your work there is not sent to PFLX.', { ms: 5000 });
   }
 
   async function catalog(filter) {
@@ -47,15 +49,22 @@ export function initAcademy(ctx) {
     const chips = h('div', { class: 'acad-pws', role: 'tablist', 'aria-label': 'Core Pathways' }, A.PW.map(p => h('button', { role: 'tab', 'aria-selected': String(p.code === pw), class: p.code === pw ? 'on' : '', onclick: e => { pw = p.code; ls('pw', pw); chips.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === e.currentTarget); b.setAttribute('aria-selected', String(b === e.currentTarget)); }); paint(); } }, pwArt(p), p.name)));
     const search = h('input', { type: 'search', placeholder: 'Find a module', 'aria-label': 'Find a module', oninput: e => { q = e.target.value.trim().toLowerCase(); paint(); } });
     paint();
-    ctx.modal(h('div', { class: 'acad-cat' }, h('div', { class: 'acad-cat-head' }, h('div', null, h('h3', null, 'Core Pathway modules'), h('p', { class: 'hint' }, 'Pick a module and your level. It opens on the Core Pathways site, with its steps beside Nexus Studio. You submit your work there for approval in PFLX.')), search),
+    ctx.modal(h('div', { class: 'acad-cat' }, h('div', { class: 'acad-cat-head' }, h('div', null, h('h3', null, 'Core Pathway modules'), h('p', { class: 'hint' }, 'Pick a module to see how to start it in PFLX, where your work is saved and sent for approval.')), search),
       chips, list, h('div', { class: 'btns mp-foot' }, h('button', { onclick: ctx.closeModal }, 'Close'))), { label: 'Core Pathway modules', wide: true });
   }
 
+  // A module opened straight from its page is not linked to PFLX: progress stays in that browser and the submission
+  // is never sent. So the main way in is PFLX itself; the direct page is a preview only.
   function pick(m) {
-    const last = ls('tier');
-    ctx.modal(h('div', { class: 'acad-dlg' }, h('h3', null, m.t), h('p', { class: 'hint' }, 'Pick your level to open the module. It opens in a new tab with Nexus Studio beside the steps.'),
-      h('div', { class: 'acad-levels', role: 'group', 'aria-label': 'Level' }, LV.map(([k, n, d]) => h('button', { class: k === last ? 'on' : '', onclick: () => launch(m, k) }, h('b', null, n), h('small', null, d)))),
-      h('div', { class: 'btns mp-foot' }, h('button', { onclick: () => catalog(m.pw) }, 'Back'))), { label: 'Pick a level' });
+    const pw = (A.PW.find(p => p.code === m.pw) || {}).name || 'your pathway', last = ls('tier');
+    const goPflx = () => { ls('last', m.id); h('a', { href: PFLX, target: '_blank', rel: 'noopener' }).click(); ctx.closeModal(); ctx.toast('PFLX is opening in a new tab. Go to Core Pathways, then ' + pw + ' → ' + m.t + '.', { ms: 7000 }); };
+    ctx.modal(h('div', { class: 'acad-dlg' }, h('h3', null, m.t), h('p', { class: 'hint' }, pw + ' · uses ' + (STUDIO_NAME[m.studio] || 'Nexus Studio')),
+      h('p', null, 'Open Core Pathways in PFLX, then tap ', h('b', null, pw), ' → ', h('b', null, m.t), ' to start this module.'),
+      h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: goPflx }, 'Start in PFLX')),
+      h('details', { class: 'acad-preview' }, h('summary', null, 'Preview'),
+        h('p', { class: 'hint', role: 'note' }, 'Preview only. Your work here is not sent to PFLX.'),
+        h('div', { class: 'acad-levels', role: 'group', 'aria-label': 'Preview at level' }, LV.map(([k, n, d]) => h('button', { class: k === last ? 'on' : '', 'aria-label': 'Preview at ' + n + ' level. Your work here is not sent to PFLX.', onclick: () => launch(m, k) }, h('b', null, n), h('small', null, d))))),
+      h('div', { class: 'btns mp-foot' }, h('button', { onclick: () => catalog(m.pw) }, 'Back'))), { label: m.t });
   }
 
   async function open(id, tier) { await load(); const m = A.MODS.find(x => x.id === id); if (!m) return catalog(); if (tier) return launch(m, tier); pick(m); }

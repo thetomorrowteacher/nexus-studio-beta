@@ -1,6 +1,7 @@
 // Nexus Studio — open a studio (and a tool in it) from the address.
 //   ?studio=design            opens the Design studio
-//   ?studio=sound&tool=step-sequencer   opens Sound and turns on that tool (lit for a moment so it is easy to find)
+//   ?studio=sound&tool=step-sequencer   opens Sound and turns on that tab or tool (lit for a moment so it is easy to find);
+//   a button that adds something (for example Rectangle) is lit and focused, not pressed
 // Studio names may be ids (world, design, art, sound, video, board, storyboard, story, chars, script, plan, post, arcade)
 // or plain words (3d, games, whiteboard, characters, pre-production, post-production…). A Core Pathways module sidebar
 // uses this to put students straight into the studio its step needs.
@@ -44,7 +45,10 @@ export function initDeepLink(ctx) {
       const root = document.getElementById(id === 'plan' ? 'preprod' : id) || document.querySelector('.studio:not([hidden])');
       const el = findTool(root, tool);
       if (el) {
-        el.click();
+        // switch on tabs, modes and toggles; a plain button that makes something (Rectangle, Add track…) is only pointed at,
+        // so opening the same link again never adds a second copy
+        const isMode = el.matches('[role=tab],[role=radio],[aria-pressed],[aria-selected],[data-tool],[data-mode]');
+        if (isMode) el.click(); else el.focus({ preventScroll: true });
         // some panels redraw on a click, so light up whatever now stands for the tool
         setTimeout(() => { const now = el.isConnected ? el : findTool(root, tool); if (!now) return; now.classList.add('acad-glow'); now.scrollIntoView({ block: 'nearest', inline: 'nearest' }); setTimeout(() => now.classList.remove('acad-glow'), 4500); }, 120);
         ctx.lastDeepLink = { studio: id, tool: norm(tool), at: Date.now() };

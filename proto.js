@@ -10,6 +10,8 @@ const uid = () => 'p' + Math.random().toString(36).slice(2, 9);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pc = (v, of) => +(v / of * 100).toFixed(3) + '%';
 const COL = /^#[0-9a-f]{3,8}$/i, col = (c, d) => (typeof c === 'string' && COL.test(c) ? c : d);
+const TILT = { soft: 8, strong: 16 };   // 3D card tilt: how far an item leans toward the pointer, in degrees
+const tiltOf = it => (it && TILT[it.tilt]) || 0;
 const fxOk = f => (Object.prototype.hasOwnProperty.call(FX, f) ? f : 'fade');
 
 async function sha(text) {
@@ -46,6 +48,9 @@ export function initProto(ctx, api) {
       h('h4', { class: 'nx-head' }, 'Link'),
       pages().length < 2 ? h('p', { class: 'hint' }, 'Add a second page to link to it.') : null,
       h('label', { class: 'vd-row' }, h('span', null, 'Click goes to'), to), h('label', { class: 'vd-row' }, h('span', null, 'Motion'), fx),
+      h('label', { class: 'vd-row', title: 'In Present and on your exported website, the item leans toward the pointer like a card in your hand' }, h('span', null, '3D tilt'),
+        h('select', { 'aria-label': '3D tilt on hover', onchange: e => { const v = e.target.value; if (TILT[v]) it.tilt = v; else delete it.tilt; api.commit(); } },
+          [['', 'None'], ['soft', 'Soft'], ['strong', 'Strong']].map(([k, l]) => h('option', { value: k, selected: (it.tilt || '') === k }, l)))),
       h('details', { class: 'dz-inspect' }, h('summary', null, 'Inspect'),
         h('dl', { class: 'dz-dl' }, h('dt', null, 'Size'), h('dd', null, Math.round(it.w) + ' × ' + Math.round(it.h)), h('dt', null, 'Position'), h('dd', null, Math.round(it.x) + ', ' + Math.round(it.y)),
           colours.map(([k, v]) => [h('dt', null, k), h('dd', null, h('i', { class: 'dz-chip', style: 'background:' + col(v, '#000') }), String(v).toLowerCase())])),
@@ -99,9 +104,22 @@ export function initProto(ctx, api) {
       frame(t0); }); }
     async function show(i, fx = 'none', dir = 1) {
       i = Math.max(0, Math.min(pages().length - 1, i)); if (i === cur) return; const page = pages()[i]; await api.decode(page); if (!player) return;
-      const c = api.pageCanvas(i); c.className = 'dzp-cv'; const nv = h('div', { class: 'dzp-view' }, c);
+      const tilts = calm || !api.paintPage ? [] : page.items.filter(it => !it.hide && tiltOf(it));
+      let c; if (tilts.length) { c = document.createElement('canvas'); c.width = D.w; c.height = D.h; api.paintPage(c.getContext('2d'), { ...page, items: page.items.map(it => tilts.includes(it) ? { ...it, hide: true } : it) }, D.w, D.h); } else c = api.pageCanvas(i);
+      c.className = 'dzp-cv'; const nv = h('div', { class: 'dzp-view' }, c);
+      // 3D card tilt: each tilted item is drawn on its own layer, which leans toward the pointer and catches a little light
+      const tl = tilts.map(it => { const lc = document.createElement('canvas'); lc.width = D.w; lc.height = D.h; api.paintPage(lc.getContext('2d'), { bg: 'rgba(0,0,0,0)', noMaster: true, items: [it] }, D.w, D.h);
+        const cx = pc(it.x + it.w / 2, D.w), cy = pc(it.y + it.h / 2, D.h), shine = h('i', { class: 'dzp-shine', style: `left:${pc(it.x, D.w)};top:${pc(it.y, D.h)};width:${pc(it.w, D.w)};height:${pc(it.h, D.h)};border-radius:${it.t === 'ellipse' ? '50%' : it.radius ? pc(it.radius, it.w) + '/' + pc(it.radius, it.h) : '0'};transform:rotate(${+it.rot || 0}deg)` });
+        const lay = h('div', { class: 'dzp-tilt', style: `transform-origin:${cx} ${cy}` }, lc, shine); nv.append(lay); return [it, lay, shine]; });
+      if (tl.length) { const lean = e => { const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * D.w, y = (e.clientY - r.top) / r.height * D.h;
+          tl.forEach(([it, lay, shine]) => { const inside = e.type === 'pointermove' && x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h;
+            if (!inside) { lay.style.transform = ''; lay.classList.remove('on'); return; }
+            const u = (x - it.x) / it.w - .5, v = (y - it.y) / it.h - .5, deg = tiltOf(it);
+            lay.style.transform = `perspective(${Math.round(r.width * 1.4)}px) rotateX(${(-v * 2 * deg).toFixed(2)}deg) rotateY(${(u * 2 * deg).toFixed(2)}deg) scale(1.03)`;
+            lay.classList.add('on'); shine.style.setProperty('--sx', ((u + .5) * 100).toFixed(1) + '%'); shine.style.setProperty('--sy', ((v + .5) * 100).toFixed(1) + '%'); }); };
+        nv.addEventListener('pointermove', lean); nv.addEventListener('pointerleave', lean); }
       page.items.forEach(it => { const l = linkOf(it); if (!l || it.hide) return; nv.append(h('button', { class: 'dzp-hot', 'aria-label': 'Go to page ' + (l.i + 1), style: `left:${pc(it.x, D.w)};top:${pc(it.y, D.h)};width:${pc(it.w, D.w)};height:${pc(it.h, D.h)};transform:rotate(${+it.rot || 0}deg)`, onclick: e => { e.stopPropagation(); back.push(cur); show(l.i, l.fx, 1); } })); });
-      const hovs = page.items.filter(it => !it.hide && it.sym && it.vr !== 'Hover' && D.variants && D.variants[it.sym] && D.variants[it.sym].Hover).map(it => { const hc = document.createElement('canvas'); hc.width = D.w; hc.height = D.h; hc.className = 'dzp-hov'; api.paintPage(hc.getContext('2d'), { bg: 'rgba(0,0,0,0)', noMaster: true, items: [{ ...it, ...JSON.parse(JSON.stringify(D.variants[it.sym].Hover)) }] }, D.w, D.h); nv.append(hc); return [it, hc]; });
+      const hovs = page.items.filter(it => !it.hide && !tilts.includes(it) && it.sym && it.vr !== 'Hover' && D.variants && D.variants[it.sym] && D.variants[it.sym].Hover).map(it => { const hc = document.createElement('canvas'); hc.width = D.w; hc.height = D.h; hc.className = 'dzp-hov'; api.paintPage(hc.getContext('2d'), { bg: 'rgba(0,0,0,0)', noMaster: true, items: [{ ...it, ...JSON.parse(JSON.stringify(D.variants[it.sym].Hover)) }] }, D.w, D.h); nv.append(hc); return [it, hc]; });
       if (hovs.length) nv.addEventListener('pointermove', e => { const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * D.w, y = (e.clientY - r.top) / r.height * D.h; hovs.forEach(([it, hc]) => hc.classList.toggle('on', x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h)); });
       nv.addEventListener('click', () => { nv.classList.remove('hint'); void nv.offsetWidth; nv.classList.add('hint'); });   // a click that misses shows where the links are
       const old = view, was = cur; view = nv; cur = i; frame.append(nv); count.textContent = (i + 1) + ' / ' + pages().length; sideFill();
@@ -142,6 +160,10 @@ export function initProto(ctx, api) {
     else if (it.t === 'path') { const sw = it.stroke && it.sw ? ` stroke="${col(it.stroke, '#000000')}" stroke-width="${+it.sw}" stroke-linejoin="round" stroke-linecap="round"` : ''; inner = `<svg viewBox="0 0 ${+it.w} ${+it.h}" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible" aria-hidden="true"><path d="${esc(api.pathD ? api.pathD(it) : '')}" fill="${it.fill ? col(it.fill, '#000000') : 'none'}" fill-rule="evenodd"${sw}/></svg>`; }
     else { if (it.fill) st.push(`background:${col(it.fill, '#000000')}`); if (it.stroke && it.sw) st.push(`border:${+(it.sw / D.w * 100).toFixed(3)}cqw solid ${col(it.stroke, '#000000')}`); if (it.t === 'ellipse') st.push('border-radius:50%'); else if (it.radius) st.push(`border-radius:${pc(it.radius, it.w)}/${pc(it.radius, it.h)}`); }
     const tag = l ? 'a' : 'div', href = l ? ` href="${fileOf(l.i)}"` + (it.t === 'text' ? '' : ` aria-label="Go to page ${l.i + 1}"`) : '';
+    if (tiltOf(it) && !it._hv) {   // 3D card tilt with no script: nine hover zones over the card, each leans the face its own way
+      const pos = st.slice(0, 4), rot = st.find(x => x.startsWith('transform:rotate')), face = st.slice(4).filter(x => x !== rot);
+      return `<${tag} id="i-${esc(it.id)}" class="tl"${href} style="${[...pos, rot, '--t:' + tiltOf(it) + 'deg'].filter(Boolean).join(';')}">${'<i class="z"></i>'.repeat(9)}<div class="${cls} face" style="${face.join(';')}">${inner}</div></${tag}>`;
+    }
     const html1 = `<${tag} id="i-${esc(it.id)}" class="${cls}${it._hv ? ' hv' : ''}"${href} style="${st.join(';')}"${it._hv ? ' aria-hidden="true" tabindex="-1"' : ''}>${inner}</${tag}>`;
     const HV = !it._hv && it.sym && D.variants && D.variants[it.sym] && D.variants[it.sym].Hover; return HV && it.vr !== 'Hover' ? html1 + itemHtml({ ...it, ...JSON.parse(JSON.stringify(HV)), id: it.id + '-hover', _hv: 1, ph: { hide: true } }, D) : html1;
   }
@@ -153,6 +175,15 @@ a.it{cursor:pointer}a.it:focus-visible{outline:3px solid #22e3f2;outline-offset:
 nav{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;padding:12px;font-size:14px}nav a{color:#cfd6f5;padding:12px 10px;min-height:44px}nav a[aria-current]{color:#fff;font-weight:700}
 @view-transition{navigation:auto}
 .hv{opacity:0;transition:opacity .18s}.hv:hover{opacity:1}@media (prefers-reduced-motion:reduce){.hv{transition:none}}
+.tl{position:absolute;display:block;perspective:800px;text-decoration:none}.tl>.z{position:absolute;z-index:2;width:33.4%;height:33.4%}
+.tl>.z:nth-child(3n+1){left:0}.tl>.z:nth-child(3n+2){left:33.3%}.tl>.z:nth-child(3n){left:66.6%}.tl>.z:nth-child(-n+3){top:0}.tl>.z:nth-child(n+4):nth-child(-n+6){top:33.3%}.tl>.z:nth-child(n+7){top:66.6%}
+.tl>.face{position:absolute;inset:0;transition:transform .25s ease-out,filter .25s}
+.tl:hover>.face{filter:drop-shadow(0 14px 18px rgba(0,0,0,.35))}
+.tl>.z:nth-child(1):hover~.face{transform:rotateX(var(--t)) rotateY(calc(var(--t)*-1)) scale(1.03)}.tl>.z:nth-child(2):hover~.face{transform:rotateX(var(--t)) scale(1.03)}.tl>.z:nth-child(3):hover~.face{transform:rotateX(var(--t)) rotateY(var(--t)) scale(1.03)}
+.tl>.z:nth-child(4):hover~.face{transform:rotateY(calc(var(--t)*-1)) scale(1.03)}.tl>.z:nth-child(5):hover~.face{transform:scale(1.04)}.tl>.z:nth-child(6):hover~.face{transform:rotateY(var(--t)) scale(1.03)}
+.tl>.z:nth-child(7):hover~.face{transform:rotateX(calc(var(--t)*-1)) rotateY(calc(var(--t)*-1)) scale(1.03)}.tl>.z:nth-child(8):hover~.face{transform:rotateX(calc(var(--t)*-1)) scale(1.03)}.tl>.z:nth-child(9):hover~.face{transform:rotateX(calc(var(--t)*-1)) rotateY(var(--t)) scale(1.03)}
+a.tl:focus-visible{outline:3px solid #22e3f2;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){.tl>.face{transition:none}.tl>.z:hover~.face{transform:none!important}}
 `;
   async function build() {
     const D = api.D(); if (!D || !Array.isArray(D.pages) || !D.pages.length) throw new Error('There are no pages to export yet.');
