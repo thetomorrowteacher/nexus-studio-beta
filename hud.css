@@ -1262,3 +1262,33 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 @media (prefers-reduced-motion:no-preference){.lk-star{animation:lk-drift 6s ease-in-out infinite alternate}.lk-star:nth-child(2n){animation-delay:-3s}}
 @keyframes lk-drift{to{transform:translateY(-3px)}}
 .lk-connect{padding:1px 8px;font-size:var(--t-xs,12px)}
+/* Map extras: layers, eras, pin settings, autosave light */
+.wm-layers{display:flex;flex-wrap:wrap;gap:4px}
+.wm-eye{display:inline-flex;gap:5px;align-items:center;padding:2px 8px;font-size:var(--t-xs,12px);border-radius:999px;opacity:.55}
+.wm-eye.on{opacity:1}
+.wm-eyei{width:12px;height:8px;border:1.5px solid currentColor;border-radius:50%/60%;position:relative}
+.wm-eyei::after{content:"";position:absolute;inset:1px 3px;border-radius:50%;background:currentColor}
+.wm-eye:not(.on) .wm-eyei::before{content:"";position:absolute;left:-3px;right:-3px;top:50%;height:1.5px;background:currentColor;transform:rotate(-30deg)}
+.wm-save{display:inline-flex;gap:6px;align-items:center;font-size:var(--t-xs,12px);color:var(--dim)}
+.wm-save i{width:8px;height:8px;border-radius:50%;background:var(--ok,var(--ac));box-shadow:0 0 6px var(--ok,var(--ac))}
+.wm-save[data-state=saving] i,.wm-save[data-state=dirty] i{background:var(--warn,var(--ac2,var(--ac)))}
+.wm-save[data-state=error] i,.wm-save[data-state=toobig] i{background:var(--bad,var(--danger,var(--ac)))}
+@media (prefers-reduced-motion:no-preference){.wm-save[data-state=saving] i,.wm-save[data-state=dirty] i{animation:wm-pulse .8s ease-in-out infinite alternate}}
+@keyframes wm-pulse{to{opacity:.3}}
+.wm-eras{display:flex;flex-wrap:wrap;gap:var(--sp2);align-items:center;margin-top:var(--sp2);padding:var(--sp2) var(--sp3);border-radius:var(--r-md,12px);border:1px solid var(--line);background:color-mix(in srgb,var(--s2,var(--s1)) 60%,transparent)}
+.wm-eraslide{flex:1 1 360px;display:flex;flex-direction:column;gap:4px}
+.wm-eraslide input{width:100%;accent-color:var(--g-ac,var(--ac))}
+.wm-eraticks{display:flex;justify-content:space-between;gap:4px}
+.wm-eraticks button{display:flex;flex-direction:column;align-items:center;padding:2px 6px;font-size:var(--t-xs,12px);background:none;border:0;color:var(--dim)}
+.wm-eraticks button.on{color:var(--tx);text-shadow:0 0 8px var(--g-ac,var(--ac))}
+.wm-eraticks small{font-size:10px;opacity:.8}
+.wm-eraedit{display:inline-flex;gap:4px}
+.wm-eraedit input{width:110px}
+.wm-eraedit input[type=number]{width:80px}
+.wm-pinset{display:flex;flex-direction:column;gap:var(--sp2);margin-top:var(--sp2);padding-top:var(--sp2);border-top:1px solid var(--line)}
+.wm-icons{display:flex;flex-wrap:wrap;gap:3px}
+.wm-icons button{min-width:28px;padding:2px 4px}
+.wm-icons button.on{outline:2px solid var(--ac);outline-offset:1px}
+.wm-pc{display:flex;gap:var(--sp2);align-items:center;font-size:var(--t-sm)}
+.wm-op{display:inline-flex;gap:4px;align-items:center;font-size:var(--t-xs,12px)}
+.wm-op input{width:70px}
