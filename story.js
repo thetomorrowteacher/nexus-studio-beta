@@ -14,7 +14,7 @@ export const TYPES = {
   lore: { name: 'Lore', many: 'Lore', hue: '#2bb673', fields: [['rule', 'The rule or fact'], ['why', 'Why it matters']] },
   chapter: { name: 'Chapter', many: 'Chapters', hue: '#8a93a8', fields: [['goal', 'What must happen'], ['pov', 'Whose eyes we see through'], ['status', 'Status (idea, draft, done)']] },
 };
-const VIEWS = [['write', 'Write'], ['board', 'Corkboard'], ['map', 'Constellation'], ['time', 'Timeline'], ['book', 'Manuscript'], ['rel', 'Relationships'], ['track', 'Trackers'], ['atlas', 'Map'], ['beats', 'Beat board'], ['calendar', 'Calendar'], ['mission', 'Mission']];   // the last four are drawn by bible.js
+const VIEWS = [['write', 'Write'], ['board', 'Corkboard'], ['map', 'Constellation'], ['time', 'Timeline'], ['book', 'Manuscript'], ['rel', 'Relationships'], ['track', 'Trackers'], ['atlas', 'Map'], ['beats', 'Beat board'], ['calendar', 'Calendar'], ['mission', 'Mission'], ['arg', 'Clue trail']];   // the last four are drawn by bible.js
 const words = s => (String(s || '').match(/\S+/g) || []).length;
 
 export function initStory(ctx) {
@@ -132,7 +132,7 @@ export function initStory(ctx) {
   }
   const TYPE_HUE = t => (TYPES[t] || TYPES.lore).hue;
   const bibleApi = { L: () => L, save: () => save(), draw: () => draw(), go: id => { if (E(id)) { cur = id; view = 'write'; draw(); } }, btn, hue: TYPE_HUE };
-  function draw() { if (!open) return; bar(); const extra = ctx.bible && ['rel', 'track', 'atlas', 'beats'].includes(view) ? ctx.bible.view(view, bibleApi) : view === 'mission' && ctx.mission ? ctx.mission.view(bibleApi) : view === 'calendar' && ctx.calendar ? ctx.calendar.view(bibleApi) : null; if ((view === 'mission' || view === 'calendar') && !extra) view = 'write'; if (!extra && ['rel', 'track', 'atlas', 'beats'].includes(view)) view = 'write';
+  function draw() { if (!open) return; bar(); const extra = ctx.bible && ['rel', 'track', 'atlas', 'beats'].includes(view) ? ctx.bible.view(view, bibleApi) : view === 'mission' && ctx.mission ? ctx.mission.view(bibleApi) : view === 'calendar' && ctx.calendar ? ctx.calendar.view(bibleApi) : view === 'arg' && ctx.argTrail ? ctx.argTrail.view(bibleApi) : null; if ((view === 'mission' || view === 'calendar' || view === 'arg') && !extra) view = 'write'; if (!extra && ['rel', 'track', 'atlas', 'beats'].includes(view)) view = 'write';
     const mainEl = extra || (view === 'board' ? boardView() : view === 'map' ? mapView() : view === 'time' ? timeView() : view === 'book' ? bookView() : writeView()); mainEl.classList.add('nx-stage'); mainEl.setAttribute('data-hud', ''); body.replaceChildren(binder(), mainEl); }
 
   /* ---------- AI and other studios add to the world through these (ai.js owns the prompts; the buttons carry data-ai) ---------- */
