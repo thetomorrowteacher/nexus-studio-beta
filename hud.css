@@ -1390,3 +1390,17 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 .dz-notes{display:flex;align-items:center;gap:var(--sp2);flex:1 1 260px;min-width:220px}
 .dz-notes textarea{flex:1;min-height:32px;height:32px;resize:none;font:inherit;font-size:var(--t-sm);transition:height var(--d-fast)}
 .dz-notes textarea:focus{height:84px}
+/* Charts and tables in Design (datavis.js) */
+.dv-panel{display:flex;flex-direction:column;gap:var(--sp2)}
+.dv-grid{display:grid;gap:2px;max-height:240px;overflow:auto;padding:2px;border:1px solid var(--line);border-radius:var(--r2);background:var(--s1)}
+.dv-grid input{min-width:0;width:100%;padding:4px 6px;font-size:var(--t-xs);border-radius:4px}
+.dv-grid input.dv-h{font-weight:700;background:var(--s3)}
+.dv-grid input.dv-n{text-align:right;font-family:var(--f-mono)}
+.dv-grid input:disabled{opacity:.3}
+.dv-btns button{padding:4px 10px}
+.dv-panel textarea{font:inherit;font-size:var(--t-xs);resize:vertical}
+.dv-togs{display:flex;flex-wrap:wrap;gap:var(--sp1) var(--sp3);font-size:var(--t-sm)}
+.dv-tog{display:flex;gap:6px;align-items:center}
+.dv-cols{display:flex;flex-wrap:wrap;gap:var(--sp2)}
+.dv-col{display:flex;flex-direction:column;gap:2px;font-size:var(--t-xs);color:var(--dim)}
+.dv-col input{width:40px;height:28px;padding:0;border-radius:6px}

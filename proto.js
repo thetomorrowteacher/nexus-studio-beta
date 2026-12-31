@@ -2,6 +2,7 @@
 // an inspect panel and a static website export. design.js calls initProto(ctx, api); nothing here publishes anything.
 // Saved data: page.id (optional) and item.link = { to: pageId, fx: 'fade'|'slide'|'pop'|'none' } (optional).
 import { h } from './ui.js';
+import { paintChart } from './datavis.js';
 
 const FX = { fade: 'Fade', slide: 'Slide', pop: 'Pop', smart: 'Smart animate (matching items move)', none: 'No motion' };
 const uid = () => 'p' + Math.random().toString(36).slice(2, 9);
@@ -127,6 +128,12 @@ export function initProto(ctx, api) {
       if (ok) { const k = Math.max(it.w / im.naturalWidth, it.h / im.naturalHeight) * (it.pz || 1), dw = im.naturalWidth * k, dh = im.naturalHeight * k, dx = (it.w - dw) * (.5 + (it.px || 0) / 2), dy = (it.h - dh) * (.5 + (it.py || 0) / 2); inner = `<img alt="${esc(it.alt || it.name || '')}" src="${esc(it.src)}" style="left:${pc(dx, it.w)};top:${pc(dy, it.h)};width:${pc(dw, it.w)};height:${pc(dh, it.h)}">`; }
       else inner = `<img alt="${esc(it.alt || it.name || '')}" src="${esc(it.src)}" style="inset:0;width:100%;height:100%;object-fit:cover">`; }
     else if (it.t === 'line') { st[3] = 'height:0'; st[1] = `top:${pc(it.y + it.h / 2, D.h)}`; st.push(`border-top:${+((it.sw || 8) / D.w * 100).toFixed(3)}cqw solid ${col(it.fill, '#ffffff')}`, 'translate:0 -50%'); }
+    else if (it.t === 'chart') { cls += ' im'; const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(it.w * 2)); c.height = Math.max(1, Math.round(it.h * 2)); const g = c.getContext('2d'); g.scale(2, 2); paintChart(g, it, (api.fonts[it.font || 'clean'] || api.fonts.clean || ['', 'sans-serif'])[1]);
+      const d = it.data || { labels: [], series: [] }, alt = (it.title ? it.title + '. ' : 'Chart. ') + d.series.map(se => se.name + ': ' + d.labels.map((l, i) => l + ' ' + (se.values[i] ?? '')).join(', ')).join('; ');
+      inner = `<img alt="${esc(alt.slice(0, 600))}" src="${c.toDataURL('image/png')}" style="inset:0;width:100%;height:100%">`; }
+    else if (it.t === 'table') { cls += ' tb'; const rows = Array.isArray(it.rows) ? it.rows : [], fam = (api.fonts[it.font || 'clean'] || api.fonts.clean || ['', 'sans-serif'])[1], nr = Math.max(1, rows.length), fsz = +((Math.min(it.h / nr * .42, 60) / D.w) * 100).toFixed(3);
+      st.push(`font-family:${esc(fam)}`, `font-size:${fsz}cqw`, `color:${col(it.ink, '#111111')}`, `background:${col(it.fill, '#ffffff')}`, 'border-radius:.6em', 'overflow:hidden');
+      inner = '<table style="width:100%;height:100%;border-collapse:collapse">' + rows.map((r, i) => '<tr>' + r.map(v => { const head = it.header !== false && i === 0; return head ? `<th scope="col" style="background:${col(it.head, '#222a45')};color:${col(it.headInk, '#ffffff')};text-align:left;padding:0 .6em">${esc(v)}</th>` : `<td style="padding:0 .6em;border-top:1px solid rgba(0,0,0,.15)">${esc(v)}</td>`; }).join('') + '</tr>').join('') + '</table>'; }
     else if (it.t === 'path') { const sw = it.stroke && it.sw ? ` stroke="${col(it.stroke, '#000000')}" stroke-width="${+it.sw}" stroke-linejoin="round" stroke-linecap="round"` : ''; inner = `<svg viewBox="0 0 ${+it.w} ${+it.h}" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible" aria-hidden="true"><path d="${esc(api.pathD ? api.pathD(it) : '')}" fill="${it.fill ? col(it.fill, '#000000') : 'none'}" fill-rule="evenodd"${sw}/></svg>`; }
     else { if (it.fill) st.push(`background:${col(it.fill, '#000000')}`); if (it.stroke && it.sw) st.push(`border:${+(it.sw / D.w * 100).toFixed(3)}cqw solid ${col(it.stroke, '#000000')}`); if (it.t === 'ellipse') st.push('border-radius:50%'); else if (it.radius) st.push(`border-radius:${pc(it.radius, it.w)}/${pc(it.radius, it.h)}`); }
     const tag = l ? 'a' : 'div', href = l ? ` href="${fileOf(l.i)}"` + (it.t === 'text' ? '' : ` aria-label="Go to page ${l.i + 1}"`) : '';
