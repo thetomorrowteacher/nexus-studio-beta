@@ -4,6 +4,7 @@ import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { procTexture } from './assets.js';
 import { applyGraph } from './matnodes.js';
+import { applyPaint } from './paint3d.js';
 import { askConfirm } from './commands.js';
 
 export function initProject(ctx) {
@@ -19,7 +20,7 @@ export function initProject(ctx) {
     if (d.c && m.color) m.color.set(d.c); if (d.e && m.emissive) m.emissive.set(d.e); if (d.ei !== undefined && m.emissive) m.emissiveIntensity = d.ei;
     if (d.m !== undefined && 'metalness' in m) m.metalness = d.m; if (d.r !== undefined && 'roughness' in m) m.roughness = d.r;
     if (d.o !== undefined) { m.opacity = d.o; m.transparent = d.o < 1 || m.transparent; } m.wireframe = !!d.w; m.side = d.d ? THREE.DoubleSide : THREE.FrontSide;
-    if (d.meta) { m.userData = d.meta; if (d.meta.proc) { const t = procTexture(d.meta.proc); t.repeat.set(d.meta.rep || 1, d.meta.rep || 1); m.map = t; } if (d.meta.mg) applyGraph(m); }
+    if (d.meta) { m.userData = d.meta; if (d.meta.proc) { const t = procTexture(d.meta.proc); t.repeat.set(d.meta.rep || 1, d.meta.rep || 1); m.map = t; } if (d.meta.mg) applyGraph(m); if (d.meta.paint) applyPaint(m); }
     m.needsUpdate = true;
   };
 

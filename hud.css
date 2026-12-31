@@ -1572,3 +1572,4 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 .ml-strip canvas{width:72px;height:72px;border-radius:4px;border:1px solid var(--line)}
 .ml-pic{margin-top:4px}
 .ml-f select{grid-column:2 / 4}
+#viewport .sculpt-bar.p3-bar{z-index:80}
