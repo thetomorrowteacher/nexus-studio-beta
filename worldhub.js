@@ -115,5 +115,5 @@ export function initWorldHub(ctx) {
     ctx.library.provide('worldhub', () => { const p = palItem(); return p ? [{ ...p, thumb: null }] : []; });
   }
   ctx.bus.on('genre', () => ctx.library && ctx.library.provide('worldhub', () => { const p = palItem(); return p ? [{ ...p, thumb: null }] : []; }));
-  ctx.worldHub = { panel, links, attach, detach, setPortrait, make, gather, actions: () => Object.keys(ACT) };
+  ctx.worldHub = { forType: t => (FOR[t] || ['portrait', 'poster', 'panel']).map(k => [k, ACT[k].label]), panel, links, attach, detach, setPortrait, make, gather, actions: () => Object.keys(ACT) };
 }

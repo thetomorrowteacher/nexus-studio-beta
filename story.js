@@ -1,11 +1,11 @@
 // Nexus Studio — Story & World, part of the Pre-Production Workspace. A world bible and a writing desk in one: entries for characters, places, items, groups, events and lore,
 // linked with [[double brackets]]; a corkboard, a link map, a timeline, and a manuscript made of chapters.
 import { h } from './ui.js';
-import { askConfirm, snapStack, toolTail } from './commands.js';
+import { askConfirm, snapStack, toolTail, popMenu } from './commands.js';
 import { preStyle, dictBtn, ttsBtn } from './storyboard.js';
 const uid = () => Math.random().toString(36).slice(2, 9);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const TYPES = {
+export const TYPES = {
   char: { name: 'Character', many: 'Characters', hue: '#f04be0', fields: [['role', 'Role in the story'], ['want', 'What they want'], ['fear', 'What they fear'], ['look', 'How they look'], ['voice', 'How they talk']] },
   place: { name: 'Place', many: 'Places', hue: '#22b8cf', fields: [['kind', 'Kind of place'], ['feel', 'Mood and weather'], ['who', 'Who lives here'], ['secret', 'Its secret']] },
   item: { name: 'Item', many: 'Items', hue: '#f2a516', fields: [['does', 'What it does'], ['owner', 'Who has it'], ['cost', 'Its cost or danger']] },
@@ -21,7 +21,7 @@ export function initStory(ctx) {
   const { bus } = ctx;
   const root = h('div', { id: 'story', class: 'studio', hidden: true, role: 'dialog', 'aria-label': 'Story & World' }); document.body.append(root);
   const top = h('div', { class: 'st-top' }), body = h('div', { class: 'sy-body' }), statusEl = h('div', { class: 'nx-status' }); root.append(top, body, statusEl); preStyle();
-  let L, open = false, view = 'write', cur = null, q = '', seen = -1;
+  let L, open = false, view = 'write', cur = null, q = '', seen = -1; const mapHide = new Set();
   // Undo: one step per change. Story & World and Character Design edit the same entries, so each resets its stack when the other has changed them.
   const stack = snapStack(ctx, 'story', { get: () => L, set: s => { L = s; ctx.project.lore = L; seen = ctx._loreTick = (ctx._loreTick || 0) + 1; if (!L.entries.some(e => e.id === cur)) cur = L.entries[0] ? L.entries[0].id : null; if (open) draw(); } });
   const save = () => { ctx.project.lore = L; bus.emit('changed'); stack.commit(); seen = ctx._loreTick = (ctx._loreTick || 0) + 1; };
@@ -31,11 +31,13 @@ export function initStory(ctx) {
   bus.on('genre', () => { if (open && L) bar(); });
   bus.on('book3d', () => { if (open && L) bar(); });
   bus.on('shared-part', p => { if (p === 'lore') { L = null; if (open) { fresh(); draw(); } } });
-  const E = id => L.entries.find(e => e.id === id), byName = n => L.entries.find(e => e.name.trim().toLowerCase() === String(n).trim().toLowerCase());
-  const linksOf = e => (ctx.bible ? ctx.bible.mentionsOf(e) : [...new Set([...String(e.body || '').matchAll(/\[\[([^\]\n]+)\]\]/g)].map(m => m[1].trim()))]);
+  const E = id => L.entries.find(e => e.id === id), byName = n => (ctx.loreKit ? ctx.loreKit.byName(L, n) : L.entries.find(e => e.name.trim().toLowerCase() === String(n).trim().toLowerCase()));
+  const linksOf0 = e => (ctx.bible ? ctx.bible.mentionsOf(e) : [...new Set([...String(e.body || '').matchAll(/\[\[([^\]\n]+)\]\]/g)].map(m => m[1].trim()))]);
+  const linksOf = e => { const a = linksOf0(e); return ctx.loreKit ? [...new Set(a.concat(ctx.loreKit.auto(e, L)))] : a; };
+  const openE = x => { cur = x.id; view = 'write'; draw(); };
   // Spoiler locks: with 'Reading as' set to a chapter, entries locked to a later chapter are hidden, the way a reader would meet the world.
   const readerAt = () => (L && L.bible && L.bible.reader) || 0, locked = e => { const n = readerAt(); return !!(n && e && e.spoil && e.spoil > n); };
-  const backlinks = e => L.entries.filter(x => x !== e && linksOf(x).some(n => n.toLowerCase() === e.name.trim().toLowerCase()));
+  const backlinks = e => L.entries.filter(x => x !== e && linksOf(x).some(n => byName(n) === e));
   const add = (type, name, extra) => { const e = { id: uid(), type, name: name || 'New ' + TYPES[type].name.toLowerCase(), fields: {}, body: '', ...extra }; L.entries.push(e); cur = e.id; save(); return e; };
   const go = async n => { let e = byName(n); if (!e) { if (!await askConfirm(ctx, 'There is no entry called "' + n + '" yet. Make it?', { title: 'Make a new entry?', ok: 'Make it' })) return; e = byName(n) || add('lore', String(n).slice(0, 80)); } cur = e.id; view = 'write'; draw(); };
   const btn = (label, fn, title, cls) => h('button', { class: cls || '', title: title || null, onclick: fn }, label);
@@ -54,16 +56,19 @@ export function initStory(ctx) {
     ctx.status && ctx.status('story', [{ k: 'ENTRIES', v: L.entries.length }, { k: 'CHARACTERS', v: n('char') }, { k: 'PLACES', v: n('place') }, { k: 'CHAPTERS', v: n('chapter') }, { k: 'WORDS', v: total }, cur_ && view === 'write' ? { k: 'OPEN', v: TYPES[cur_.type].name + ': ' + String(cur_.name).slice(0, 30) } : null, { k: 'HINT', v: 'Link entries with [[double brackets]]' }].filter(Boolean));
   }
   function binder() {
-    const hit = e => !locked(e) && (!q || (e.name + ' ' + e.body + ' ' + Object.values(e.fields || {}).join(' ')).toLowerCase().includes(q));
+    const hit = e => !locked(e) && (!q || (ctx.loreKit ? ctx.loreKit.searchText(e) : (e.name + ' ' + e.body + ' ' + Object.values(e.fields || {}).join(' ')).toLowerCase()).includes(q));
+    const item = e => h('button', { class: 'sy-item' + (e.id === cur ? ' on' : ''), 'aria-current': e.id === cur ? 'true' : null, onclick: () => { cur = e.id; view = 'write'; draw(); } }, e.name || 'Untitled');
+    const items = list => { if (!ctx.loreKit) return list.map(item); const g = ctx.loreKit.group(list); return g.loose.map(item).concat(g.folders.map(([f, es]) => h('details', { class: 'lk-drawer', open: q || es.some(x => x.id === cur) ? true : null }, h('summary', null, h('span', { class: 'lk-handle', 'aria-hidden': 'true' }), f, h('small', null, es.length)), es.map(item)))); };
     return h('aside', { class: 'sy-binder nx-side nx-panel' }, h('input', { type: 'search', placeholder: 'Search the story…', 'aria-label': 'Search the story', value: q, oninput: e => { q = e.target.value.trim().toLowerCase(); const old = body.querySelector('.sy-binder'); const n = binder(); old.replaceWith(n); n.querySelector('input').focus(); } }),
-      Object.entries(TYPES).map(([k, t]) => { const list = L.entries.filter(e => e.type === k && hit(e)); return h('section', null, h('div', { class: 'sy-group' }, h('b', { style: 'border-left:4px solid ' + t.hue }, t.many + ' (' + list.length + ')'), h('button', { title: 'New ' + t.name.toLowerCase(), 'aria-label': 'New ' + t.name.toLowerCase(), onclick: () => { add(k); view = 'write'; draw(); } }, '+')),
-        list.map(e => h('button', { class: 'sy-item' + (e.id === cur ? ' on' : ''), 'aria-current': e.id === cur ? 'true' : null, onclick: () => { cur = e.id; view = 'write'; draw(); } }, e.name || 'Untitled'))); }));
+      Object.entries(TYPES).map(([k, t]) => { const list = L.entries.filter(e => e.type === k && hit(e)); return h('section', null, h('div', { class: 'sy-group' }, h('b', { style: 'border-left:4px solid ' + t.hue }, t.many + ' (' + list.length + ')'), h('button', { title: 'New ' + t.name.toLowerCase(), 'aria-label': 'New ' + t.name.toLowerCase(), onclick: ev => { if (ctx.loreKit) { ctx.loreKit.newEntry(ev.currentTarget, k, L, (t2, n2, x2) => { const e2 = add(t2, n2, x2); view = 'write'; draw(); return e2; }); return; } add(k); view = 'write'; draw(); } }, '+')),
+        items(list)); }),
+      ctx.loreKit ? h('button', { class: 'lk-bpbtn', title: 'Make your own kinds of entry, with their own questions and game stats', onclick: () => ctx.loreKit.typesDlg(L, () => { save(); draw(); }) }, '+ Entry blueprint') : null);
   }
   // The body with [[links]] turned into buttons, shown under the editor.
   function rendered(e) { const out = []; String(e.body || '').split(/(\[\[[^\]\n]+\]\]|@[A-Za-z][\w’'-]{1,40}(?![\w(:[]))/).forEach(part => { const m = part.match(/^\[\[(.+)\]\]$/), deep = m && ctx.link && ctx.link.parse(part), tag = !m && /^@/.test(part) && ctx.bible ? ctx.bible.resolveTag(part.slice(1)) : null;
     if (deep) { out.push(...ctx.link.render(part)); return; } if (tag) { out.push(locked(tag) ? h('span', { class: 'sy-lock' }, '(hidden for now)') : h('button', { class: 'sy-link sy-tag', title: 'Open ' + tag.name, onclick: () => { cur = tag.id; view = 'write'; draw(); } }, '@' + tag.name)); return; }
     if (m && byName(m[1]) && locked(byName(m[1]))) { out.push(h('span', { class: 'sy-lock' }, '(hidden for now)')); return; }
-    if (m) out.push(h('button', { class: 'sy-link' + (byName(m[1]) ? '' : ' new'), title: byName(m[1]) ? 'Open ' + m[1] : 'Not written yet. Click to make it.', onclick: () => go(m[1]) }, m[1])); else out.push(part); }); return out; }
+    if (m) { const bt = h('button', { class: 'sy-link' + (byName(m[1]) ? '' : ' new'), title: byName(m[1]) ? 'Open ' + m[1] : 'Not written yet. Click to make it.', onclick: () => go(m[1]) }, m[1]); out.push(byName(m[1]) && ctx.loreKit ? ctx.loreKit.hoverable(bt, byName(m[1])) : bt); } else out.push(...(ctx.loreKit ? ctx.loreKit.parts(part, e, L, openE, locked) : [part])); }); return out; }
   function writeView() {
     const e = E(cur); if (!e) return h('div', { class: 'sy-main' }, h('div', { class: 'sd-card sy-empty nx-empty' }, h('h4', null, 'Start your world'), h('p', null, 'A story bible keeps everything about your world in one place: who lives there, where things happen, and the rules. Add an entry on the left, or let the AI starter draft a few for you to change.'), h('div', { class: 'btns' }, btn('New character', () => { add('char'); draw(); }, null, 'primary'), btn('New place', () => { add('place'); draw(); }), btn('New chapter', () => { add('chapter'); draw(); }), h('button', { class: 'ai', 'data-ai': 'story.starter' }, 'AI world starter'))));
     const t = TYPES[e.type], back = backlinks(e), prev = h('div', { class: 'sy-prev' }, rendered(e)), cnt = h('em', null, words(e.body) + ' words');
@@ -76,7 +81,8 @@ export function initStory(ctx) {
         h('button', { class: 'ai', 'data-ai': 'story.expand', 'data-ai-arg': e.id, title: 'Claude suggests details that fit the rest of your world. You decide what to keep.' }, 'AI: add ideas'),
         btn('Delete', async () => { if (!await askConfirm(ctx, 'Delete "' + e.name + '"? You can undo this.', { title: 'Delete this entry?', ok: 'Delete', danger: true })) return; const i = L.entries.indexOf(e); if (i < 0) return; L.entries.splice(i, 1); cur = L.entries[0] ? L.entries[0].id : null; save(); draw(); }, null, 'danger')),
       h('div', { class: 'sy-fields' }, t.fields.map(([k, l]) => h('label', null, l, h('input', { value: e.fields[k] || '', onchange: ev => { e.fields[k] = ev.target.value; save(); } })))),
-      ta, h('div', { class: 'sd-line' }, cnt, ttsBtn('.sy-text', 'Read this aloud'), dictBtn('.sy-text'), h('span', { class: 'st-spacer' }),
+      ctx.loreKit ? ctx.loreKit.panel(e, L, { save, draw, open: openE }) : null,
+      ta, ctx.loreKit ? ctx.loreKit.suggest(ta, L, e) : null, h('div', { class: 'sd-line' }, cnt, ttsBtn('.sy-text', 'Read this aloud'), dictBtn('.sy-text'), h('span', { class: 'st-spacer' }),
         e.type === 'chapter' ? btn('Title card in Video', () => { ctx.goStudio('video'); const c = ctx.video.addTitle(false); const v = ctx.video.state.clips[ctx.video.state.clips.length - 1]; if (v) { v.text = e.name; } ctx.toast('A title card for "' + e.name + '" is on the video timeline.'); }, 'Make a full-screen title for this chapter in the Video Studio') : null,
         ctx.board && ctx.board.addNote ? btn('Note on Whiteboard', () => { ctx.board.addNote(e.name + '\n' + (e.body || '').slice(0, 160)); ctx.toast('Added to the whiteboard.'); }) : null)),
       h('section', { class: 'sd-card' }, h('h4', null, 'Linked view'), prev.childNodes.length ? prev : h('p', { class: 'hint' }, 'Nothing written yet.'),
@@ -94,16 +100,23 @@ export function initStory(ctx) {
   }
   function mapView() {
     const cv = h('canvas', { class: 'sy-map', 'aria-label': 'Map of how entries link to each other' }), W = 1100, H = 620; cv.width = W; cv.height = H;
-    const nodes = L.entries.map((e, i) => { const a = i / Math.max(1, L.entries.length) * Math.PI * 2, r = 120 + (i % 3) * 70; return { e, x: W / 2 + Math.cos(a) * r * 1.5, y: H / 2 + Math.sin(a) * r, vx: 0, vy: 0 }; }), at = n => nodes.find(x => x.e.name.trim().toLowerCase() === n.toLowerCase());
-    const edges = []; nodes.forEach(n => linksOf(n.e).forEach(l => { const m = at(l); if (m && m !== n) edges.push([n, m]); }));
+    const shown = L.entries.filter(e => !mapHide.has(e.type)), nodes = shown.map((e, i) => { const a = i / Math.max(1, L.entries.length) * Math.PI * 2, r = 120 + (i % 3) * 70; return { e, x: W / 2 + Math.cos(a) * r * 1.5, y: H / 2 + Math.sin(a) * r, vx: 0, vy: 0 }; }), at = n => nodes.find(x => x.e.name.trim().toLowerCase() === n.toLowerCase());
+    const at2 = n => { const x = byName(n); return x && nodes.find(y => y.e === x); }, edges = []; nodes.forEach(n => linksOf(n.e).forEach(l => { const m = at2(l); if (m && m !== n) edges.push([n, m]); })); (L.rels || []).forEach(r => { const a = nodes.find(n => n.e.id === r.a), b = nodes.find(n => n.e.id === r.b); if (a && b && a !== b && !edges.some(([x, y]) => (x === a && y === b) || (x === b && y === a))) edges.push([a, b, r.kind]); });
+    const loose = nodes.filter(n => !edges.some(x => x[0] === n || x[1] === n));
     for (let it = 0; it < 220; it++) { nodes.forEach(a => nodes.forEach(b => { if (a === b) return; const dx = a.x - b.x, dy = a.y - b.y, d = Math.max(30, Math.hypot(dx, dy)), f = 5200 / (d * d); a.vx += dx / d * f; a.vy += dy / d * f; })); edges.forEach(([a, b]) => { const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - 150) * .02; a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f; }); nodes.forEach(n => { n.vx += (W / 2 - n.x) * .004; n.vy += (H / 2 - n.y) * .004; n.x = clamp(n.x + n.vx * .5, 70, W - 70); n.y = clamp(n.y + n.vy * .5, 30, H - 30); n.vx *= .6; n.vy *= .6; }); }
     const g = cv.getContext('2d'), css = getComputedStyle(document.documentElement), tx = css.getPropertyValue('--tx').trim() || '#fff', line = css.getPropertyValue('--line2').trim() || '#888';
     g.strokeStyle = line; g.lineWidth = 1.5; edges.forEach(([a, b]) => { g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); });
-    g.font = '600 13px Geist, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top'; nodes.forEach(n => { const k = edges.filter(x => x.includes(n)).length; g.fillStyle = TYPES[n.e.type].hue; g.beginPath(); g.arc(n.x, n.y, 7 + Math.min(10, k * 2), 0, 7); g.fill(); if (n.e.id === cur) { g.strokeStyle = tx; g.lineWidth = 2.5; g.stroke(); g.strokeStyle = line; g.lineWidth = 1.5; } g.fillStyle = tx; g.fillText(n.e.name.slice(0, 22), n.x, n.y + 12 + Math.min(10, k * 2)); });
+    g.font = '600 13px Geist, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top'; nodes.forEach(n => { const k = edges.filter(x => x.includes(n)).length; g.fillStyle = TYPES[n.e.type].hue; g.beginPath(); if (!k) { for (let i = 0; i < 10; i++) { const r = i % 2 ? 4 : 10, a = i / 10 * Math.PI * 2 - Math.PI / 2; g.lineTo(n.x + Math.cos(a) * r, n.y + Math.sin(a) * r); } g.closePath(); g.globalAlpha = .75; g.fill(); g.globalAlpha = 1; } else { g.arc(n.x, n.y, 7 + Math.min(10, k * 2), 0, 7); g.fill(); } if (n.e.id === cur) { g.strokeStyle = tx; g.lineWidth = 2.5; g.stroke(); g.strokeStyle = line; g.lineWidth = 1.5; } g.fillStyle = tx; g.fillText(n.e.name.slice(0, 22), n.x, n.y + 12 + Math.min(10, k * 2)); });
     cv.onclick = ev => { const r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W, y = (ev.clientY - r.top) / r.height * H, n = nodes.find(n => Math.hypot(n.x - x, n.y - y) < 24); if (n) { cur = n.e.id; view = 'write'; draw(); } };
     return h('div', { class: 'sy-main wide' }, h('section', { class: 'sd-card' }, h('div', { class: 'sd-line' }, h('h4', null, 'Link map'), h('span', { class: 'hint' }, 'Every dot is an entry. A line means one mentions the other with [[brackets]]. Bigger dots have more links. Click a dot to open it.')),
-      h('div', { class: 'sy-legend' }, Object.values(TYPES).map(t => h('span', null, h('i', { style: 'background:' + t.hue }), t.many))), L.entries.length ? cv : h('p', { class: 'hint' }, 'Add some entries first.'),
-      L.entries.length ? h('ul', { class: 'sr-only' }, edges.map(([a, b]) => h('li', null, a.e.name + ' links to ' + b.e.name))) : null));
+      h('div', { class: 'sy-legend', role: 'group', 'aria-label': 'Show types' }, Object.entries(TYPES).map(([k, t]) => h('button', { type: 'button', class: 'lk-filter' + (mapHide.has(k) ? '' : ' on'), 'aria-pressed': String(!mapHide.has(k)), onclick: () => { mapHide.has(k) ? mapHide.delete(k) : mapHide.add(k); draw(); } }, h('i', { style: 'background:' + t.hue }), t.many))), L.entries.length ? cv : h('p', { class: 'hint' }, 'Add some entries first.'),
+      L.entries.length ? h('ul', { class: 'sr-only' }, edges.map(([a, b]) => h('li', null, a.e.name + ' links to ' + b.e.name))) : null,
+      loose.length ? h('div', { class: 'lk-loose' }, h('h4', null, 'Loose stars (' + loose.length + ')'), h('p', { class: 'hint' }, 'These entries are not linked to anything yet. Connect each one to the entry it belongs with.'), h('div', { class: 'lk-loose-row' }, loose.map(n => h('span', { class: 'lk-star' }, h('button', { class: 'sy-link', onclick: () => openE(n.e) }, n.e.name), h('button', { type: 'button', class: 'lk-connect', onclick: ev => connectHelp(ev.currentTarget, n.e) }, 'Connect'))))) : null));
+  }
+  // One-tap connect for a loose star: entries whose words it shares come first.
+  function connectHelp(anchor, e) { const words2 = x => new Set(String(x.name + ' ' + x.body + ' ' + Object.values(x.fields || {}).join(' ')).toLowerCase().match(/[a-z]{4,}/g) || []), mine = words2(e);
+    const cands = L.entries.filter(x => x !== e && x.type !== 'chapter').map(x => { let n = 0; words2(x).forEach(w => { if (mine.has(w)) n++; }); return [x, n]; }).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    if (!cands.length) return ctx.toast('Make another entry first.'); popMenu(anchor, [{ head: 'Connect ' + e.name + ' to…' }].concat(cands.map(([x, n]) => ({ label: x.name, hint: TYPES[x.type].name + (n ? ' · shares ' + n + ' words' : ''), run: () => { L.rels = Array.isArray(L.rels) ? L.rels : []; L.rels.push({ id: uid(), a: e.id, b: x.id, kind: 'other' }); save(); draw(); ctx.toast(e.name + ' now orbits ' + x.name + '. Change the kind of link on its page.'); } }))));
   }
   function timeView() {
     const ev = L.entries.filter(e => e.type === 'event'), num = e => parseFloat(e.fields.when), sorted = ev.slice().sort((a, b) => (isNaN(num(a)) ? 1e12 : num(a)) - (isNaN(num(b)) ? 1e12 : num(b)));
