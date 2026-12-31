@@ -136,9 +136,9 @@ export function initCopilot(k) {
   const toggle = arg => { const now = Date.now(); if (now - lastToggle < 250) return; lastToggle = now; pal ? close() : open(typeof arg === 'string' ? arg : ''); };
   k.openPalette = open; k.closePalette = close; ctx.ai.palette = toggle;
 
-  // Ctrl/Cmd+K anywhere, before any studio's own key handler.
+  // Ctrl/Cmd+K anywhere, before any studio's own key handler (inside a rich-text editor it adds a link instead).
   window.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); e.stopImmediatePropagation(); toggle(); }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K') && !(e.target && e.target.closest && e.target.closest('.rt-ed'))) { e.preventDefault(); e.stopImmediatePropagation(); toggle(); }
   }, true);
   if (typeof ctx.addCommand === 'function') ctx.addCommand({ id: 'palette', label: 'Copilot and commands', keys: 'Ctrl+K', icon: 'sparkle', run: toggle });
   // The Copilot button works even when the shell's data-cmd listener or the command registry is not there.
