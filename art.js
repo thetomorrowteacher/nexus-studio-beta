@@ -3,6 +3,7 @@
 // (outline tracing with Colours, Detail and Smoothing, the controls CorelDRAW's PowerTRACE gives). Frames turn drawings into animation.
 import { h } from './ui.js';
 import { camDialog, camPlan, shoot } from './artcam.js';
+import { poseBuddy } from './mannequin.js';
 import { boneDialog } from './artbones.js';
 import { tweenShapes, EASE } from './tween.js';
 import { askConfirm, askPrompt, toolTail } from './commands.js';
@@ -434,9 +435,9 @@ export function initArt(ctx) {
 
   /* ---------- place an image (button, drag and drop, or paste) ---------- */
   const fileIn = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: async e => { for (const f of e.target.files) await placeImage(f); e.target.value = ''; } });
-  async function placeImage(file) { if (!file || !/^image\//.test(file.type)) return; let bmp; try { bmp = await createImageBitmap(file); } catch (_) { return ctx.toast('That picture could not be opened.'); }
+  async function placeImage(file, o = {}) { if (!file || !/^image\//.test(file.type)) return; let bmp; try { bmp = await createImageBitmap(file); } catch (_) { return ctx.toast('That picture could not be opened.'); }
     if (layers.length >= MAXL) return ctx.toast('A frame can have up to ' + MAXL + ' layers.'); mode = 'paint'; snapAll();
-    const l = mkLayer({ name: (file.name || 'Image').replace(/\.\w+$/, '').slice(0, 40) }), k = Math.min(1, W / bmp.width, H / bmp.height), w = bmp.width * k, hh = bmp.height * k; l.g.imageSmoothingQuality = 'high'; l.g.drawImage(bmp, (W - w) / 2, (H - hh) / 2, w, hh); l.dirty = true;
+    const l = mkLayer({ name: (file.name || 'Image').replace(/\.\w+$/, '').slice(0, 40), ...(o.op ? { op: o.op } : {}) }), k = Math.min(1, W / bmp.width, H / bmp.height), w = bmp.width * k, hh = bmp.height * k; l.g.imageSmoothingQuality = 'high'; l.g.drawImage(bmp, (W - w) / 2, (H - hh) / 2, w, hh); l.dirty = true;
     layers.splice(li + 1, 0, l); li++; tool = 'pmove'; keep(); draw(); bar();
     const nw = Math.min(MAXSIDE, bmp.width), nh = Math.round(nw * bmp.height / bmp.width);
     if ((nw !== W || nh !== H) && nh <= MAXSIDE) ctx.toast('Placed on a new layer.', { ms: 9000, action: { label: 'Make the page ' + nw + ' × ' + nh, fn: () => resizeDoc(nw, nh, 'scale', .5, .5) } }); else ctx.toast('Placed on a new layer.'); }
@@ -509,7 +510,7 @@ export function initArt(ctx) {
       h('div', { class: 'btns' }, pb, h('label', { class: 'ar-lapse-len' }, 'Length ', speed), save, h('button', { onclick: async () => { if (!(await askConfirm(ctx, 'Clear the saved time-lapse for this drawing? Your drawing stays as it is. Recording starts again with your next change.', { title: 'Clear time-lapse?', ok: 'Clear time-lapse', danger: true }))) return; cancelAnimationFrame(raf); ctx.plus.data.artLapse = { v: 1, f: [] }; bus.emit('changed'); ctx.closeModal(); ctx.toast('Time-lapse cleared.'); } }, 'Clear time-lapse'), h('button', { onclick: () => { cancelAnimationFrame(raf); ctx.closeModal(); } }, 'Close'))));
     paint(); raf = requestAnimationFrame(tick);
   }
-  function imageMenu(v) { if (v === 'timelapse') return lapseDialog(); if (v === 'place') fileIn.click(); else if (v === 'removebg') bgDialog(false); else if (v === 'subject') bgDialog(true); else if (v === 'cropsel') cropToSel(); else if (v === 'page') pageDialog(false);
+  function imageMenu(v) { if (v === 'timelapse') return lapseDialog(); if (v === 'place') fileIn.click(); else if (v === 'mannequin') poseBuddy(ctx, { W, H, place: (f, o) => placeImage(f, o) }); else if (v === 'removebg') bgDialog(false); else if (v === 'subject') bgDialog(true); else if (v === 'cropsel') cropToSel(); else if (v === 'page') pageDialog(false);
     else if (v === 'fliph') quickXf({ fh: 1 }); else if (v === 'flipv') quickXf({ fv: 1 }); else if (v === 'rotr') quickXf({ r: 90 }); else if (v === 'rotl') quickXf({ r: -90 }); else if (v === 'xf') liveDialog(TRANSFORM, { float: true }); else if (v === 'full') toggleBare(); else if (v === 'trace') traceDialog();
     else if (v === 'proof' || v === 'proofw') { const want = v === 'proof' ? 1 : 2; proof = proof === want ? 0 : want; draw(); bar(); if (proof) ctx.toast(proof === 2 ? (proofOut ? 'Grey marks colours that print noticeably duller (' + Math.round(proofOut / (W * H) * 100) + '% of the page).' : 'Every colour here prints close to how it looks.') + ' This is a guide: the printer makes the real CMYK version.' : 'Print preview off.', { ms: 7000 }); } }
   function moveLayer(d) { const j = li + d; if (j < 0 || j >= layers.length) return; snapAll(); [layers[li], layers[j]] = [layers[j], layers[li]]; li = j; keep(); draw(); bar(); }
@@ -763,7 +764,7 @@ export function initArt(ctx) {
       h('span', { class: 'st-group' }, (zoomBtn = h('button', { class: 'ar-zoom', title: 'Zoom: pinch or scroll on the page. Hold Space and drag to move around. Press to fit the page again.', disabled: zoom === 1, onclick: () => { zoom = 1; panX = panY = 0; applyView(); } }, Math.round(zoom * 100) + '%'))),
       h('span', { class: 'st-group' }, h('button', { class: 'ar-page', title: 'Page size, background and layout guides', onclick: () => pageDialog(false) }, ic('page'), W + ' × ' + H)),
       h('span', { class: 'st-group ar-menus' },
-        h('select', { 'aria-label': 'Image menu', onchange: e => { const v = e.target.value; e.target.value = ''; imageMenu(v); } }, h('option', { value: '' }, 'Image'), [['place', 'Place image…'], ['removebg', 'Remove background…'], ['subject', 'Select subject…'], ['cropsel', 'Crop to selection'], ['page', 'Page size and layout…'], ['trace', 'Trace to vector…'], ['xf', 'Transform layer…'], ['fliph', 'Flip horizontal'], ['flipv', 'Flip vertical'], ['rotr', 'Rotate 90° right'], ['rotl', 'Rotate 90° left'], ['full', 'Hide interface (Tab)'], ['timelapse', 'Time-lapse replay…'], ['proof', (proof === 1 ? '✓ ' : '') + 'Print preview (CMYK soft-proof)'], ['proofw', (proof === 2 ? '✓ ' : '') + 'Print preview with gamut warning']].map(([v, n]) => h('option', { value: v }, n))),
+        h('select', { 'aria-label': 'Image menu', onchange: e => { const v = e.target.value; e.target.value = ''; imageMenu(v); } }, h('option', { value: '' }, 'Image'), [['place', 'Place image…'], ['mannequin', 'Pose mannequin…'], ['removebg', 'Remove background…'], ['subject', 'Select subject…'], ['cropsel', 'Crop to selection'], ['page', 'Page size and layout…'], ['trace', 'Trace to vector…'], ['xf', 'Transform layer…'], ['fliph', 'Flip horizontal'], ['flipv', 'Flip vertical'], ['rotr', 'Rotate 90° right'], ['rotl', 'Rotate 90° left'], ['full', 'Hide interface (Tab)'], ['timelapse', 'Time-lapse replay…'], ['proof', (proof === 1 ? '✓ ' : '') + 'Print preview (CMYK soft-proof)'], ['proofw', (proof === 2 ? '✓ ' : '') + 'Print preview with gamut warning']].map(([v, n]) => h('option', { value: v }, n))),
         h('select', { 'aria-label': 'Adjustments menu', onchange: e => { const v = e.target.value; e.target.value = ''; if (v.startsWith('adj:')) return addAdjLayer(v.slice(4)); if (v.startsWith('fx:')) return addFx(v.slice(3)); const d = ADJUST.find(q => q.id === v); if (d) liveDialog(d); } }, h('option', { value: '' }, 'Adjust'),
           h('optgroup', { label: 'Change the pixels' }, ADJUST.map(d => h('option', { value: d.id }, d.name + (d.ctl.length ? '…' : '')))),
           h('optgroup', { label: 'New adjustment layer (editable)' }, ADJUST.filter(d => d.ctl.length).map(d => h('option', { value: 'adj:' + d.id }, d.name + '…'))),
