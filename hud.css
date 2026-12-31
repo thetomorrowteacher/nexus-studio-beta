@@ -1448,3 +1448,15 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 .t3-card p{margin:0 0 var(--sp2);font-size:var(--t-sm);line-height:1.45}
 @media (prefers-reduced-motion:no-preference){.t3-card:not([hidden]){animation:t3in .35s ease}}
 @keyframes t3in{from{opacity:0;transform:translateY(10px)}}
+/* Constellation (constellation.js) */
+.cn-cv{display:block;width:100%;height:auto;aspect-ratio:1100/620;border-radius:var(--r3);border:1px solid var(--line);touch-action:none}
+.cn-cv:focus-visible{outline:3px solid var(--focus,var(--ac));outline-offset:2px}
+.cn-sep{width:1px;align-self:stretch;background:var(--line);margin:0 var(--sp1)}
+.cn-line{display:inline-block;width:16px !important;height:3px !important;border-radius:2px}
+.cn-myths{display:flex;flex-wrap:wrap;gap:var(--sp2);margin-top:var(--sp2)}
+.cn-myth{display:flex;flex-direction:column;gap:2px;padding:var(--sp2) var(--sp3);border-radius:var(--r2);background:var(--s2);border:1px solid var(--line);max-width:340px}
+.cn-myth span{font-style:italic;font-size:var(--t-sm)}
+.cn-myth small{color:var(--dim);font-size:var(--t-xs)}
+.cn-list{margin-top:var(--sp2);font-size:var(--t-sm)}
+.cn-list summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
+.cn-list ul{columns:2;margin:var(--sp1) 0 0;padding-left:var(--sp4)}

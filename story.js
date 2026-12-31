@@ -14,7 +14,7 @@ export const TYPES = {
   lore: { name: 'Lore', many: 'Lore', hue: '#2bb673', fields: [['rule', 'The rule or fact'], ['why', 'Why it matters']] },
   chapter: { name: 'Chapter', many: 'Chapters', hue: '#8a93a8', fields: [['goal', 'What must happen'], ['pov', 'Whose eyes we see through'], ['status', 'Status (idea, draft, done)']] },
 };
-const VIEWS = [['write', 'Write'], ['board', 'Corkboard'], ['map', 'Link map'], ['time', 'Timeline'], ['book', 'Manuscript'], ['rel', 'Relationships'], ['track', 'Trackers'], ['atlas', 'Map'], ['beats', 'Beat board'], ['calendar', 'Calendar'], ['mission', 'Mission']];   // the last four are drawn by bible.js
+const VIEWS = [['write', 'Write'], ['board', 'Corkboard'], ['map', 'Constellation'], ['time', 'Timeline'], ['book', 'Manuscript'], ['rel', 'Relationships'], ['track', 'Trackers'], ['atlas', 'Map'], ['beats', 'Beat board'], ['calendar', 'Calendar'], ['mission', 'Mission']];   // the last four are drawn by bible.js
 const words = s => (String(s || '').match(/\S+/g) || []).length;
 
 export function initStory(ctx) {
@@ -98,7 +98,7 @@ export function initStory(ctx) {
         h('textarea', { rows: 4, 'aria-label': 'What must happen in ' + e.name, placeholder: 'What must happen?', value: e.fields.goal || '', onchange: ev => { e.fields.goal = ev.target.value; save(); } }),
         h('div', { class: 'sd-line' }, h('em', null, words(e.body) + ' words'), h('span', { class: 'sy-status' }, e.fields.status || 'idea'), h('span', { class: 'st-spacer' }), btn('Open', () => { cur = e.id; view = 'write'; draw(); })))) : h('p', { class: 'hint' }, 'No chapters yet. Add one to start planning the order of your story.'))));
   }
-  function mapView() {
+  function mapView() { if (ctx.constellation) return ctx.constellation.view({ L, cur, mapHide, linksOf, byName, openE, connectHelp, draw, save });
     const cv = h('canvas', { class: 'sy-map', 'aria-label': 'Map of how entries link to each other' }), W = 1100, H = 620; cv.width = W; cv.height = H;
     const shown = L.entries.filter(e => !mapHide.has(e.type)), nodes = shown.map((e, i) => { const a = i / Math.max(1, L.entries.length) * Math.PI * 2, r = 120 + (i % 3) * 70; return { e, x: W / 2 + Math.cos(a) * r * 1.5, y: H / 2 + Math.sin(a) * r, vx: 0, vy: 0 }; }), at = n => nodes.find(x => x.e.name.trim().toLowerCase() === n.toLowerCase());
     const at2 = n => { const x = byName(n); return x && nodes.find(y => y.e === x); }, edges = []; nodes.forEach(n => linksOf(n.e).forEach(l => { const m = at2(l); if (m && m !== n) edges.push([n, m]); })); (L.rels || []).forEach(r => { const a = nodes.find(n => n.e.id === r.a), b = nodes.find(n => n.e.id === r.b); if (a && b && a !== b && !edges.some(([x, y]) => (x === a && y === b) || (x === b && y === a))) edges.push([a, b, r.kind]); });
