@@ -75,7 +75,7 @@ export function initMenus(ctx) {
     ['Tree', add('sp_tree')], ['Cloud', add('sp_cloud')], ['Sign with words', add('sign')], '-', ['Import files…', tool('btn-import')],
   ] : [
     ['Player start', add('player')], ['Character', add('person')], ['Floor', add('floor')], ['Wall', add('wall')], ['Coin', add('coin')], ['Goal flag', add('flag')], '-',
-    ['Sign with words', add('sign')], ['Light', add('pointlight')], '-', ['Sketch and pull a shape…', () => ctx.sketch.start('rect')], ['Pull selected shape…', () => ctx.sketch.pull(ctx.getSelected())], ['Measure a distance', () => ctx.sketch.start('measure')], '-', ['Scene template…', () => ctx.home('scenes')], ['Import files…', tool('btn-import')],
+    ['Sign with words', add('sign')], ['Light', add('pointlight')], '-', ['Sketch and pull a shape…', () => ctx.sketch.start('rect')], ['Pull selected shape…', () => ctx.sketch.pull(ctx.getSelected())], ['Measure a distance', () => ctx.sketch.start('measure')], ['Part Forge: gears, boxes, springs…', () => ctx.parts && ctx.parts.open()], '-', ['Scene template…', () => ctx.home('scenes')], ['Import files…', tool('btn-import')],
   ]);
   const aiItem = (label, id) => [label, () => ctx.ai?.run(id), null, null, { 'data-ai': id }];
   const aiMenu = menu('AI', () => [
