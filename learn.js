@@ -201,7 +201,7 @@ export function initLearn(ctx) {
   bus.on('mats', () => { if (run) run.m.mats = true; });
   function start(id) { const L = LESSONS.find(l => l.id === id); if (!L) return; ctx.closeModal(); if (ctx.playing) ctx.stopPlay(); ctx.goStudio(L.studio || 'world'); card.classList.toggle('in-studio', !!L.studio); card.style.cssText = ''; run = { lesson: L, i: 0, ok: false, m: {} }; clearInterval(tick); tick = setInterval(check, 350); go(0); }
   function stop() { run = null; clearInterval(tick); card.hidden = true; spot.hidden = true; hush(); }
-  function finish() { const L = run.lesson; done.add(L.id); ls.set('nexus.learn.done', JSON.stringify([...done])); stop(); const next = LESSONS[LESSONS.indexOf(L) + 1]; ctx.toast('Lesson finished: ' + L.title, next ? { ms: 8000, action: { label: 'Next lesson', fn: () => start(next.id) } } : { ms: 5000 }); }
+  function finish() { const L = run.lesson; if (L.hidden) { stop(); ctx.toast('Step done. Tick it in the Module Desk.', { ms: 4000 }); return; } done.add(L.id); ls.set('nexus.learn.done', JSON.stringify([...done])); stop(); const next = LESSONS[LESSONS.indexOf(L) + 1]; ctx.toast('Lesson finished: ' + L.title, next ? { ms: 8000, action: { label: 'Next lesson', fn: () => start(next.id) } } : { ms: 5000 }); }
   window.addEventListener('resize', place);
   /* the card can be dragged out of the way by its title */
   { let d = null; card.addEventListener('pointerdown', e => { if (!e.target.closest('.tutor-head') || e.target.closest('button')) return; const r = card.getBoundingClientRect(); d = { x: e.clientX - r.left, y: e.clientY - r.top }; card.setPointerCapture(e.pointerId); });

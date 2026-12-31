@@ -55,6 +55,8 @@ import { initLibrary } from './library.js';
 import { initTools } from './tools.js';
 import { initPreProd } from './preprod.js';
 import { initPostProd } from './postprod.js';
+import { initAcademy } from './academy.js';
+import { initDeepLink } from './deeplink.js';
 import { initGame2d } from './game2d.js';
 import { initDecks } from './decks.js';
 import { initResults } from './results.js';
@@ -411,7 +413,7 @@ initDock(ctx);
 initHome(ctx);
 initXR(ctx);
 /* ---------- Pre-Production start screen and Post-Production: two areas that sit beside the studios ---------- */
-initPreProd(ctx); initPostProd(ctx);
+initPreProd(ctx); initPostProd(ctx); initAcademy(ctx); initDeepLink(ctx);
 // 3D & Games in the shared tool registry: the same Select, Move, Duplicate and Delete as every other studio
 ctx.tools.adapt('world', { selection: () => { const o = ctx.getSelected(); return o ? { kind: 'object', id: o.userData.nid, name: o.name } : null; }, current: () => 'select',
   tools: { select: { apply: () => ctx.setTool('translate'), noSelection: true }, move: { apply: () => ctx.setTool('translate') }, transform: { apply: () => ctx.setTool('scale') },
