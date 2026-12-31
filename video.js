@@ -79,6 +79,40 @@ export function initVideo(ctx) {
   async function addSong() { const a = ctx.songAudio && await ctx.songAudio(); if (!a) return ctx.toast('Make a song in the Sound Studio first.'); V.media = V.media.filter(m => m.kind !== 'song' || V.clips.some(c => c.media === m.id)); const m = { id: uid(), name: 'My song', kind: 'song', dur: a.seconds }; attach(m, URL.createObjectURL(a.blob)); V.media.push(m); place(m); commit(); ctx.toast('Your song is on the Music track.'); }
   ctx.videoAddSong = addSong;
   ctx.videoAdd = ({ kind, data, blob, name, dur }) => { const m = { id: uid(), name: name || 'Clip', kind, dur: dur || 4 }; if (kind === 'image') { m.data = data; ready(m); } else attachBlob(m, blob); V.media.push(m); place(m); commit(); ctx.toast(m.name + ' is on the timeline.'); };
+  // Sound + Video + Design together: every Design page becomes a picture clip cut on the song's bars, with the song
+  // under it (looped or trimmed to end on a whole bar), a transition on every cut and a slow push-in on each page.
+  // Without a song (or a tempo) each page holds for 3 seconds and no music is added.
+  const designState = () => { if (!ctx.design) return null; if (!ctx.design.state) { try { ctx.design.pageCanvas(0); } catch (e) { /* Design not set up yet */ } } return ctx.design.state || null; };   // Design builds its pages on first use
+  async function beatMontage(o = {}) {
+    const ds = designState(), pages = ds && Array.isArray(ds.pages) ? ds.pages.map((p, i) => i).filter(i => !ds.pages[i].master && !ds.pages[i].skip) : [];
+    if (!pages.length) { ctx.toast('Make some pages in Design first.'); return null; }
+    const bars = [1, 2, 4].includes(+o.bars) ? +o.bars : 2, fx = TRANSITIONS.some(([k]) => k === o.fx) ? o.fx : 'dissolve';
+    const a = o.music === false || !ctx.songAudio ? null : await ctx.songAudio().catch(() => null), bpm = a ? songBpm() : 0, hold = bpm ? 240 / bpm * bars : 3;
+    const start = Math.max(0, ...V.clips.filter(c => c.track === 'main').map(c => c.start + c.dur)); const made = [];
+    for (let k = 0; k < pages.length; k++) { const i = pages[k]; let data;
+      try { data = ctx.design.pageCanvas(i).toDataURL('image/jpeg', .9); } catch (e) { continue; }
+      const m = { id: uid(), name: 'Design page ' + (i + 1), kind: 'image', data, dur: hold }; ready(m); V.media.push(m);
+      const c = place(m, +(start + made.length * hold).toFixed(3)); c.dur = +hold.toFixed(3); if (made.length || start > 0) { c.trans = fx; c.transDur = Math.min(.6, hold / 3); }
+      if (o.push !== false) { c.kf = { scale: [[0, 1], [+c.dur.toFixed(2), 1.08]] }; }
+      made.push(c); }
+    if (!made.length) { ctx.toast('Could not draw the Design pages.'); return null; }
+    let song = null; V.beat = !!bpm || V.beat;
+    if (a) { V.media = V.media.filter(m => m.kind !== 'song' || V.clips.some(c => c.media === m.id)); const m = { id: uid(), name: 'My song', kind: 'song', dur: a.seconds }; attach(m, URL.createObjectURL(a.blob)); V.media.push(m); song = place(m, start); }
+    sel = made[0]; if (!(song && fitMusic(song))) commit();   // fitMusic saves the step itself, so the whole montage is one undo
+    ctx.toast(made.length + (made.length === 1 ? ' page' : ' pages') + ' on the timeline' + (bpm ? ', ' + bars + (bars === 1 ? ' bar' : ' bars') + ' each at ' + Math.round(bpm) + ' BPM, with your song under them.' : a ? ', 3 seconds each. Your song has no tempo, so the cuts are not on the beat.' : ', 3 seconds each. Make a song in Sound to cut them on the beat.'), { ms: 7000 });
+    return { clips: made.length, hold, bpm, song: !!song };
+  }
+  function montageDlg() {
+    const ds = designState(), n = ds && ds.pages ? ds.pages.filter(p => !p.master).length : 0, bpm = songBpm();
+    let bars = 2, fx = 'dissolve';
+    const pick = (label, opts, cur, set) => h('label', { class: 'vd-row' }, h('span', null, label), h('select', { 'aria-label': label, onchange: e => set(e.target.value) }, opts.map(([k, l]) => h('option', { value: k, selected: k === cur }, l))));
+    ctx.modal(h('div', { class: 'vd-montage' }, h('h3', null, 'Music video from Design'),
+      h('p', { class: 'hint' }, n ? `Your ${n} Design ${n === 1 ? 'page goes' : 'pages go'} on the Main track, cut ${bpm ? 'on the bars of your song (' + Math.round(bpm) + ' BPM)' : 'every 3 seconds (make a song in Sound to cut on the beat)'}.` : 'Make some pages in Design first.'),
+      bpm ? pick('Each page lasts', [['1', '1 bar'], ['2', '2 bars'], ['4', '4 bars']], '2', v => { bars = +v; }) : null,
+      pick('Cut', TRANSITIONS.map(([k, l]) => [k, l]), fx, v => { fx = v; }),
+      h('div', { class: 'btns mp-foot' }, h('button', { onclick: ctx.closeModal }, 'Cancel'), h('button', { class: 'primary', disabled: !n, onclick: async () => { ctx.closeModal(); await beatMontage({ bars, fx }); } }, 'Make it'))), { label: 'Music video from Design' });
+  }
+  ctx.videoMontage = beatMontage; ctx.videoMontageDlg = montageDlg;
   function addBoard() { const items = ctx.project.board && ctx.project.board.items; const c = items && items.length && ctx.board.render(items, 2, 24); if (!c) return ctx.toast('Your whiteboard is empty. Draw something there first.'); const m = { id: uid(), name: 'Whiteboard', kind: 'image', data: c.toDataURL('image/jpeg', .9), dur: 4 }; ready(m); V.media.push(m); place(m); commit(); }
 
   /* ---------- record the World as a clip ---------- */
@@ -377,7 +411,7 @@ export function initVideo(ctx) {
   function drawMedia() {
     const tabs = h('div', { class: 'vd-tabs', role: 'tablist', 'aria-label': 'Add to your video' }, [['media', 'Media'], ['text', 'Text'], ['audio', 'Audio'], ['trans', 'Transitions'], ...xtabs.map(x => [x.id, x.label])].map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(tab === k), class: tab === k ? 'on' : '', onclick: () => { tab = k; drawMedia(); } }, l)));
     const pics = V.media.filter(m => m.kind === 'image' || m.kind === 'video'), snds = V.media.filter(m => m.kind === 'audio' || m.kind === 'song'); let body;
-    if (tab === 'media') body = [h('div', { class: 'vd-add' }, btn('Import files', () => fileIn.click(), 'Pictures, videos or sounds from this device', 'primary'), btn('Record my world', recordWorld, 'Record your 2D or 3D world as a video clip'), btn('My whiteboard', addBoard, 'Your whiteboard as a picture')),
+    if (tab === 'media') body = [h('div', { class: 'vd-add' }, btn('Import files', () => fileIn.click(), 'Pictures, videos or sounds from this device', 'primary'), btn('Record my world', recordWorld, 'Record your 2D or 3D world as a video clip'), btn('My whiteboard', addBoard, 'Your whiteboard as a picture'), btn('Music video from Design', montageDlg, 'Every Design page as a clip, cut on the beat of your song, with the song under it')),
       pics.length ? h('div', { class: 'vd-bin' }, pics.map(item)) : h('p', { class: 'hint' }, 'Nothing here yet. Import pictures and videos, record your world, or send your storyboard here from Pre-Production.')];
     else if (tab === 'text') body = [h('div', { class: 'vd-add' }, btn('Captions from my script', captionsFromScript, 'One caption for every line of dialogue in your Script, spread evenly along the timeline'), aiBtn('video.captions', 'AI captions', 'Claude times captions from your script to your clips'), aiBtn('video.titles', 'Title ideas', 'Claude suggests three titles for your film')),
       h('div', { class: 'vd-list' }, TEXTS.map(([n, tip, p]) => h('button', { onclick: () => addText(p) }, h('b', null, n), h('span', null, tip))))];
