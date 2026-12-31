@@ -1,5 +1,6 @@
 // Nexus Studio — Design Studio. Page layout for posters, social posts, slides and cards: text, shapes and pictures on pages,
 // with templates, a brand kit, alignment and layer order. Everything is drawn on a canvas, so what you see is what exports.
+import { cutDialog } from './cutfile.js';
 import { h } from './ui.js';
 import { askConfirm, askPrompt, toolTail, popMenu } from './commands.js';
 import { initProto } from './proto.js';
@@ -268,9 +269,11 @@ export function initDesign(ctx) {
     const fm = (k, l) => h('label', { class: 'dz-opt' }, h('input', { type: 'radio', name: 'dz-fmt', checked: k === fmt, onchange: () => { fmt = k; } }), ' ' + l);
     const boxes = D.pages.map((p, i) => h('label', { class: 'dz-opt' }, h('input', { type: 'checkbox', checked: i === pg, onchange: e => { e.target.checked ? picks.add(i) : picks.delete(i); } }), ' Page ' + (i + 1)));
     ctx.modal(h('div', { class: 'dz-export' }, h('h3', null, 'Export pictures'), h('p', { class: 'hint' }, 'PNG keeps every detail sharp. JPG makes a smaller file, good for photos.'),
+      h('p', { class: 'hint' }, 'Making it real with a cutting machine or laser? ', h('button', { type: 'button', class: 'link', onclick: () => { ctx.closeModal(); cutFile(); } }, '✂ Make a cut file…')),
       h('div', { class: 'dz-opts', role: 'radiogroup', 'aria-label': 'File type' }, fm('png', 'PNG (best quality)'), fm('jpg', 'JPG (smaller file)')),
       h('div', { class: 'dz-opts', role: 'group', 'aria-label': 'Pages to export' }, boxes, D.pages.length > 1 ? h('button', { onclick: () => { D.pages.forEach((p, i) => picks.add(i)); boxes.forEach(b => { b.firstChild.checked = true; }); } }, 'All pages') : null),
       h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: () => { ctx.closeModal(); const l = [...picks].sort((a, b) => a - b); if (!l.length) return ctx.toast('Tick at least one page.'); exportPages(l, fmt); } }, 'Export'), h('button', { onclick: () => ctx.closeModal() }, 'Cancel')))); }
+  function cutFile() { ensure(); return cutDialog(ctx, { D, page: P(), ringsOf, commit }); }
   function movePage(d) { const j = pg + d; if (j < 0 || j >= D.pages.length) return; const [p] = D.pages.splice(pg, 1); D.pages.splice(j, 0, p); pg = j; commit(); }
   function itemMenu(x, y) { const it = I(), id = 'design:page:' + pg, tg = ctx.library ? ctx.library.targets({ id, kind: 'image', from: 'design' }) : [];
     const rows = it ? [{ label: 'Duplicate', hint: 'Ctrl+D', run: dup }, { label: 'Delete', hint: 'Del', run: del }, '-', { label: 'Bring forward', hint: 'Ctrl+]', run: () => order(1) }, { label: 'Send back', hint: 'Ctrl+[', run: () => order(-1) }, { label: 'Bring to front', run: () => order('top') }, { label: 'Send to back', run: () => order('bottom') }, '-', { label: it.lock ? 'Unlock' : 'Lock', run: () => { it.lock = !it.lock; if (!it.lock) delete it.lock; commit(); } }, { label: 'Hide', run: () => { it.hide = true; sel = null; commit(); } }, it.t === 'text' ? { label: 'Edit the words', run: () => editText(it) } : null].filter(Boolean)
@@ -470,7 +473,7 @@ export function initDesign(ctx) {
   if (!document.getElementById('nx-dz-style')) document.head.append(h('style', { id: 'nx-dz-style', textContent: CSS }));
   ctx.openDesign = () => { if (ctx.playing) ctx.stopPlay(); open = true; root.hidden = false; load(); draw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => open && render()); };
   ctx.closeDesign = () => { if (pen) setPen(false); if (proto) proto.stop(); open = false; root.hidden = true; };
-  ctx.design = { get state() { return D; }, get sel() { return sel; }, get page() { return pg; }, select: id => { sel = id; draw(); }, pageCanvas: i => { ensure(); return pageCanvas(i); }, addItem: it => { ensure(); return addItem(it); }, commit,
+  ctx.design = { cutFile: () => cutFile(), get state() { return D; }, get sel() { return sel; }, get page() { return pg; }, select: id => { sel = id; draw(); }, pageCanvas: i => { ensure(); return pageCanvas(i); }, addItem: it => { ensure(); return addItem(it); }, commit,
     addPages: list => { ensure(); const ok = (Array.isArray(list) ? list : []).filter(p => p && Array.isArray(p.items)).slice(0, 40); if (!ok.length) return 0; D.pages.splice(pg + 1, 0, ...ok.map(p => ({ bg: p.bg || '#ffffff', items: p.items, ...(p.name ? { name: String(p.name).slice(0, 40) } : {}) }))); pg++; sel = null; commit(); return ok.length; },
     renamables: kind => { ensure(); return kind === 'pages' ? D.pages.map((p, i) => ({ id: 'p' + i, name: p.name || 'Page ' + (i + 1) })) : P().items.slice().reverse().map(it => ({ id: it.id, name: nameOf(it) })); },
     renameMany: (kind, map) => { ensure(); let n = 0; if (kind === 'pages') D.pages.forEach((p, i) => { if (map['p' + i]) { p.name = String(map['p' + i]).slice(0, 40); n++; } }); else P().items.forEach(it => { if (map[it.id]) { it.name = String(map[it.id]).slice(0, 40); n++; } }); if (n) commit(); return n; },
