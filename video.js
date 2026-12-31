@@ -118,6 +118,7 @@ export function initVideo(ctx) {
   function paintClip(c, k, W, H, tc) {
     if (c.kind === 'scene') return paintScene(c, W, H, tc);
     if (c.gen) { if (ctx.video.gen) { g.save(); try { ctx.video.gen(g, c, W, H, tc, t); } catch (e) { /* a broken generator draws nothing */ } g.restore(); } return; }   /* particles, puppets, smart templates: drawn by motion.js, saved as a text clip so older copies still open the file */
+    if (c.kind === 'text' && c.ta && ctx.textAnim) { ctx.textAnim.draw(g, c, W, H, tc); return; }
     if (c.kind === 'text') { if (c.bg) { g.fillStyle = c.bg; g.fillRect(0, 0, W, H); } const p = clamp(tc / .6, 0, 1), e = 1 - Math.pow(1 - p, 3), an = c.anim || ''; g.save(); let cc = c;
       if (an === 'rise') { g.globalAlpha *= e; g.translate(0, (1 - e) * H * .08); } else if (an === 'drop') { g.globalAlpha *= e; g.translate(0, -(1 - e) * H * .12); }
       else if (an === 'pop') { const sc = p < 1 ? .4 + e * .6 + Math.sin(p * Math.PI) * .12 : 1; g.translate(W / 2, H / 2); g.scale(sc, sc); g.translate(-W / 2, -H / 2); }
