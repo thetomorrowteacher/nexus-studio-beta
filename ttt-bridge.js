@@ -82,15 +82,15 @@
   function showSignIn(note) {
     addCss();
     if (document.querySelector('.ttb-scrim[data-k="login"]')) return;
-    var who = el('input', { autocomplete: 'username', placeholder: 'Your PFLX brand name', required: '' });
+    var who = el('input', { autocomplete: 'username', placeholder: 'Your PFLX brand name or email', autocapitalize: 'none', spellcheck: 'false', required: '' });
     var pin = el('input', { type: 'password', inputmode: 'numeric', autocomplete: 'current-password', placeholder: 'PIN', required: '' });
     var keep = el('input', { type: 'checkbox', id: 'ttb-keep' }); keep.checked = keepOn();
-    var msg = el('p', { 'aria-live': 'polite' }, note || 'Sign in with the same brand name and PIN you use on PFLX.');
+    var msg = el('p', { 'aria-live': 'polite' }, note || 'Sign in with your PFLX brand name or email and your PIN.');
     var go = el('button', { class: 'ttb-btn pri', type: 'submit' }, 'Sign in');
     var skip = el('button', { class: 'ttb-link', type: 'button', onclick: function () { ls.set(OFF, '1'); close(); resolveReady(); } }, 'Use without signing in (nothing is shared or sent to PFLX)');
     var form = el('form', { class: 'ttb-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ttb-h' },
       el('h2', { id: 'ttb-h' }, 'Sign in to Nexus Studio'), msg,
-      el('label', null, 'Brand name', who), el('label', null, 'PIN', pin),
+      el('label', null, 'Brand name or email', who), el('label', null, 'PIN', pin),
       el('label', { class: 'ttb-keep', for: 'ttb-keep' }, keep, el('span', null, 'Keep me signed in on this device')),
       el('div', { class: 'ttb-row' }, go), skip);
     var scrim = el('div', { class: 'ttb-scrim', 'data-k': 'login' }, form);
@@ -105,7 +105,7 @@
         go.disabled = false; msg.className = 'ttb-err';
         var s = String(err && err.message || '');
         msg.textContent = /locked|too_many|429/i.test(s) ? 'Too many tries. Wait a few minutes, then try again.'
-          : /bad|invalid|wrong|not_found|401|403/i.test(s) ? 'That brand name and PIN did not match. Check both and try again.'
+          : /bad|invalid|wrong|not_found|401|403/i.test(s) ? 'That brand name or email and PIN did not match. Check both and try again.'
           : 'Could not reach PFLX. Check your connection and try again.';
         pin.select();
       });
