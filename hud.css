@@ -1376,3 +1376,17 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 .ms-unlock small{display:block;color:var(--go);text-transform:uppercase;letter-spacing:.12em}
 .ms-done{color:var(--go);font-weight:700}
 @media (prefers-reduced-motion:no-preference){.ms-d20{transition:transform .35s}.ms-d20.rolled{transform:rotate(360deg)}}
+/* Presenter view and speaker notes (proto.js, design.js) */
+.dzp.pv{padding-right:min(380px,32%)}
+.dzp-side{position:absolute;top:0;right:0;bottom:0;width:min(380px,32%);display:flex;flex-direction:column;gap:var(--sp2);padding:var(--sp4) var(--sp3);background:var(--s1);border-left:1px solid var(--line2);overflow:auto;text-align:left}
+.dzp-side[hidden]{display:none}
+.dzp-side small{font:600 var(--t-xs)/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-top:var(--sp2)}
+.dzp-row{display:flex;align-items:center;justify-content:space-between}
+.dzp-clock{font:700 28px/1 var(--f-mono);color:var(--ac)}
+.dzp-ncv{width:100%;height:auto;border-radius:var(--r2);border:1px solid var(--line2);opacity:.9}
+.dzp-notes{font-size:clamp(16px,2.2vh,22px);line-height:1.5}
+.dzp-notes p{margin:0 0 .6em}
+.dzp-none{color:var(--mute);font-style:italic}
+.dz-notes{display:flex;align-items:center;gap:var(--sp2);flex:1 1 260px;min-width:220px}
+.dz-notes textarea{flex:1;min-height:32px;height:32px;resize:none;font:inherit;font-size:var(--t-sm);transition:height var(--d-fast)}
+.dz-notes textarea:focus{height:84px}
