@@ -78,7 +78,8 @@ export function initStory(ctx) {
         e.type === 'chapter' ? btn('Title card in Video', () => { ctx.goStudio('video'); const c = ctx.video.addTitle(false); const v = ctx.video.state.clips[ctx.video.state.clips.length - 1]; if (v) { v.text = e.name; } ctx.toast('A title card for "' + e.name + '" is on the video timeline.'); }, 'Make a full-screen title for this chapter in the Video Studio') : null,
         ctx.board && ctx.board.addNote ? btn('Note on Whiteboard', () => { ctx.board.addNote(e.name + '\n' + (e.body || '').slice(0, 160)); ctx.toast('Added to the whiteboard.'); }) : null)),
       h('section', { class: 'sd-card' }, h('h4', null, 'Linked view'), prev.childNodes.length ? prev : h('p', { class: 'hint' }, 'Nothing written yet.'),
-        h('h4', { style: 'margin-top:var(--sp3)' }, 'Mentioned in'), back.length ? h('div', { class: 'sy-back' }, back.map(x => h('button', { class: 'sy-link', onclick: () => { cur = x.id; draw(); } }, x.name))) : h('p', { class: 'hint' }, 'No other entry links here yet. Write [[' + e.name + ']] in another entry to link them.')));
+        h('h4', { style: 'margin-top:var(--sp3)' }, 'Mentioned in'), back.length ? h('div', { class: 'sy-back' }, back.map(x => h('button', { class: 'sy-link', onclick: () => { cur = x.id; draw(); } }, x.name))) : h('p', { class: 'hint' }, 'No other entry links here yet. Write [[' + e.name + ']] in another entry to link them.')),
+      ctx.worldHub ? ctx.worldHub.panel(e, () => draw()) : null);
   }
   function boardView() {
     const ch = L.entries.filter(e => e.type === 'chapter'); let dragId = null;

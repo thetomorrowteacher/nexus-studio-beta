@@ -22,6 +22,16 @@ export const GENRES = [
   { id: 'hist', name: 'Historical', hint: 'Parchment, ink and sealing wax', font: 'hist', sw: ['#1c1712', '#d6a46a'] },
   { id: 'custom', name: 'Custom', hint: 'Start from one of these and pick your own accent and title font', font: 'serif', sw: ['#1c2752', '#a78bfa'] },
 ];
+// The same colours as hud.css, as a palette other studios can take (paper, ink, dim, accent, light accent, light paper).
+export const SWATCH = {
+  gothic: ['#17101a', '#efe6ea', '#c9b6bf', '#e0566e', '#9c1f35', '#f6f0ee'],
+  cozy: ['#1d1a12', '#f5ecd8', '#d4c5a3', '#f2b544', '#7a5a00', '#fbf6ea'],
+  space: ['#0a0f22', '#e8f0ff', '#a9b9e6', '#6ec8ff', '#1f5fbf', '#f2f5fc'],
+  solar: ['#0f1d16', '#eaf7ec', '#b3d4bb', '#8fe07a', '#2c7a1f', '#f3faf1'],
+  hist: ['#1c1712', '#efe5d3', '#cdbb9c', '#d6a46a', '#8a4e14', '#f7f0e1'],
+};
+// Design's own font keys that sit closest to each genre's title font.
+export const DESIGN_FONT = { gothic: 'serif', cozy: 'serif', hist: 'serif', space: 'display', solar: 'clean' };
 const ok = id => GENRES.some(g => g.id === id);
 const hexOk = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
 
@@ -63,6 +73,10 @@ export function initGenre(ctx) {
 
   ctx.bus.on('project-loaded', () => setTimeout(apply, 0)); ctx.bus.on('shared-part', p => { if (p === 'lore') setTimeout(apply, 0); });
   ctx.bus.on('studio', () => apply()); setTimeout(apply, 0);
-  ctx.genre = { get, set, open, apply, list: () => GENRES.map(g => ({ ...g })) };
+  // What other studios are offered: a palette, a title font and a name. A custom accent replaces the genre's accent.
+  function suggest() { const g = get(); if (!g) return null; const base = g.id === 'custom' ? (ok(g.base) && g.base !== 'custom' ? g.base : 'space') : g.id;
+    const c = SWATCH[base].slice(); if (g.id === 'custom' && hexOk(g.accent)) { c[3] = g.accent; c[4] = g.accent; }
+    return { id: g.id, base, name: GENRES.find(x => x.id === g.id).name, colors: c, accent: c[3], font: FONTS[g.id === 'custom' && FONTS[g.font] ? g.font : GENRES.find(x => x.id === base).font][1], designFont: DESIGN_FONT[base] || 'display' }; }
+  ctx.genre = { get, set, open, apply, suggest, list: () => GENRES.map(g => ({ ...g })) };
   if (ctx.addCommand) ctx.addCommand({ id: 'genre:open', label: 'Genre workspace: a look for your writing pages', run: open });
 }

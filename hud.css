@@ -1129,3 +1129,25 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 .gn-sample::after{content:"";display:block;width:36px;height:2px;margin-top:4px;background:var(--g-ac,var(--ac))}
 .gn-custom{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp3)}.gn-custom h4{flex-basis:100%;margin:0}
 .gn-custom label{display:flex;align-items:center;gap:var(--sp2);color:var(--dim)}
+/* ================= World hub (worldhub.js): "Made from this world" on an entry ================= */
+.wh-card .sd-line{align-items:center}
+.wh-strip{display:flex;gap:var(--sp2);overflow-x:auto;padding:var(--sp1) 0 var(--sp2);scroll-snap-type:x proximity}
+.wh-strip>div{flex:0 0 150px;scroll-snap-align:start}
+.wh-tile{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:var(--r2);background:var(--s2);padding:var(--sp1)}
+.wh-tile.portrait{border-color:var(--ac);box-shadow:var(--glow-1,none)}
+.wh-tile.missing{opacity:.7;border-style:dashed}
+.wh-open{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:none;border:0;padding:0;color:var(--tx);cursor:pointer;min-width:0}
+.wh-open:disabled{cursor:default}
+.wh-open img,.wh-open .wh-ic,.wh-open .wh-sw{width:100%;height:78px;border-radius:var(--r1,4px);object-fit:cover;background:var(--s3)}
+.wh-open .wh-ic{display:grid;place-items:center;padding:0 var(--sp1);text-align:center;font:600 var(--t-sm)/1.2 var(--f-display);color:var(--dim)}
+.wh-open strong{font-size:var(--t-sm);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wh-open small{font-size:var(--t-xs);color:var(--mute)}
+.wh-open:focus-visible,.wh-tools button:focus-visible,.wh-make button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.wh-tools{display:flex;gap:4px}.wh-tools button{flex:1;font-size:var(--t-xs);padding:2px 6px}
+.wh-tools button[aria-pressed="true"]{border-color:var(--ac);color:var(--ac)}
+.wh-sw{display:flex;overflow:hidden}.wh-sw i{flex:1;display:block;min-height:12px}
+.wh-pal .wh-sw{display:inline-flex;width:70px;height:12px;vertical-align:middle;border-radius:3px}
+.wh-make{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp2);margin-top:var(--sp2)}
+.wh-pick{display:flex;flex-direction:column;gap:var(--sp3);max-width:min(520px,92vw)}
+.wh-pick-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--sp2);max-height:50vh;overflow:auto}
+.wh-pick-list button{text-align:left}.wh-pick-list small{color:var(--mute)}
