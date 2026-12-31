@@ -116,6 +116,7 @@ export function initVideo(ctx) {
   function toggleKey(c, key, tc) { c.kf = c.kf || {}; const a = c.kf[key] = c.kf[key] || [], k = kfAt(c, key, tc); if (k) a.splice(a.indexOf(k), 1); else { a.push([+tc.toFixed(2), kv(c, key, tc)]); a.sort((p, q) => p[0] - q[0]); } if (!a.length) delete c.kf[key]; }
   const slotsOf = c => { if (!c.fx) c.fx = []; if (c.look) { c.fx.push(slotOf('look-' + c.look)); c.look = null; } return c.fx; };
   function paintClip(c, k, W, H, tc) {
+    if (c.kind === 'scene') return paintScene(c, W, H, tc);
     if (c.gen) { if (ctx.video.gen) { g.save(); try { ctx.video.gen(g, c, W, H, tc, t); } catch (e) { /* a broken generator draws nothing */ } g.restore(); } return; }   /* particles, puppets, smart templates: drawn by motion.js, saved as a text clip so older copies still open the file */
     if (c.kind === 'text') { if (c.bg) { g.fillStyle = c.bg; g.fillRect(0, 0, W, H); } const p = clamp(tc / .6, 0, 1), e = 1 - Math.pow(1 - p, 3), an = c.anim || ''; g.save(); let cc = c;
       if (an === 'rise') { g.globalAlpha *= e; g.translate(0, (1 - e) * H * .08); } else if (an === 'drop') { g.globalAlpha *= e; g.translate(0, -(1 - e) * H * .12); }
@@ -147,7 +148,17 @@ export function initVideo(ctx) {
       o.globalCompositeOperation = mt.mode.endsWith('-inv') ? 'destination-out' : 'destination-in'; o.drawImage(sh, 0, 0); o.globalCompositeOperation = 'source-over'; }
     return mk; }
   const isMatte = x => { const k = Object.keys(ABOVE).find(kk => ABOVE[kk] === x.track); return !!k && byTrack(k).some(c => c.matte && c.matte.mode && t >= c.start && t < c.start + c.dur && t >= x.start && t < x.start + x.dur); };
-  function stamp(L, c, W, H, tc, alpha) { if (!matting) L = maskLayer(L, c, W, H, tc); G.save(); G.globalAlpha = clamp(alpha * mvv(c, 'op', tc), 0, 1); const sc = mvv(c, 'scale', tc), rot = mvv(c, 'rot', tc); G.translate(W / 2 + mvv(c, 'x', tc) * W, H / 2 + mvv(c, 'y', tc) * H); G.rotate(rot * Math.PI / 180); G.scale(sc, sc); G.drawImage(L, -W / 2, -H / 2); G.restore(); }
+  // Follow (layer parenting, O-Craft 8): c.par = another picture clip's id. The clip moves, turns and grows with that clip,
+  // on top of its own motion, like a sticker riding on a moving card. Chains are followed up to four deep; loops are ignored.
+  // Scenes (precompose): c.kind 'scene' holds c.kids, clips with start times inside the scene, drawn as one picture.
+  function follow(T, c, W, H, at, scope, depth = 0) { const p = c.par && depth < 4 && scope.find(x => x.id === c.par && x !== c); if (!p) return; follow(T, p, W, H, at, scope, depth + 1);
+    const ptc = clamp(at - p.start, 0, p.dur), sc = mvv(p, 'scale', ptc); T.translate(W / 2 + mvv(p, 'x', ptc) * W, H / 2 + mvv(p, 'y', ptc) * H); T.rotate(mvv(p, 'rot', ptc) * Math.PI / 180); T.scale(sc, sc); T.translate(-W / 2, -H / 2); }
+  function stamp(L, c, W, H, tc, alpha, T = G, scope = V.clips, at = t) { if (!matting) L = maskLayer(L, c, W, H, tc); T.save(); T.globalAlpha = clamp(alpha * mvv(c, 'op', tc), 0, 1); if (c.par) follow(T, c, W, H, at, scope); const sc = mvv(c, 'scale', tc), rot = mvv(c, 'rot', tc); T.translate(W / 2 + mvv(c, 'x', tc) * W, H / 2 + mvv(c, 'y', tc) * H); T.rotate(rot * Math.PI / 180); T.scale(sc, sc); T.drawImage(L, -W / 2, -H / 2); T.restore(); }
+  const sceneBufs = [];
+  function paintScene(c, W, H, tc, depth = 0) { if (depth > 3 || !Array.isArray(c.kids)) return; const T = g, buf = sceneBufs[depth] = sceneBufs[depth] || document.createElement('canvas');
+    ['main', 'over', 'over2'].forEach(k => c.kids.filter(x => x.track === k).sort((a, b) => a.start - b.start).forEach(kid => { if (tc < kid.start || tc >= kid.start + kid.dur) return; const ktc = tc - kid.start;
+      const L = kid.kind === 'scene' ? drawFx(buf, slotsOf(kid), ctx.plugins.video, gg => { const o = g; g = gg; try { paintScene(kid, W, H, ktc, depth + 1); } finally { g = o; } }, W, H, t, ktc, kid.dur) : clipLayer(buf, kid, k, W, H, ktc);
+      const m = matting; try { matting = true; const LL = kid.mask && kid.mask.shape ? maskLayer(L, { ...kid, matte: null }, W, H, ktc) : L; stamp(LL, kid, W, H, ktc, fade(kid, tc), T, c.kids, tc); } finally { matting = m; } })); }
   function render() {
     const [W, H] = FORMATS[V.fmt]; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     G.globalAlpha = 1; G.fillStyle = '#000'; G.fillRect(0, 0, W, H);
@@ -442,7 +453,8 @@ export function initVideo(ctx) {
       h('div', { class: 'btns' }, h('button', { class: pathMode ? 'on' : '', 'aria-pressed': String(pathMode), title: 'Draw on the Program monitor with a finger, mouse or pencil. The clip follows your line.', onclick: () => { pathMode = !pathMode; cv.classList.toggle('path', pathMode); drawProps(); if (pathMode) ctx.toast('Draw a path on the Program monitor. The clip will follow it.'); } }, 'Draw a path'),
         btn('Zoom in here', () => zoomKeys(c, 2), 'Adds keyframes that zoom in over half a second from the playhead. Then drag the picture on the monitor to choose the spot.'),
         btn('Zoom back out', () => zoomKeys(c, 0), 'Adds keyframes that go back to the full picture over half a second from the playhead'),
-        btn('Clear motion', () => { if (c.kf) MOTION.forEach(m => delete c.kf[m[0]]); c.m = {}; commit(); }, 'Remove all keyframes and put the clip back in the middle'))];
+        btn('Clear motion', () => { if (c.kf) MOTION.forEach(m => delete c.kf[m[0]]); c.m = {}; commit(); }, 'Remove all keyframes and put the clip back in the middle')),
+      followRow(c), sceneRow(c)];
     else if (ptab === 'audio') body = [num('Volume', 'vol', 0, 1, .05, ''), num('Fade in', 'fadeIn', 0, 2, .1, ' s'), num('Fade out', 'fadeOut', 0, 2, .1, ' s'), h('p', { class: 'hint' }, 'The track this clip sits on also has its own volume, mute and solo, in the track header.')];
     else if (more.some(x => x.id === ptab)) body = [].concat(more.find(x => x.id === ptab).render(c));
     else body = [rack(ctx, { title: 'Effects', slots: slotsOf(c), lib: ctx.plugins.video, changed: st => { render(); if (st) { commit(true); drawKf(); } }, empty: 'No effects yet. Add colour correction, blur, glow, green screen and more. They apply from top to bottom.' })];
@@ -498,6 +510,26 @@ export function initVideo(ctx) {
     let at = c.start, n = 0; c.fit = c.id; c.dur = Math.min(piece, want); at += c.dur; let last = c;
     while (at < c.start + want - .05 && n < 40) { const d = Math.min(piece, c.start + want - at), k = { ...JSON.parse(JSON.stringify(c)), id: uid(), start: at, dur: d, fadeIn: 0, fadeOut: 0, fit: c.id }; delete k.kf; V.clips.push(k); last = k; at += d; n++; }
     last.fadeOut = Math.min(1, last.dur / 2); commit(); ctx.toast(n ? 'The music loops ' + (n + 1) + ' times and ends with the video' + (bar ? ', on a bar.' : '.') : 'The music now ends with the video' + (bar ? ', on a bar.' : '.')); return true; }
+  // Follow and scenes: the controls (see follow() and paintScene()).
+  const PIC = ['main', 'over', 'over2'], clipLabel = x => x.kind === 'text' ? (x.text || 'Words').slice(0, 24) : (x.name || (mediaOf(x) || {}).name || 'Clip');
+  const ancestors = c => { const out = new Set(); let x = c; for (let i = 0; i < 6 && x && x.par; i++) { x = V.clips.find(y => y.id === x.par); if (x) out.add(x.id); } return out; };
+  function followRow(c) { if (!PIC.includes(c.track)) return null; const opts = V.clips.filter(x => x !== c && PIC.includes(x.track) && x.kind !== 'audio' && x.kind !== 'song' && x.start < c.start + c.dur && x.start + x.dur > c.start && !(x.par && (x.par === c.id || ancestors(x).has(c.id))));
+    return h('div', { class: 'vd-follow' }, h('label', { class: 'vd-row' }, h('span', null, 'Follows'), h('select', { 'aria-label': 'Clip this one follows', title: 'This clip moves, turns and grows with the clip you pick, on top of its own motion', onchange: e => { if (locked(c)) return; if (e.target.value) c.par = e.target.value; else delete c.par; commit(); } },
+      h('option', { value: '' }, 'Nothing (moves on its own)'), opts.map(x => h('option', { value: x.id, selected: c.par === x.id }, clipLabel(x) + ' · ' + ((TRACKS.find(tr => tr[0] === x.track) || [0, 0, x.track])[2]))))),
+      c.par ? h('p', { class: 'hint' }, 'Rides along with "' + clipLabel(V.clips.find(x => x.id === c.par) || {}) + '". Its own motion is added on top, so it can wobble while it travels.') : null); }
+  function sceneRow(c) { if (!PIC.includes(c.track)) return null;
+    if (c.kind === 'scene') return h('div', { class: 'btns' }, btn('Unpack scene', () => unpackScene(c), 'Put the clips inside this scene back on the timeline, where they were'), h('span', { class: 'hint' }, (c.kids || []).length + ' clips inside. Sound inside a scene is quiet until you unpack it.'));
+    return h('div', { class: 'btns' }, btn('Make a scene', () => makeScene(c), 'Fold this clip and every picture clip stacked with it into one scene clip you can move, fade and animate as one')); }
+  function sceneSet(c) { let s0 = c.start, e0 = c.start + c.dur, set = new Set([c]), grew = true; const pool = V.clips.filter(x => PIC.includes(x.track));
+    while (grew) { grew = false; pool.forEach(x => { if (!set.has(x) && x.start < e0 - .01 && x.start + x.dur > s0 + .01) { set.add(x); s0 = Math.min(s0, x.start); e0 = Math.max(e0, x.start + x.dur); grew = true; } }); } return { set: [...set], s0, e0 }; }
+  function makeScene(c) { if (locked(c)) return; const { set, s0, e0 } = sceneSet(c); if (set.length < 2) return ctx.toast('Stack another clip above or below this one first: a scene folds clips that play at the same time.');
+    if (set.some(x => tk(x.track).lock)) return ctx.toast('One of those clips is on a locked track. Unlock it first.'); const ids = new Set(set.map(x => x.id));
+    const kids = set.map(x => { const k = JSON.parse(JSON.stringify(x)); k.start = +(x.start - s0).toFixed(3); delete k.grp; if (k.par && !ids.has(k.par)) delete k.par; return k; }), n = V.clips.filter(x => x.kind === 'scene').length + 1;
+    const sc = { id: uid(), kind: 'scene', name: 'Scene ' + n, track: 'main', start: +s0.toFixed(3), dur: +(e0 - s0).toFixed(3), kids };
+    V.clips = V.clips.filter(x => !ids.has(x.id)); V.clips.forEach(x => { if (x.par && ids.has(x.par)) x.par = sc.id; }); V.clips.push(sc); sel = sc; commit(); ctx.toast(kids.length + ' clips folded into ' + sc.name + '. Move, fade or animate it as one; "Unpack scene" brings them back.'); }
+  function unpackScene(c) { if (locked(c)) return; const kids = (c.kids || []).map(k => ({ ...k, start: +(c.start + k.start).toFixed(3) })), clash = kids.some(k => V.clips.some(x => x !== c && x.track === k.track && x.start < k.start + k.dur - .01 && x.start + x.dur > k.start + .01));
+    if (clash) return ctx.toast('Something else now sits where those clips go. Move it out of the way, then unpack.', { err: true });
+    V.clips = V.clips.filter(x => x !== c); kids.forEach(k => V.clips.push(k)); V.clips.forEach(x => { if (x.par === c.id) delete x.par; }); sel = kids[0] || null; commit(); ctx.toast('Scene unpacked: ' + kids.length + ' clips are back on the timeline.'); }
   function fadeSel(v) { const c = sel; if (!c || locked(c)) return false; const on = !(c.fadeIn > 0 || c.fadeOut > 0), d = Number.isFinite(+v) && v !== undefined ? clamp(+v, 0, c.dur / 2) : on ? Math.min(.5, c.dur / 3) : 0; c.fadeIn = d; c.fadeOut = d; commit(); return true; }
   function speedSel(v) { const c = sel; if (!c || locked(c)) return false; if (c.kind !== 'video' && c.kind !== 'audio') { ctx.toast('Speed works on video and sound clips.'); return false; } const old = c.speed || 1, L = [.5, 1, 1.5, 2], nv = Number.isFinite(+v) && v !== undefined ? clamp(+v, .25, 4) : L[(L.indexOf(old) + 1) % L.length] || 1; c.speed = nv; c.dur = clamp(c.dur * old / nv, .3, maxDur(c)); if (nv === 1) delete c.speed; commit(); return true; }
   function exportBlob({ size, onProgress, bits } = {}) { return new Promise((res, rej) => { stale(); if (!V.clips.length) return rej(new Error('The video is empty.')); if (!window.MediaRecorder) return rej(new Error('This browser cannot save video.')); if (exporting) return rej(new Error('An export is already running.'));
