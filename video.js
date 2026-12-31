@@ -21,7 +21,7 @@ export function initVideo(ctx) {
   let skimHome = null, skimLine = null;
   let V = { fmt: '16:9', clips: [], media: [] }, R = new Map(), open = false, t = 0, playing = false, sel = null, pps = 60, snapOn = true, undo = [], redo = [], last = '', raf = 0, lastNow = 0, actx = null, master = null, dest = null, exporting = null, recording = null, tool = 'select', loop = false, src = null, dragging = false, recVoice = null, an = null, lv = [0, 0];
   const root = h('div', { id: 'video', class: 'studio', hidden: true, role: 'dialog', 'aria-label': 'Video Studio' }); document.body.append(root);
-  const cv = h('canvas', { class: 'vd-canvas', 'aria-label': 'Video preview' }), G = cv.getContext('2d'), layer = document.createElement('canvas'), layer2 = document.createElement('canvas'); let g = G, pathMode = false;
+  const cv = h('canvas', { class: 'vd-canvas', 'aria-label': 'Video preview' }), G = cv.getContext('2d'), layer = document.createElement('canvas'), layer2 = document.createElement('canvas'), layer3 = document.createElement('canvas'); let g = G, matting = false, pathMode = false;
   const fileIn = h('input', { type: 'file', accept: 'image/*,video/*,audio/*', multiple: true, hidden: true, onchange: e => { addFiles([...e.target.files]); e.target.value = ''; } });
 
   /* ---------- state ---------- */
@@ -130,12 +130,29 @@ export function initVideo(ctx) {
   function clipLayer(L, c, k, W, H, tc) { const out = drawFx(L, slotsOf(c), ctx.plugins.video, gg => { const o = g; g = gg; try { paintClip(c, k, W, H, tc); } finally { g = o; } }, W, H, t, tc, c.dur); if (!ctx.video.post || !(c.grade || c.mock)) return out; try { return ctx.video.post(out, c, k, W, H, tc, t) || out; } catch (e) { return out; } }
   // behaviours and expressions (motion.js) change a value only as it is drawn; the saved base and keyframes stay as the student set them
   const mvv = (c, key, tc) => { const v = kv(c, key, tc); if (!ctx.video.mod) return v; try { const r = ctx.video.mod(c, key, v, tc, t); return Number.isFinite(r) ? r : v; } catch (e) { return v; } };
-  function stamp(L, c, W, H, tc, alpha) { G.save(); G.globalAlpha = clamp(alpha * mvv(c, 'op', tc), 0, 1); const sc = mvv(c, 'scale', tc), rot = mvv(c, 'rot', tc); G.translate(W / 2 + mvv(c, 'x', tc) * W, H / 2 + mvv(c, 'y', tc) * H); G.rotate(rot * Math.PI / 180); G.scale(sc, sc); G.drawImage(L, -W / 2, -H / 2); G.restore(); }
+  // Masks and track mattes (O-Craft 3): c.mask = { shape: 'rect'|'ellipse', x, y, w, h (fractions), feather, invert } cuts the clip
+  // to a shape; c.matte = { mode: 'alpha'|'alpha-inv'|'luma'|'luma-inv' } uses the clip on the track above, at the same moment, as
+  // the matte: that clip is then hidden and only shapes the one below. Both change the picture only as it is drawn.
+  const ABOVE = { main: 'over', over: 'over2' }, mk = document.createElement('canvas');
+  const matteSrc = c => { const k = ABOVE[c.track]; return k && !tk(k).hide && byTrack(k).find(x => t >= x.start && t < x.start + x.dur && !x.matte); };
+  function maskLayer(L, c, W, H, tc) { const m = c.mask, mt = c.matte; if (!(m && m.shape) && !(mt && mt.mode)) return L; if (mk.width !== W || mk.height !== H) { mk.width = W; mk.height = H; }
+    const o = mk.getContext('2d'); o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1; o.filter = 'none'; o.clearRect(0, 0, W, H); o.drawImage(L, 0, 0);
+    if (m && m.shape) { const sh = document.createElement('canvas'); sh.width = W; sh.height = H; const q = sh.getContext('2d'), x = (m.x ?? .2) * W, y = (m.y ?? .2) * H, w = (m.w ?? .6) * W, hh = (m.h ?? .6) * H;
+      if (m.feather) q.filter = 'blur(' + Math.round(m.feather * Math.min(W, H) / 100) + 'px)'; q.fillStyle = '#fff'; q.beginPath(); if (m.shape === 'ellipse') q.ellipse(x + w / 2, y + hh / 2, w / 2, hh / 2, 0, 0, 7); else q.rect(x, y, w, hh); q.fill();
+      o.globalCompositeOperation = m.invert ? 'destination-out' : 'destination-in'; o.drawImage(sh, 0, 0); o.globalCompositeOperation = 'source-over'; }
+    const src = mt && mt.mode && !matting ? matteSrc(c) : null;
+    if (src) { matting = true; let ML; try { ML = clipLayer(layer3, src, src.track, W, H, t - src.start); } finally { matting = false; }
+      const sh = document.createElement('canvas'); sh.width = W; sh.height = H; const q = sh.getContext('2d'); q.save(); const sc = mvv(src, 'scale', t - src.start); q.translate(W / 2 + mvv(src, 'x', t - src.start) * W, H / 2 + mvv(src, 'y', t - src.start) * H); q.rotate(mvv(src, 'rot', t - src.start) * Math.PI / 180); q.scale(sc, sc); q.drawImage(ML, -W / 2, -H / 2); q.restore();
+      if (mt.mode.startsWith('luma')) { const im = q.getImageData(0, 0, W, H), d = im.data; for (let i = 0; i < d.length; i += 4) { d[i + 3] = Math.round((d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114) * d[i + 3] / 255); } q.putImageData(im, 0, 0); }
+      o.globalCompositeOperation = mt.mode.endsWith('-inv') ? 'destination-out' : 'destination-in'; o.drawImage(sh, 0, 0); o.globalCompositeOperation = 'source-over'; }
+    return mk; }
+  const isMatte = x => { const k = Object.keys(ABOVE).find(kk => ABOVE[kk] === x.track); return !!k && byTrack(k).some(c => c.matte && c.matte.mode && t >= c.start && t < c.start + c.dur && t >= x.start && t < x.start + x.dur); };
+  function stamp(L, c, W, H, tc, alpha) { if (!matting) L = maskLayer(L, c, W, H, tc); G.save(); G.globalAlpha = clamp(alpha * mvv(c, 'op', tc), 0, 1); const sc = mvv(c, 'scale', tc), rot = mvv(c, 'rot', tc); G.translate(W / 2 + mvv(c, 'x', tc) * W, H / 2 + mvv(c, 'y', tc) * H); G.rotate(rot * Math.PI / 180); G.scale(sc, sc); G.drawImage(L, -W / 2, -H / 2); G.restore(); }
   function render() {
     const [W, H] = FORMATS[V.fmt]; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     G.globalAlpha = 1; G.fillStyle = '#000'; G.fillRect(0, 0, W, H);
     ['main', 'over', 'over2'].forEach(k => !tk(k).hide && byTrack(k).forEach(c => {
-      if (t < c.start || t >= c.start + c.dur) return; const tc = t - c.start, td = Math.min(c.transDur || .6, c.dur / 2), tr = k === 'main' && c.trans && tc < td ? c.trans : '';
+      if (t < c.start || t >= c.start + c.dur || isMatte(c)) return; const tc = t - c.start, td = Math.min(c.transDur || .6, c.dur / 2), tr = k === 'main' && c.trans && tc < td ? c.trans : '';
       if (!tr) return stamp(clipLayer(layer, c, k, W, H, tc), c, W, H, tc, fade(c, t));
       const p = tc / td, e = ease(p), prev = byTrack('main').find(x => x !== c && Math.abs(x.start + x.dur - c.start) < .06);
       const old = a => { if (prev && a > 0) stamp(clipLayer(layer2, prev, k, W, H, prev.dur - .02), prev, W, H, prev.dur - .02, a); };

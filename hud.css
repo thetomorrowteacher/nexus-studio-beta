@@ -1192,3 +1192,16 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 .wm-wiki-head dl{display:grid;grid-template-columns:auto 1fr;gap:2px var(--sp3);margin:0;font-size:var(--t-sm)}
 .wm-wiki-head dt{color:var(--mute);text-transform:capitalize}.wm-wiki-head dd{margin:0;color:var(--tx)}
 .wm-wiki-body{max-height:40vh;overflow:auto;line-height:1.6;color:var(--tx)}
+/* Art: key frames and tween in-betweens in the frame strip */
+.ar-thumb.key{box-shadow:inset 0 -3px 0 var(--ac)}
+.ar-thumb.tw{opacity:.85;border-style:dashed}
+.ar-thumb.key::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;transform:rotate(45deg);background:var(--ac)}
+.ar-thumb{position:relative}
+.tw-dlg{display:flex;flex-direction:column;gap:var(--sp3);max-width:min(520px,92vw)}
+/* Video: motion path editor over the monitor (mpath.js) */
+.mp-ov{position:absolute;z-index:5;cursor:crosshair;touch-action:none}
+.mp-line{fill:none;stroke:var(--ac);stroke-width:3;stroke-dasharray:8 6;filter:drop-shadow(0 1px 2px color-mix(in srgb,var(--void) 80%,transparent))}
+.mp-dot{fill:var(--s1);stroke:var(--ac);stroke-width:3;cursor:grab}
+.mp-dot.first{fill:var(--ac)}
+.mp-bar{position:absolute;z-index:6;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:var(--sp2);align-items:center;padding:4px 6px 4px 12px;border-radius:999px;background:color-mix(in srgb,var(--s1) 92%,transparent);border:1px solid var(--line2);color:var(--tx);font-size:var(--t-sm)}
+.mp-tab{display:flex;flex-direction:column;gap:var(--sp2)}

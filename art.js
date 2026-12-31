@@ -2,6 +2,7 @@
 // pressure-sensitive brushes, and Vector shapes that stay sharp at any size. Trace turns a painted drawing into vector shapes
 // (outline tracing with Colours, Detail and Smoothing, the controls CorelDRAW's PowerTRACE gives). Frames turn drawings into animation.
 import { h } from './ui.js';
+import { tweenShapes, EASE } from './tween.js';
 import { askConfirm, askPrompt, toolTail } from './commands.js';
 import { BRUSHES, BLENDS, loadBrushes, saveBrush, stroke, preview, floating, ic } from './paint.js';
 import { wandMask, maskToPolys, backdropMask, smartMask, applyAlpha, heal, ADJUST, FILTERS, transformCanvas, copyOf, patchFill, softProof } from './imagetools.js';
@@ -121,7 +122,7 @@ export function initArt(ctx) {
     const st = lapseStore(); st.f.push(url); let tot = st.f.reduce((n, x) => n + x.length, 0);
     while ((st.f.length > LAPSE_N || tot > LAPSE_MAX) && st.f.length > 2) { for (let i = st.f.length - 2; i > 0; i -= 2) st.f.splice(i, 1); tot = st.f.reduce((n, x) => n + x.length, 0); }
     } catch (e) { /* the picture is skipped; drawing goes on */ } lapseBusy = false; }); }
-  const keep = () => { gen++; L().dirty = true; saveFrame(); ctx.project.art = A; bus.emit('changed'); strip(); layerList(); lapseAdd(); };
+  const keep = () => { if (A && A.frames[A.cur] && A.frames[A.cur].tw) delete A.frames[A.cur].tw; gen++; L().dirty = true; saveFrame(); ctx.project.art = A; bus.emit('changed'); strip(); layerList(); lapseAdd(); };
   const keepNow = () => saveFrame();
   let redoS = [], redoWas = [];
   const cap = () => ({ cur: A.cur, fid: F().id, lid: L().id, med: L().med, img: L().g.getImageData(0, 0, W, H), shapes: JSON.stringify(F().shapes), msel: msel && JSON.stringify(msel) });
@@ -513,7 +514,22 @@ export function initArt(ctx) {
 
   /* ---------- frames and animation ---------- */
   const thumbs = h('div', { class: 'ar-frames' });
-  function strip() { if (!open) return; thumbs.replaceChildren(...A.frames.map((f, i) => h('button', { class: 'ar-thumb' + (i === A.cur ? ' on' : ''), 'aria-label': 'Frame ' + (i + 1), 'aria-pressed': String(i === A.cur), onclick: () => { if (i !== A.cur) { keepNow(); show(i); bar(); } } }, f.png ? h('img', { src: f.png, alt: '' }) : h('i'), h('span', null, String(i + 1))))); }
+  function strip() { if (!open) return; thumbs.replaceChildren(...A.frames.map((f, i) => h('button', { class: 'ar-thumb' + (i === A.cur ? ' on' : '') + (f.key ? ' key' : '') + (f.tw ? ' tw' : ''), 'aria-label': 'Frame ' + (i + 1) + (f.key ? ', key frame' : f.tw ? ', in-between' : ''), 'aria-pressed': String(i === A.cur), onclick: () => { if (i !== A.cur) { keepNow(); show(i); bar(); } } }, f.png ? h('img', { src: f.png, alt: '' }) : h('i'), h('span', null, String(i + 1))))); }
+  // Shape tween: in-between frames from key frame i to key frame j. Vector shapes slide, turn, recolour and morph; the
+  // painting on layers holds from the first key. Running it again replaces the in-betweens it made before.
+  function tween(i, j, n = 4, ease = 'inout') { if (i > j) [i, j] = [j, i]; if (i < 0 || j >= A.frames.length || i === j) return false; keepNow(); snapFrames();
+    for (let k = j - 1; k > i; k--) if (A.frames[k].tw) { A.frames.splice(k, 1); j--; } if (j - i !== 1) { ctx.toast('Tween works between two frames that sit next to each other (in-betweens from an earlier tween are replaced).'); return false; }
+    const a = A.frames[i], b = A.frames[j], fn = EASE[ease] || EASE.linear, made = []; a.key = b.key = true; n = Math.max(1, Math.min(24, Math.round(n)));
+    for (let k = 1; k <= n; k++) { const t = fn(k / (n + 1)); made.push({ id: uid(), png: a.png, shapes: tweenShapes(a.shapes, b.shapes, t, s2 => toPath(s2)), layers: a.layers ? a.layers.map(m => ({ ...m, id: uid() })) : null, al: a.al, tw: { ease } }); }
+    A.frames.splice(i + 1, 0, ...made); for (let k = 1; k <= n; k++) { show(i + k); keepNow(); } show(i); ctx.project.art = A; bus.emit('changed'); bar(); return true; }
+  function tweenDlg() { if (A.frames.length < 2 && !A.frames[A.cur + 1]) return ctx.toast('Make two frames first: draw a pose, Copy frame, then change the shapes. Tween fills the frames between.');
+    let i = A.cur, j = A.frames[A.cur + 1] ? A.cur + 1 : A.cur - 1; while (A.frames[j] && A.frames[j].tw && j < A.frames.length - 1) j++;
+    let n = 4, ease = 'inout'; const body = h('div', { class: 'tw-dlg' }, h('h3', null, 'Shape tween'), h('p', { class: 'hint' }, 'Nexus draws the frames in between two key frames. Vector shapes move, turn, change colour and morph from one shape into another. Painting on layers stays as it is in the first key.'),
+      h('div', { class: 'row' }, h('label', { class: 'wr-f' }, 'From frame', h('input', { type: 'number', min: 1, max: A.frames.length, value: i + 1, onchange: e => { i = Math.round(+e.target.value) - 1; } })), h('label', { class: 'wr-f' }, 'To frame', h('input', { type: 'number', min: 1, max: A.frames.length, value: j + 1, onchange: e => { j = Math.round(+e.target.value) - 1; } }))),
+      h('div', { class: 'row' }, h('label', { class: 'wr-f' }, 'Frames in between', h('input', { type: 'number', min: 1, max: 24, value: n, onchange: e => { n = +e.target.value || 4; } })),
+        h('label', { class: 'wr-f' }, 'Easing', h('select', { onchange: e => { ease = e.target.value; } }, [['inout', 'Ease in and out'], ['linear', 'Steady'], ['in', 'Ease in (start slow)'], ['out', 'Ease out (end slow)'], ['bounce', 'Bounce']].map(([v, t]) => h('option', { value: v, selected: v === ease }, t))))),
+      h('div', { class: 'btns' }, h('button', { type: 'button', onclick: () => ctx.closeModal() }, 'Cancel'), h('button', { type: 'button', class: 'primary', onclick: () => { ctx.closeModal(); if (tween(i, j, n, ease)) ctx.toast(n + ' in-between frames made. Press Play to see the tween.'); } }, 'Make the tween')));
+    ctx.modal(body, { label: 'Shape tween' }); }
   const addFrame = copy => { snapFrames(); const src = F(), f = { id: uid(), png: copy ? src.png : null, shapes: copy ? JSON.parse(JSON.stringify(src.shapes)) : [], layers: copy && src.layers ? src.layers.map(m => ({ ...m, id: uid() })) : null, al: copy ? src.al : 0 }; A.frames.splice(A.cur + 1, 0, f); show(A.cur + 1); keep(); bar(); };
   const delFrame = async () => { if (A.frames.length < 2) return ctx.toast('A drawing needs at least one frame.'); const at = A.cur;
     if (!await askConfirm(ctx, 'Delete frame ' + (at + 1) + ' of ' + A.frames.length + '? You can bring it back with Undo.', { title: 'Delete this frame?', ok: 'Delete frame', danger: true })) return; if (at !== A.cur || A.frames.length < 2) return;
@@ -782,7 +798,7 @@ export function initArt(ctx) {
         btn('Centre', () => { snap(); const [x, y, w, hh] = bbox(sel); sel.dx = W / 2 - (x + w / 2); sel.dy = H / 2 - (y + hh / 2); keep(); draw(); }, 'Move to the middle of the page'),
         (() => { const l = F().shapes, i = l.indexOf(sel), above = l[i + 1]; return above && sel.t !== 'line' && sel.t !== 'text' && above.t !== 'line' && above.t !== 'text' ? [btn('Cut out', () => { snap(); toPath(sel); toPath(above); sel.subs.push(...above.subs); sel.rule = 'evenodd'; l.splice(l.indexOf(above), 1); keep(); draw(); bar(); }, 'Use the shape just above this one as a cookie cutter: where they overlap becomes a hole'), btn('Join', () => { snap(); toPath(sel); toPath(above); sel.subs.push(...above.subs); sel.rule = 'nonzero'; l.splice(l.indexOf(above), 1); keep(); draw(); bar(); }, 'Join this shape and the one just above it into one shape')] : null; })(),
         btn('To back', () => { snap(); const l = F().shapes; l.unshift(l.splice(l.indexOf(sel), 1)[0]); keep(); draw(); bar(); }), btn('To front', () => { snap(); const l = F().shapes; l.push(l.splice(l.indexOf(sel), 1)[0]); keep(); draw(); }), btn('Delete shape', () => { snap(); F().shapes = F().shapes.filter(s => s !== sel); sel = null; keep(); draw(); bar(); })) : null].flat(4).filter(Boolean));
-    root.querySelector('.ar-fbtns').replaceChildren(btn(playing ? '■ Stop' : '▶ Play', play, 'Play the frames as an animation', playing ? 'danger' : 'run'), btn('+ Frame', () => addFrame(false), 'Add an empty frame after this one'), btn('Copy frame', () => addFrame(true), 'Add a copy of this frame, with its layers, so you can change it a little'), btn('Delete frame', delFrame), btn('Earlier', () => moveFrame(-1), 'Move this frame one place earlier'), btn('Later', () => moveFrame(1), 'Move this frame one place later'),
+    root.querySelector('.ar-fbtns').replaceChildren(btn(playing ? '■ Stop' : '▶ Play', play, 'Play the frames as an animation', playing ? 'danger' : 'run'), btn('+ Frame', () => addFrame(false), 'Add an empty frame after this one'), btn('Copy frame', () => addFrame(true), 'Add a copy of this frame, with its layers, so you can change it a little'), btn('Delete frame', delFrame), btn('Tween…', tweenDlg, 'Make in-between frames that move and morph your vector shapes from this frame to the next'), btn('Earlier', () => moveFrame(-1), 'Move this frame one place earlier'), btn('Later', () => moveFrame(1), 'Move this frame one place later'),
       h('label', { class: 'st-check', title: 'Show a faint copy of the frame before, to help you draw the next one' }, h('input', { type: 'checkbox', checked: onion, onchange: e => { onion = e.target.checked; draw(); } }), 'Show last frame'),
       h('label', { class: 'st-group' }, 'Speed', h('input', { type: 'range', min: 2, max: 24, value: A.fps, 'aria-label': 'Frames per second', oninput: e => { A.fps = +e.target.value; e.target.nextSibling.textContent = A.fps + ' fps'; ctx.project.art = A; } }), h('span', { class: 'st-num' }, A.fps + ' fps')));
     fitOpts();
@@ -825,7 +841,7 @@ export function initArt(ctx) {
   stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
   stage.addEventListener('drop', async e => { stage.classList.remove('drop'); const fs = [...(e.dataTransfer || {}).files || []].filter(f => /^image\//.test(f.type)); if (!fs.length) return; e.preventDefault(); e.stopPropagation(); for (const f of fs) await placeImage(f); });
   ctx.closeArt = () => { if (document.querySelector(".pg-dlg") && ctx.closeModal) ctx.closeModal(); if (playing) { clearInterval(playing); playing = 0; } if (A) keepNow(); open = false; root.hidden = true; };
-  ctx.art = Object.assign(ctx.art || {}, { trace: o => traceImage(flatten(), o), redraw: () => { keep(); draw(); } });
+  ctx.art = Object.assign(ctx.art || {}, { tween: (i, j, n, e) => tween(i, j, n, e), tweenDlg: () => tweenDlg(), trace: o => traceImage(flatten(), o), redraw: () => { keep(); draw(); } });
   Object.defineProperty(ctx.art, 'state', { configurable: true, get: () => A }); Object.defineProperty(ctx.art, 'raster', { configurable: true, get: () => flatten() });
 
   /* ---------- shared library: every frame and layer can be reused in the other studios ---------- */
@@ -924,6 +940,6 @@ export function initArt(ctx) {
       } });
   }
   if (ctx.addCommand) [['art:brush', 'Brush', 'B', () => setTool('brush')], ['art:eraser', 'Eraser', 'E', () => setTool('eraser')], ['art:text', 'Text (Vector)', 'T', () => { mode = 'vector'; setTool('text'); }], ['art:select', 'Move or select', 'V', () => setTool(mode === 'paint' ? 'pmove' : 'move')], ['art:fill', 'Paint bucket or gradient', 'G', () => setTool('fill')], ['art:size', 'Brush smaller or larger', '[ ]', () => {}],
-    ['art:new-layer', 'New layer', 'Ctrl+Shift+N', () => addLayer()], ['art:merge', 'Merge layer down', 'Ctrl+Shift+E', () => mergeDown()], ['art:add-frame', 'Add a frame', '', () => addFrame(false)], ['art:fit', 'Fit the page', 'Ctrl+0', () => { zoom = 1; panX = panY = 0; applyView(); }], ['art:hide-ui', 'Hide or show the interface', 'Tab', () => toggleBare()]]
+    ['art:new-layer', 'New layer', 'Ctrl+Shift+N', () => addLayer()], ['art:merge', 'Merge layer down', 'Ctrl+Shift+E', () => mergeDown()], ['art:add-frame', 'Add a frame', '', () => addFrame(false)], ['art:tween', 'Shape tween: in-between frames', '', () => tweenDlg()], ['art:fit', 'Fit the page', 'Ctrl+0', () => { zoom = 1; panX = panY = 0; applyView(); }], ['art:hide-ui', 'Hide or show the interface', 'Tab', () => toggleBare()]]
     .forEach(([id, label, keys, run]) => ctx.addCommand({ id, label, studio: 'art', keys, run: () => { if (!open) ctx.goStudio('art'); run(); } }));
 }
