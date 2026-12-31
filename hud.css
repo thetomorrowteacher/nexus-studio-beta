@@ -1434,3 +1434,17 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 @media (max-width:1280px){.cal{grid-template-columns:1fr}}
 .cal-ev{display:block;width:100%}
 .cal-era{min-width:48px}
+/* 3D land and journey trail (terrain3d.js) */
+.t3{position:fixed;inset:0;z-index:900;display:flex;flex-direction:column;background:var(--s0,var(--bg))}
+.t3-bar{display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap;padding:var(--sp2) var(--sp3);border-bottom:1px solid var(--line);background:var(--s1)}
+.t3-bar b{font-family:var(--g-title,inherit);font-size:var(--t-lg,18px)}
+.t3-f{display:flex;align-items:center;gap:6px;font-size:var(--t-sm)}
+.t3-f input[type=range]{width:110px}
+.t3-cv{display:block;flex:1;min-height:0;outline:none}
+.t3-cv:focus-visible{box-shadow:inset 0 0 0 3px var(--focus,var(--ac))}
+.t3-card{position:absolute;left:var(--sp4);bottom:var(--sp4);max-width:min(420px,calc(100% - 2 * var(--sp4)));padding:var(--sp3) var(--sp4);border-radius:var(--r3);background:color-mix(in srgb,var(--s1) 92%,transparent);border:1px solid var(--line);box-shadow:var(--shadow-lg,0 10px 30px rgba(0,0,0,.35));backdrop-filter:blur(8px)}
+.t3-card h3{margin:2px 0 6px;font-family:var(--g-title,inherit)}
+.t3-card small{color:var(--dim);text-transform:uppercase;letter-spacing:.08em;font-size:10px}
+.t3-card p{margin:0 0 var(--sp2);font-size:var(--t-sm);line-height:1.45}
+@media (prefers-reduced-motion:no-preference){.t3-card:not([hidden]){animation:t3in .35s ease}}
+@keyframes t3in{from{opacity:0;transform:translateY(10px)}}
