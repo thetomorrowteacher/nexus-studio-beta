@@ -248,6 +248,7 @@ export function initWritingRoom(ctx) {
     if (ctx.screenplay) rows.push({ label: 'Screenplay…', hint: 'numbers, revisions, Fountain, PDF', run: () => { if (studio !== 'script') ctx.goStudio('script'); ctx.screenplay.open(); } });
     rows.push({ label: 'Format shifter…', hint: 'prose, script, comic', run: () => shifter(studio === 'story' ? 'story' : undefined) }, { label: 'Breakdown and call sheet…', hint: '@Prop @Costume @VFX', run: breakdownDlg }, { label: 'Continuity check…', hint: 'suggestions only', run: continuity }, { label: 'Recorded table read…', hint: 'uploaded clips', run: tableRead });
     if (ctx.book3d) rows.push('-', { label: '3D book…', hint: 'turn your cover, special edition, PNG', run: () => ctx.book3d.open() });
+    if (ctx.reader) rows.push({ label: 'Reader effects…', hint: 'soundtrack and text effects per chapter', run: () => ctx.reader.open() });
     if (ctx.genre) rows.push('-', { label: 'Genre workspace…', hint: ctx.genre.get() ? (ctx.genre.list().find(g => g.id === ctx.genre.get().id) || {}).name : 'paper, backdrop, title font', run: () => ctx.genre.open() });
     if (ctx.compile) rows.push('-', { label: 'Book, cover, cards and comic…', hint: 'PDF, EPUB, wiki', run: () => ctx.compile.open() });
     if (ctx.link) rows.push('-', { label: 'Copy link to here', run: () => ctx.link.copyHere() });

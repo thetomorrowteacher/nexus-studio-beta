@@ -102,7 +102,7 @@ export function initHome(ctx) {
     const learn = h('aside', { class: 'hp-learn', 'aria-label': 'Lessons' }, h('h2', null, 'Your lesson path'), h('p', { class: 'hp-sub' }, done.size + ' of ' + LESSONS.length + ' done. Each lesson reads its steps aloud.'),
       h('ol', { class: 'hp-steps' }, les.map(l => { const i = LESSONS.indexOf(l), d = done.has(l.id), now = next && l.id === next.id;
         return h('li', { class: d ? 'done' : now ? 'now' : '' }, h('button', { onclick: () => { close(); ctx.goStudio('world'); ctx.startLesson(l.id); } }, h('i', { 'aria-hidden': 'true' }, d ? icon('check') : String(i + 1)), h('span', null, h('b', null, l.title), h('small', null, d ? 'Done · do it again' : l.mins + ' min · ' + l.about)))); })));
-    root.replaceChildren(bar, h('div', { class: 'hp-main' }, h('div', { class: 'hp-col' }, resume, start), learn),
+    root.replaceChildren(bar, h('div', { class: 'hp-main' }, h('div', { class: 'hp-col' }, resume, ctx.worlds && ctx.project && (ctx.project.lore || (ctx.project.worlds || []).length) ? ctx.worlds.homeSection(close) : null, start), learn),
       h('div', { class: 'tt-prototype hp-credit', 'aria-hidden': 'true' }));
   }
   ctx.homePage = () => { if (ctx.playing) ctx.stopPlay(); ctx.closeModal(); clearTimeout(timer); keep().then(refresh).then(() => { open = true; root.hidden = false; draw(); ctx.hud && ctx.hud.refreshTools && ctx.hud.refreshTools(); }); open = false; };

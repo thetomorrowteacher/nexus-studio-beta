@@ -14,7 +14,7 @@ export const TYPES = {
   lore: { name: 'Lore', many: 'Lore', hue: '#2bb673', fields: [['rule', 'The rule or fact'], ['why', 'Why it matters']] },
   chapter: { name: 'Chapter', many: 'Chapters', hue: '#8a93a8', fields: [['goal', 'What must happen'], ['pov', 'Whose eyes we see through'], ['status', 'Status (idea, draft, done)']] },
 };
-const VIEWS = [['write', 'Write'], ['board', 'Corkboard'], ['map', 'Link map'], ['time', 'Timeline'], ['book', 'Manuscript'], ['rel', 'Relationships'], ['track', 'Trackers'], ['atlas', 'Map'], ['beats', 'Beat board']];   // the last four are drawn by bible.js
+const VIEWS = [['write', 'Write'], ['board', 'Corkboard'], ['map', 'Link map'], ['time', 'Timeline'], ['book', 'Manuscript'], ['rel', 'Relationships'], ['track', 'Trackers'], ['atlas', 'Map'], ['beats', 'Beat board'], ['mission', 'Mission']];   // the last four are drawn by bible.js
 const words = s => (String(s || '').match(/\S+/g) || []).length;
 
 export function initStory(ctx) {
@@ -59,7 +59,7 @@ export function initStory(ctx) {
     const hit = e => !locked(e) && (!q || (ctx.loreKit ? ctx.loreKit.searchText(e) : (e.name + ' ' + e.body + ' ' + Object.values(e.fields || {}).join(' ')).toLowerCase()).includes(q));
     const item = e => h('button', { class: 'sy-item' + (e.id === cur ? ' on' : ''), 'aria-current': e.id === cur ? 'true' : null, onclick: () => { cur = e.id; view = 'write'; draw(); } }, e.name || 'Untitled');
     const items = list => { if (!ctx.loreKit) return list.map(item); const g = ctx.loreKit.group(list); return g.loose.map(item).concat(g.folders.map(([f, es]) => h('details', { class: 'lk-drawer', open: q || es.some(x => x.id === cur) ? true : null }, h('summary', null, h('span', { class: 'lk-handle', 'aria-hidden': 'true' }), f, h('small', null, es.length)), es.map(item)))); };
-    return h('aside', { class: 'sy-binder nx-side nx-panel' }, h('input', { type: 'search', placeholder: 'Search the story…', 'aria-label': 'Search the story', value: q, oninput: e => { q = e.target.value.trim().toLowerCase(); const old = body.querySelector('.sy-binder'); const n = binder(); old.replaceWith(n); n.querySelector('input').focus(); } }),
+    return h('aside', { class: 'sy-binder nx-side nx-panel' }, ctx.worlds ? ctx.worlds.chip() : null, h('input', { type: 'search', placeholder: 'Search the story…', 'aria-label': 'Search the story', value: q, oninput: e => { q = e.target.value.trim().toLowerCase(); const old = body.querySelector('.sy-binder'); const n = binder(); old.replaceWith(n); n.querySelector('input[type=search]').focus(); } }),
       Object.entries(TYPES).map(([k, t]) => { const list = L.entries.filter(e => e.type === k && hit(e)); return h('section', null, h('div', { class: 'sy-group' }, h('b', { style: 'border-left:4px solid ' + t.hue }, t.many + ' (' + list.length + ')'), h('button', { title: 'New ' + t.name.toLowerCase(), 'aria-label': 'New ' + t.name.toLowerCase(), onclick: ev => { if (ctx.loreKit) { ctx.loreKit.newEntry(ev.currentTarget, k, L, (t2, n2, x2) => { const e2 = add(t2, n2, x2); view = 'write'; draw(); return e2; }); return; } add(k); view = 'write'; draw(); } }, '+')),
         items(list)); }),
       ctx.loreKit ? h('button', { class: 'lk-bpbtn', title: 'Make your own kinds of entry, with their own questions and game stats', onclick: () => ctx.loreKit.typesDlg(L, () => { save(); draw(); }) }, '+ Entry blueprint') : null);
@@ -132,7 +132,7 @@ export function initStory(ctx) {
   }
   const TYPE_HUE = t => (TYPES[t] || TYPES.lore).hue;
   const bibleApi = { L: () => L, save: () => save(), draw: () => draw(), go: id => { if (E(id)) { cur = id; view = 'write'; draw(); } }, btn, hue: TYPE_HUE };
-  function draw() { if (!open) return; bar(); const extra = ctx.bible && ['rel', 'track', 'atlas', 'beats'].includes(view) ? ctx.bible.view(view, bibleApi) : null; if (!extra && ['rel', 'track', 'atlas', 'beats'].includes(view)) view = 'write';
+  function draw() { if (!open) return; bar(); const extra = ctx.bible && ['rel', 'track', 'atlas', 'beats'].includes(view) ? ctx.bible.view(view, bibleApi) : view === 'mission' && ctx.mission ? ctx.mission.view(bibleApi) : null; if (view === 'mission' && !extra) view = 'write'; if (!extra && ['rel', 'track', 'atlas', 'beats'].includes(view)) view = 'write';
     const mainEl = extra || (view === 'board' ? boardView() : view === 'map' ? mapView() : view === 'time' ? timeView() : view === 'book' ? bookView() : writeView()); mainEl.classList.add('nx-stage'); mainEl.setAttribute('data-hud', ''); body.replaceChildren(binder(), mainEl); }
 
   /* ---------- AI and other studios add to the world through these (ai.js owns the prompts; the buttons carry data-ai) ---------- */
