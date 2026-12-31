@@ -42,7 +42,7 @@ export function initMenus(ctx) {
   // File gains the cloud items, so everything about a project lives in one place
   const fp = $('file-pop');
   const fitem = (label, fn) => h('button', { role: 'menuitem', onclick: fn }, h('span', null, label));
-  fp.append(h('hr', { class: 'menu-sep' }), fitem('Share…', () => $('btn-share').click()), fitem('Multiplayer and cloud save…', () => ctx.collab && ctx.collab.open()), fitem('Present full screen', () => ctx.present(true)));
+  fp.append(h('hr', { class: 'menu-sep' }), fitem('Scan a page…', () => ctx.scanner && ctx.scanner.open()), fitem('Trace a picture to vector…', () => ctx.vectorize && ctx.vectorize.open()), h('hr', { class: 'menu-sep' }), fitem('Share…', () => $('btn-share').click()), fitem('Multiplayer and cloud save…', () => ctx.collab && ctx.collab.open()), fitem('Present full screen', () => ctx.present(true)));
   $('btn-new').after(fitem('New 2D game', async () => { if (await sure()) ctx.start2d(); }), fitem('Open a story world…', () => ctx.home('stories')));
   const sure = async () => !ctx.things().length || ctx.confirm('Your current world will be cleared. Save it first if you want to keep it.', { title: 'Start a new 2D game?', ok: 'Start new game', danger: true });
 

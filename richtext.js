@@ -118,7 +118,7 @@ function divHtml(kind, arg, inner, o) { if (!DIVS[kind]) kind = 'note';
   const st = kind === 'cols' ? ' style="column-count:' + Math.max(1, Math.min(3, +arg || 2)) + '"' : '';
   return '<div class="rt-div rt-' + kind + '" data-kind="' + kind + '"' + (arg ? ' data-arg="' + X(arg) + '"' : '') + (title ? ' data-title="' + X(title) + '"' : '') + st + '>' + (inner || '<p>' + br(o) + '</p>') + '</div>'; }
 function figHtml(cap, src, pos, o) { pos = /^(left|right|center)$/.test(pos) ? pos : 'center'; const url = o.xhtml ? '' : resolveSrc(src, o);
-  return '<figure class="rt-fig rt-' + pos + '" data-src="' + X(src) + '" data-pos="' + pos + '"' + (o.edit ? ' contenteditable="false"' : '') + '>' + (url ? '<img src="' + X(url) + '" alt="' + X(unesc(cap)) + '">' : o.edit ? '<span class="rt-missing">Picture not found</span>' : '') + (cap ? '<figcaption>' + inl(cap, o) + '</figcaption>' : '') + '</figure>'; }
+  return '<figure class="rt-fig rt-' + pos + '" data-src="' + X(src) + '" data-pos="' + pos + '"' + (o.edit ? ' contenteditable="false"' : '') + '>' + (url ? '<img src="' + X(url) + '" alt="' + X(unesc(cap)) + '">' : o.edit ? '<span class="rt-missing">' + (/^lib:/.test(src) ? 'Loading picture…' : 'Picture not found') + '</span>' : '') + (cap ? '<figcaption>' + inl(cap, o) + '</figcaption>' : '') + '</figure>'; }
 function resolveSrc(src, o) { if (/^lib:/.test(src)) return o.lib ? o.lib(src.slice(4)) || '' : ''; if (/^data:image\//.test(src) || /^https:\/\//.test(src)) return src; return ''; }
 function blocks(L, o, st, inDialogue) {
   let out = '', i = 0, ial = null; const take = () => { const a = ial; ial = null; return a || {}; };
@@ -329,7 +329,12 @@ export function initRichText(ctx) {
   const entries = () => (lore().entries || []).filter(e => e && e.name);
   const byName = n => entries().find(e => String(e.name).trim().toLowerCase() === String(n).trim().toLowerCase());
   const openEntry = n => { const e = byName(n); if (e && ctx.openStory) { ctx.openStory(e.id); return true; } ctx.toast && ctx.toast('There is no entry called "' + n + '" yet.'); return false; };
-  const libUrl = id => { try { const it = ctx.library && ctx.library.find(id); return it ? (ctx.library.toDataURL ? ctx.library.toDataURL(it, 900) : it.src || it.data || '') : ''; } catch { return ''; } };
+  // pictures from the library load asynchronously: the first paint shows a placeholder, then every figure for that id fills in
+  const libCache = new Map(), libWait = new Set();
+  const libUrl = id => { if (libCache.has(id)) return libCache.get(id); try { const it = ctx.library && ctx.library.find(id); if (!it) return '';
+      if (!libWait.has(id) && ctx.library.toDataURL) { libWait.add(id); Promise.resolve(ctx.library.toDataURL(it, 900)).then(u => { libWait.delete(id); if (!u) return; libCache.set(id, u);
+        document.querySelectorAll('figure.rt-fig').forEach(f => { if (f.dataset.src !== 'lib:' + id) return; const cap = f.querySelector('figcaption'); let im = f.querySelector('img'); if (!im) { im = document.createElement('img'); im.alt = cap ? cap.textContent : ''; f.querySelector('.rt-missing')?.remove(); f.prepend(im); } im.src = u; }); }, () => libWait.delete(id)); }
+      return ''; } catch { return ''; } };
   const STUDIOS = [['world', '3D & Games'], ['art', 'Art'], ['design', 'Design'], ['video', 'Video'], ['sound', 'Sound'], ['story', 'Story & World'], ['arcade', 'Arcade']];
   function allTags() { const m = new Map(); sources.forEach(src => src.list().forEach(it => { (String(it.text).match(TAG_RX) || []).forEach(t => { const k = t.slice(1).toLowerCase(); const v = m.get(k) || { tag: t.slice(1), places: [] }; if (!v.places.includes(it)) v.places.push({ ...it, src: src.label }); m.set(k, v); }); })); return [...m.values()].sort((a, b) => b.places.length - a.places.length || a.tag.localeCompare(b.tag)); }
   const live = new Set(); const refreshAll = () => live.forEach(api => { if (!api.el.isConnected) { live.delete(api); return; } if (api.source) { const v = api.source(); if (v !== api.value) api.value = v; } });
@@ -653,6 +658,6 @@ export function initRichText(ctx) {
       onInput: v => { ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); opts.onInput && opts.onInput(v); }, onChange: v => { ta.dispatchEvent(new Event('change', { bubbles: true })); opts.onChange && opts.onChange(v); } });
     ta.rich = api; ta.hidden = true; ta.setAttribute('aria-hidden', 'true'); ta.tabIndex = -1; if (ta.parentNode) { ta.parentNode.insertBefore(host, ta); } host.append(ta, api.el); return host; }
 
-  ctx.rich = { createEditor, attach, refreshAll, toHtml, fromDom, fromHtml, plain, words, toDocx, toMarkdown, splitTabs, joinTabs, allTags, renameTag, tagsPanel, sources, libUrl,
+  ctx.rich = { createEditor, attach, refreshAll, toHtml: (md, o = {}) => toHtml(md, o.lib || o.xhtml ? o : { ...o, lib: libUrl }), fromDom, fromHtml, plain, words, toDocx, toMarkdown, splitTabs, joinTabs, allTags, renameTag, tagsPanel, sources, libUrl,
     on: () => LS.get('off', false) !== true };
 }

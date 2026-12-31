@@ -550,6 +550,7 @@ export function initArt(ctx) {
 
   /* ---------- trace ---------- */
   function traceDialog() {
+    if (ctx.vectorize) return ctx.vectorize.open({ source: flatten(), name: 'Art frame ' + (A.cur + 1), from: 'art' });
     const o = { colours: 4, detail: 6, smooth: 5 }; let res = null; const info = h('p', { class: 'hint' }, ''), PW = W >= H * 480 / 360 ? 480 : Math.round(360 * W / H), PH = Math.round(PW * H / W), pv = h('canvas', { width: PW, height: PH, class: 'ar-pv' }), pg = pv.getContext('2d');
     const run = () => { res = traceImage(flatten(), o); pg.fillStyle = '#fff'; pg.fillRect(0, 0, PW, PH); pg.save(); pg.scale(PW / W, PH / H); shapes(pg, res.shapes); pg.restore(); info.textContent = res.shapes.length ? `${res.shapes.length} shapes, ${res.nodes} points, ${res.colours} colours` : 'Nothing to trace yet. Paint something on this frame first.'; };
     const row = (label, key, min, max, tip2) => h('label', { class: 'vd-row', title: tip2 }, h('span', null, label), h('input', { type: 'range', min, max, value: o[key], oninput: e => { o[key] = +e.target.value; e.target.nextSibling.textContent = o[key]; }, onchange: run }), h('em', null, String(o[key])));
@@ -827,7 +828,8 @@ export function initArt(ctx) {
   window.addEventListener('keydown', e => { if (!open || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable || (e.target.closest && e.target.closest('[role="slider"]')) || document.querySelector('.nx-ask,.nx-scrim')) return; const k = (e.key || '').toLowerCase(), mod = e.ctrlKey || e.metaKey;
     // keys that belong to the whole studio pass straight through: Copilot (Ctrl/Cmd+K), save, export, the shortcuts list (?) and the asset tray (Shift+A)
     if ((mod && (k === 'k' || k === 's' || (k === 'e' && !e.shiftKey))) || e.key === '?' || (!mod && !e.altKey && e.shiftKey && k === 'a')) return;
-    e.stopImmediatePropagation(); if (document.getElementById('modal') && !document.getElementById('modal').hidden) return;
+    if (document.getElementById('modal') && !document.getElementById('modal').hidden) return;   // a dialog is open: its own keys (Esc closes it) win
+    e.stopImmediatePropagation();
     if (e.key === 'Tab' && !mod) { e.preventDefault(); return toggleBare(); }
     if (e.key === 'Enter' && plz) { e.preventDefault(); return closePlz(); } if (e.key === 'Enter' && cropR && tool === 'crop') { e.preventDefault(); return applyCrop(); }
     if (e.key === 'Escape') { if (fly) { closeFly(); return; } if (plz) { plz = null; return draw(); } if (cropR) { cropR = null; draw(); return bar(); } if (msel) return deselect(); }
@@ -850,7 +852,15 @@ export function initArt(ctx) {
   stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
   stage.addEventListener('drop', async e => { stage.classList.remove('drop'); const fs = [...(e.dataTransfer || {}).files || []].filter(f => /^image\//.test(f.type)); if (!fs.length) return; e.preventDefault(); e.stopPropagation(); for (const f of fs) await placeImage(f); });
   ctx.closeArt = () => { if (document.querySelector(".pg-dlg") && ctx.closeModal) ctx.closeModal(); if (playing) { clearInterval(playing); playing = 0; } if (A) keepNow(); open = false; root.hidden = true; };
-  ctx.art = Object.assign(ctx.art || {}, { tween: (i, j, n, e) => tween(i, j, n, e), tweenDlg: () => tweenDlg(), trace: o => traceImage(flatten(), o), redraw: () => { keep(); draw(); } });
+  ctx.art = Object.assign(ctx.art || {}, { tween: (i, j, n, e) => tween(i, j, n, e), tweenDlg: () => tweenDlg(), trace: o => traceImage(flatten(), o), redraw: () => { keep(); draw(); },
+    size: () => [W, H], isOpen: () => open,
+    // traced shapes (Art's own { t: 'path', subs: [[x, y, …]] } form) onto the current frame; replace clears the painting first
+    // pictures (a scanned sketchbook) become new frames at the end, each fitted to the canvas
+    addFrames: list => { const go = () => { if (!A || !list.length) return 0; snapFrames(); const made = list.map(c => { const t = document.createElement('canvas'); t.width = W; t.height = H; const g = t.getContext('2d'), k = Math.min(W / c.width, H / c.height); g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); g.drawImage(c, (W - c.width * k) / 2, (H - c.height * k) / 2, c.width * k, c.height * k); return { id: uid(), png: t.toDataURL('image/png'), shapes: [], layers: null, al: 0 }; });
+        const at = A.frames.length; A.frames.push(...made); show(at); ctx.project.art = A; bus.emit('changed'); bar(); return made.length; };
+      if (open && A) return go(); ctx.goStudio('art'); setTimeout(go, 80); return list.length; },
+    addTraced: (list, o = {}) => { const go = () => { if (!A) return false; if (o.replace) { snapAll(); layers.forEach(l => { l.g.clearRect(0, 0, W, H); l.dirty = true; }); } else snap(); F().shapes.push(...list.map(sh => ({ ...sh, id: uid() }))); mode = 'vector'; tool = 'move'; keep(); draw(); bar(); return true; };
+      if (open && A) return go(); ctx.goStudio('art'); setTimeout(go, 80); return true; } });
   Object.defineProperty(ctx.art, 'state', { configurable: true, get: () => A }); Object.defineProperty(ctx.art, 'raster', { configurable: true, get: () => flatten() });
 
   /* ---------- shared library: every frame and layer can be reused in the other studios ---------- */

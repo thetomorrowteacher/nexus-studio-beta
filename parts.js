@@ -91,11 +91,11 @@ export function initParts(ctx) {
   const serBase = ctx.serializeObject, createBase = ctx.createFromData;
   ctx.serializeObject = o => { const d = serBase(o); if (o.userData.part) d.part = JSON.parse(JSON.stringify(o.userData.part)); return d; };
   ctx.createFromData = d => { if (!d.part || !PARTS[d.part.type]) return createBase(d); const o = makeMesh(d.part.type, d.part.params || {}, ctx); if (!o) return createBase(d); o.userData.nid = d.nid || ctx.uid(); if (d.name) o.name = d.name; if (d.pos) o.position.fromArray(d.pos); ctx.finishAdd(o, { silent: true }); ctx.applyObjectData(o, d); return o; };
-  ctx.parts = { open: o => partForge(ctx, o && o.userData && o.userData.part ? o : null), PARTS };
+  ctx.parts = { open: (o, opt) => partForge(ctx, o && o.userData && o.userData.part ? o : null, opt), PARTS };
 }
 
-export function partForge(ctx, target) {
-  let type = target ? target.userData.part.type : 'gear', raw = target ? { ...target.userData.part.params } : {}, cur = null, yaw = .7, pitch = .9, zoom = 1, timer = 0;
+export function partForge(ctx, target, opt = {}) {
+  let type = target ? target.userData.part.type : (opt && PARTS[opt.type] ? opt.type : 'gear'), raw = target ? { ...target.userData.part.params } : {}, cur = null, yaw = .7, pitch = .9, zoom = 1, timer = 0;
   const W = 520, H = 360, cv = h('canvas', { class: 'pf-cv', width: W, height: H, tabindex: 0, 'aria-label': 'Part preview. Drag or use the arrow keys to turn it, scroll to zoom.' });
   let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch (e) { renderer = null; }
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, W / H, 1, 5000), mesh = new THREE.Mesh(new THREE.BufferGeometry(), partMat()), grid = new THREE.GridHelper(220, 22, 0x2f4a6a, 0x1c2c40);
