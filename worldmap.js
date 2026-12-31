@@ -161,5 +161,10 @@ export function initWorldMap(ctx) {
     setTimeout(paint, 0);
     return { el: h('div', { class: 'wm' }, toolRow, wrap, eraBar), list, paint }; }
 
-  ctx.worldMap = { LAYERS, PIN_ICONS, PATTERNS, view, wiki: (id, api) => { const L = ctx.project && ctx.project.lore; if (L) wikiPage(L, id, api); }, draw: { ground, region, stamp, curvedLabel, pinsRoutes }, SWATCHES, STAMPS };
+  // A still picture of the whole map (every layer shown), for the Atlas page.
+  async function snapshot(W = 1200, H = 768) { const L = ctx.project && ctx.project.lore; if (!L || !L.map) return null; const m = M(L); if (!m.regions.length && !m.stamps.length && !L._mapImg && !(L.pins || []).length) return null;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), f = ctx.genre && ctx.genre.suggest && ctx.genre.suggest() ? ctx.genre.suggest().font : '"Cinzel", Georgia, serif';
+    const bg = L._mapImg ? await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = L._mapImg; }) : null;
+    if (bg) g.drawImage(bg, 0, 0, W, H); else ground(g, W, H, m.style); m.regions.forEach(r => region(g, r, W, H, m.style)); m.stamps.forEach(s => stamp(g, s, W, H, m.style)); m.regions.forEach(r => curvedLabel(g, r, W, H, m.style, f)); pinsRoutes(g, L, W, H, m.style); return cv; }
+  ctx.worldMap = { snapshot, LAYERS, PIN_ICONS, PATTERNS, view, wiki: (id, api) => { const L = ctx.project && ctx.project.lore; if (L) wikiPage(L, id, api); }, draw: { ground, region, stamp, curvedLabel, pinsRoutes }, SWATCHES, STAMPS };
 }
