@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { ASSETS, CATEGORIES, MATERIAL_PRESETS, procTexture } from './assets.js';
 import { initBlocks } from './blocks.js';
+import { openLab, applyGraph } from './matnodes.js';
 import { icon } from './chrome.js';
 import { initHud } from './hud.js';
 
@@ -80,7 +81,7 @@ export function buildUI(ctx) {
   };
   const snap = m => ({ c: m.color?.getHex(), e: m.emissive?.getHex(), ei: m.emissiveIntensity, m: m.metalness, r: m.roughness, o: m.opacity, tr: m.transparent, w: m.wireframe, s: m.side, map: m.map, meta: JSON.stringify(m.userData || {}) });
   const restore = (m, s) => { if (s.c !== undefined && m.color) m.color.setHex(s.c); if (s.e !== undefined && m.emissive) m.emissive.setHex(s.e); if (s.ei !== undefined) m.emissiveIntensity = s.ei; if (s.m !== undefined) m.metalness = s.m; if (s.r !== undefined) m.roughness = s.r;
-    m.opacity = s.o; m.transparent = s.tr; m.wireframe = s.w; m.side = s.s; m.map = s.map; m.userData = JSON.parse(s.meta); m.needsUpdate = true; };
+    m.opacity = s.o; m.transparent = s.tr; m.wireframe = s.w; m.side = s.s; m.map = s.map; m.userData = JSON.parse(s.meta); if (m.userData.mg || m._mgMaps) applyGraph(m); m.needsUpdate = true; };
   const sameSnap = (a, b) => JSON.stringify(a, (k, v) => k === 'map' ? !!v : v) === JSON.stringify(b, (k, v) => k === 'map' ? !!v : v) && a.map === b.map;
   function commitMats(o, mats, before, label) {
     const after = mats.map(snap); if (before.every((b, i) => sameSnap(b, after[i]))) return;
@@ -220,7 +221,8 @@ export function buildUI(ctx) {
       new THREE.TextureLoader().load(url, t => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; const b = tm.map(snap); tm.forEach(m => { m.map = t; m.userData = { ...m.userData, preset: 'custom texture' }; delete m.userData.proc; m.needsUpdate = true; }); commitMats(o, tm, b); renderInspector(); }); } });
     body.push(h('div', { class: 'btns' }, h('button', { onclick: () => file.click() }, 'Texture…'), file,
       h('button', { onclick: () => { const b = tm.map(snap); tm.forEach(m => { m.map = null; if (m.userData) delete m.userData.proc; m.needsUpdate = true; }); commitMats(o, tm, b); } }, 'Clear texture'),
-      h('button', { onclick: () => ctx.gotoTab('left', 'materials') }, '✦ Presets')));
+      h('button', { onclick: () => ctx.gotoTab('left', 'materials') }, '✦ Presets'),
+      h('button', { title: 'Grow your own textures by wiring pattern nodes together', onclick: () => { stdify(o); const b = tm.map(snap); openLab(ctx, { mats: tm, onChange: () => bus.emit('mats', o), onDone: () => { commitMats(o, tm, b); renderInspector(); } }); } }, (first.userData && first.userData.mg ? '⬡ Material Lab ✓' : '⬡ Material Lab…'))));
     return sec('Material', body);
   }
   ['select', 'prop', 'mats', 'added'].forEach(e => bus.on(e, () => renderInspector()));

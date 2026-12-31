@@ -1542,3 +1542,28 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 .ab-kname{flex:1;text-align:left}
 .ab-make{display:flex;flex-direction:column;gap:6px}
 @media (max-width:900px){.ab-grid{grid-template-columns:1fr}}
+/* Material Lab (matnodes.js) */
+.ml-dlg{width:min(1120px,92vw);max-width:none}
+.ml-bar{display:flex;gap:var(--sp2);margin:var(--sp2) 0}
+.ml-board{position:relative;height:min(440px,52vh);overflow:auto;border:1px solid var(--line);border-radius:var(--r2);background:radial-gradient(circle,color-mix(in srgb,var(--line) 70%,transparent) 1px,transparent 1.5px) 0 0/22px 22px,var(--s2)}
+.ml-board:focus-visible{outline:3px solid var(--focus,var(--ac));outline-offset:2px}
+.ml-wires{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.ml-wires path{fill:none;stroke:var(--ac);stroke-width:2.5;opacity:.85}
+.ml-wires path.live{stroke-dasharray:6 4}
+.ml-nodes{position:relative;width:1100px;height:620px}
+.ml-node{position:absolute;width:190px;border:1px solid var(--line);border-radius:var(--r2);background:var(--s1);box-shadow:0 6px 18px color-mix(in srgb,var(--bg) 60%,transparent);font-size:var(--t-xs)}
+.ml-node.out{border-color:var(--ac);width:170px}
+.ml-head{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px 6px 4px 10px;font-weight:700;cursor:grab;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--ac) 12%,transparent);border-radius:var(--r2) var(--r2) 0 0;touch-action:none}
+.ml-del{min-width:24px;min-height:24px;padding:0}
+.ml-body{display:flex;align-items:center;gap:6px;padding:6px}
+.ml-ins{display:flex;flex-direction:column;gap:4px;flex:1}
+.ml-in{display:flex;align-items:center;gap:4px}
+.ml-port{width:16px;height:16px;min-width:16px;min-height:16px;padding:0;border-radius:50%;border:2px solid var(--ac);background:var(--s2);cursor:crosshair}
+.ml-port.in{margin-left:-14px}
+.ml-port.out{margin-right:-14px}
+.ml-port:focus-visible{outline:3px solid var(--focus,var(--ac));outline-offset:2px}
+.ml-th{width:64px;height:64px;border-radius:4px;border:1px solid var(--line)}
+.ml-ps{display:flex;flex-direction:column;gap:2px;padding:0 8px 8px}
+.ml-f{display:grid;grid-template-columns:62px 1fr 30px;align-items:center;gap:4px}
+.ml-f input[type=range]{width:100%}
+.ml-f output{color:var(--dim);text-align:right}
