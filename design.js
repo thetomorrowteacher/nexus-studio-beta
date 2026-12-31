@@ -1,6 +1,7 @@
 // Nexus Studio — Design Studio. Page layout for posters, social posts, slides and cards: text, shapes and pictures on pages,
 // with templates, a brand kit, alignment and layer order. Everything is drawn on a canvas, so what you see is what exports.
 import { cutDialog } from './cutfile.js';
+import { draftingTable } from './drafting.js';
 import { h } from './ui.js';
 import { askConfirm, askPrompt, toolTail, popMenu } from './commands.js';
 import { initProto } from './proto.js';
@@ -299,7 +300,7 @@ export function initDesign(ctx) {
   function drawSide() { const k = kit(), W = D.w, H = D.h;
     side.replaceChildren(h('h4', null, 'Add'), h('div', { class: 'vd-add' },
       btn('Heading', () => addItem(T('Heading', W * .1, H * .1, W * .8, Math.round(W * .11), { font: (ctx.vars && ctx.vars.fontKey('head')) || 'display', color: k[4] === P().bg ? k[0] : k[4] })), 'Big title text', 'primary'), btn('Text', () => addItem(T('Write something here.', W * .1, H * .4, W * .8, Math.round(W * .04), { font: (ctx.vars && ctx.vars.fontKey('body')) || 'clean', weight: 500, align: 'left', lh: 1.35, color: k[4] === P().bg ? k[0] : k[4] })), 'Smaller body text'),
-      btn('Rectangle', () => addItem(S('rect', W * .3, H * .35, W * .4, W * .25, k[1]))), btn('Circle', () => addItem(S('ellipse', W * .35, H * .35, W * .3, W * .3, k[2]))), btn('Line', () => addItem(S('line', W * .2, H * .5, W * .6, 20, k[1], { sw: Math.round(W * .008) }))), btn('Pen', () => setPen(true), 'Draw your own shape: click for corners, drag for curves (P)'),
+      btn('Rectangle', () => addItem(S('rect', W * .3, H * .35, W * .4, W * .25, k[1]))), btn('Circle', () => addItem(S('ellipse', W * .35, H * .35, W * .3, W * .3, k[2]))), btn('Line', () => addItem(S('line', W * .2, H * .5, W * .6, 20, k[1], { sw: Math.round(W * .008) }))), btn('Drafting', () => draftingTable(ctx), 'Exact technical drawing in millimetres, with DXF files'), btn('Pen', () => setPen(true), 'Draw your own shape: click for corners, drag for curves (P)'),
       btn('Picture from file', () => { swapFor = null; fileIn.click(); }, 'A photo or picture from this device'),
       btn('Chart', () => addItem({ id: uid(), t: 'chart', kind: 'column', x: W * .1, y: H * .3, w: W * .8, h: W * .5, title: 'Votes for our mascot', data: { labels: ['Owl', 'Fox', 'Robot', 'Whale'], series: [{ name: 'Votes', values: [12, 7, 15, 9] }] }, colors: k.slice(0, 5), ink: k[4] === P().bg ? k[0] : k[4], font: 'clean' }), 'Columns, bars, line, area, pie or donut, from numbers you type or paste'),
       btn('Table', () => addItem({ id: uid(), t: 'table', x: W * .1, y: H * .3, w: W * .8, h: W * .36, rows: [['Team', 'Ideas', 'Prototypes'], ['Gentech', '14', '3'], ['Innov8', '11', '4'], ['Massive Dynamic', '9', '2']], header: true, band: true, head: k[1], headInk: '#ffffff', ink: '#111111', fill: '#ffffff', font: 'clean' }), 'Rows and columns of words or numbers; paste from a spreadsheet'),
@@ -473,7 +474,7 @@ export function initDesign(ctx) {
   if (!document.getElementById('nx-dz-style')) document.head.append(h('style', { id: 'nx-dz-style', textContent: CSS }));
   ctx.openDesign = () => { if (ctx.playing) ctx.stopPlay(); open = true; root.hidden = false; load(); draw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => open && render()); };
   ctx.closeDesign = () => { if (pen) setPen(false); if (proto) proto.stop(); open = false; root.hidden = true; };
-  ctx.design = { cutFile: () => cutFile(), get state() { return D; }, get sel() { return sel; }, get page() { return pg; }, select: id => { sel = id; draw(); }, pageCanvas: i => { ensure(); return pageCanvas(i); }, addItem: it => { ensure(); return addItem(it); }, commit,
+  ctx.design = { cutFile: () => cutFile(), drafting: () => draftingTable(ctx), pathItem: (subs, o) => pathItem(subs, o), get state() { return D; }, get sel() { return sel; }, get page() { return pg; }, select: id => { sel = id; draw(); }, pageCanvas: i => { ensure(); return pageCanvas(i); }, addItem: it => { ensure(); return addItem(it); }, commit,
     addPages: list => { ensure(); const ok = (Array.isArray(list) ? list : []).filter(p => p && Array.isArray(p.items)).slice(0, 40); if (!ok.length) return 0; D.pages.splice(pg + 1, 0, ...ok.map(p => ({ bg: p.bg || '#ffffff', items: p.items, ...(p.name ? { name: String(p.name).slice(0, 40) } : {}) }))); pg++; sel = null; commit(); return ok.length; },
     renamables: kind => { ensure(); return kind === 'pages' ? D.pages.map((p, i) => ({ id: 'p' + i, name: p.name || 'Page ' + (i + 1) })) : P().items.slice().reverse().map(it => ({ id: it.id, name: nameOf(it) })); },
     renameMany: (kind, map) => { ensure(); let n = 0; if (kind === 'pages') D.pages.forEach((p, i) => { if (map['p' + i]) { p.name = String(map['p' + i]).slice(0, 40); n++; } }); else P().items.forEach(it => { if (map[it.id]) { it.name = String(map[it.id]).slice(0, 40); n++; } }); if (n) commit(); return n; },

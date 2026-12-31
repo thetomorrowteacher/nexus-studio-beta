@@ -1592,3 +1592,28 @@ html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
 .cf-grid{display:flex;flex-direction:column;gap:4px}
 @media (max-width:900px){.cf-wrap{grid-template-columns:1fr}}
 #modal-card:has(.ab-dlg,.ac-dlg,.ml-dlg,.cf-dlg){max-width:none;width:min(1120px,calc(100vw - 24px))}
+/* Drafting table (drafting.js) */
+.df-dlg{width:auto}
+.df-head{display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap}
+.df-head h3{margin:0 var(--sp2) 0 0}
+.df-head input[type=text]{width:180px}
+.df-wrap{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:var(--sp3);margin:var(--sp2) 0}
+.df-main{display:flex;flex-direction:column;gap:6px;min-width:0}
+.df-tools{display:flex;gap:4px;flex-wrap:wrap}
+.df-tools .on{background:var(--ac);color:var(--ac-ink)}
+.df-cv{width:100%;height:min(470px,calc(100vh - 290px));border-radius:var(--r2);border:1px solid var(--line);cursor:crosshair;touch-action:none;display:block}
+.df-cv:focus-visible{outline:3px solid var(--focus,var(--ac));outline-offset:2px}
+.df-foot{display:flex;justify-content:space-between;gap:var(--sp2);font:var(--t-xs)/1.4 var(--mono,monospace);color:var(--dim);min-height:1.4em}
+.df-typed{color:var(--ac);font-weight:700}
+.df-side{display:flex;flex-direction:column;gap:6px;padding:var(--sp2);border:1px solid var(--line);border-radius:var(--r2);background:var(--s1);max-height:calc(100vh - 230px);overflow:auto}
+.df-side h4{margin:6px 0 0}
+.df-layers{display:flex;flex-direction:column;gap:3px}
+.df-lay{display:flex;align-items:center;gap:6px;justify-content:flex-start;text-align:left}
+.df-lay.on{outline:2px solid var(--ac);outline-offset:-2px}
+.df-lay i{width:12px;height:12px;border-radius:2px;display:inline-block}
+.df-f{display:grid;grid-template-columns:90px 1fr;align-items:center;gap:6px;font-size:var(--t-xs)}
+.df-small{flex-wrap:wrap}
+.df-small button{flex:1 1 auto}
+#modal-card:has(.df-dlg){max-width:none;width:min(1160px,calc(100vw - 24px))}
+@media (max-width:900px){.df-wrap{grid-template-columns:1fr}}
+.df-tools .tool.mini{width:auto;min-width:0;padding-inline:10px;white-space:nowrap}
