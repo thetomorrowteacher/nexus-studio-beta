@@ -18,9 +18,17 @@
   }, window.NEXUS_BRIDGE_CONFIG || {});
   var API = CFG.supabaseUrl + '/functions/v1/nexus-api';
   var TK = 'nexus.pflx.token', PK = 'nexus.pflx.player', OFF = 'nexus.pflx.offline';
+  // "Keep me signed in": the pass lives in localStorage (survives closing the browser, 30 days)
+  // when ticked, otherwise in sessionStorage (gone when the tab or browser closes).
+  var KEEP = 'nexus.pflx.keep';
+  function keepOn() { try { return localStorage.getItem(KEEP) !== '0'; } catch (e) { return true; } }
   var ls = {
-    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-    set: function (k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+    get: function (k) { try { var v = localStorage.getItem(k); if (v == null) v = sessionStorage.getItem(k); return v; } catch (e) { return null; } },
+    set: function (k, v) {
+      try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) { /* private mode */ }
+      if (v == null) return;
+      try { (keepOn() || k === OFF ? localStorage : sessionStorage).setItem(k, v); } catch (e) { /* private mode */ }
+    }
   };
   var token = ls.get(TK), player = null, statusText = '', beforeSignOut = null;
   try { player = JSON.parse(ls.get(PK) || 'null'); } catch (e) { player = null; }
@@ -40,7 +48,7 @@
   var css = '.ttb-scrim{position:fixed;inset:0;z-index:2147483000;background:var(--scrim,rgba(20,21,24,.45));display:grid;place-items:center;font-family:var(--f-body,system-ui,sans-serif)}' +
     '.ttb-card{width:min(380px,calc(100vw - 32px));background:var(--s1,#fff);color:var(--tx,#17181b);border:1px solid var(--line,#e1e1e5);border-radius:var(--r3,10px);box-shadow:var(--shadow,0 6px 20px rgba(0,0,0,.15));padding:24px;display:grid;gap:12px}' +
     '.ttb-card h2{margin:0;font-size:var(--t-xl,20px);font-weight:600}.ttb-card p{margin:0;color:var(--dim,#575b65);font-size:var(--t-md,13px);line-height:1.45}' +
-    '.ttb-card label{display:grid;gap:4px;font-size:var(--t-sm,12px);color:var(--dim,#575b65)}' +
+    '.ttb-card label{display:grid;gap:4px;font-size:var(--t-sm,12px);color:var(--dim,#575b65)}.ttb-card label.ttb-keep{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:32px}.ttb-card label.ttb-keep input{width:18px;height:18px;margin:0;accent-color:var(--accent,#3de0ff)}' +
     '.ttb-card select{font:inherit;font-size:var(--t-md,13px);padding:8px 10px;border:1px solid var(--line2,#c3c5cb);border-radius:var(--r2,6px);background:var(--s2,#f6f6f7);color:inherit;max-width:100%}.ttb-card input{font:inherit;font-size:var(--t-lg,15px);padding:8px 10px;border:1px solid var(--line2,#c3c5cb);border-radius:var(--r2,6px);background:var(--s2,#f6f6f7);color:inherit}' +
     '.ttb-card input:focus-visible,.ttb-btn:focus-visible{outline:2px solid var(--ac,#2563eb);outline-offset:2px}' +
     '.ttb-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}' +
@@ -76,17 +84,19 @@
     if (document.querySelector('.ttb-scrim[data-k="login"]')) return;
     var who = el('input', { autocomplete: 'username', placeholder: 'Your PFLX brand name', required: '' });
     var pin = el('input', { type: 'password', inputmode: 'numeric', autocomplete: 'current-password', placeholder: 'PIN', required: '' });
+    var keep = el('input', { type: 'checkbox', id: 'ttb-keep' }); keep.checked = keepOn();
     var msg = el('p', { 'aria-live': 'polite' }, note || 'Sign in with the same brand name and PIN you use on PFLX.');
     var go = el('button', { class: 'ttb-btn pri', type: 'submit' }, 'Sign in');
     var skip = el('button', { class: 'ttb-link', type: 'button', onclick: function () { ls.set(OFF, '1'); close(); resolveReady(); } }, 'Use without signing in (nothing is shared or sent to PFLX)');
     var form = el('form', { class: 'ttb-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ttb-h' },
       el('h2', { id: 'ttb-h' }, 'Sign in to Nexus Studio'), msg,
       el('label', null, 'Brand name', who), el('label', null, 'PIN', pin),
+      el('label', { class: 'ttb-keep', for: 'ttb-keep' }, keep, el('span', null, 'Keep me signed in on this device')),
       el('div', { class: 'ttb-row' }, go), skip);
     var scrim = el('div', { class: 'ttb-scrim', 'data-k': 'login' }, form);
     function close() { scrim.remove(); }
     form.addEventListener('submit', function (e) {
-      e.preventDefault(); go.disabled = true; msg.className = ''; msg.textContent = 'Signing in…';
+      e.preventDefault(); try { localStorage.setItem(KEEP, keep.checked ? '1' : '0'); } catch (x) { /* */ } go.disabled = true; msg.className = ''; msg.textContent = 'Signing in…';
       api('/v1/login', { who: who.value.trim(), pin: pin.value.trim() }).then(function (j) {
         if (!j.ok || !j.token) throw new Error(j.error || 'no_token');
         setSession(j.token, j.player ? { id: j.player.id, name: j.player.brand || j.player.name || 'Player', host: !!j.player.host } : null);
