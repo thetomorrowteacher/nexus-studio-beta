@@ -3,6 +3,7 @@
 // Saved data: page.id (optional) and item.link = { to: pageId, fx: 'fade'|'slide'|'pop'|'none' } (optional).
 import { h } from './ui.js';
 import { paintChart } from './datavis.js';
+import { phoneCss } from './dlayout.js';
 
 const FX = { fade: 'Fade', slide: 'Slide', pop: 'Pop', smart: 'Smart animate (matching items move)', none: 'No motion' };
 const uid = () => 'p' + Math.random().toString(36).slice(2, 9);
@@ -100,6 +101,8 @@ export function initProto(ctx, api) {
       i = Math.max(0, Math.min(pages().length - 1, i)); if (i === cur) return; const page = pages()[i]; await api.decode(page); if (!player) return;
       const c = api.pageCanvas(i); c.className = 'dzp-cv'; const nv = h('div', { class: 'dzp-view' }, c);
       page.items.forEach(it => { const l = linkOf(it); if (!l || it.hide) return; nv.append(h('button', { class: 'dzp-hot', 'aria-label': 'Go to page ' + (l.i + 1), style: `left:${pc(it.x, D.w)};top:${pc(it.y, D.h)};width:${pc(it.w, D.w)};height:${pc(it.h, D.h)};transform:rotate(${+it.rot || 0}deg)`, onclick: e => { e.stopPropagation(); back.push(cur); show(l.i, l.fx, 1); } })); });
+      const hovs = page.items.filter(it => !it.hide && it.sym && it.vr !== 'Hover' && D.variants && D.variants[it.sym] && D.variants[it.sym].Hover).map(it => { const hc = document.createElement('canvas'); hc.width = D.w; hc.height = D.h; hc.className = 'dzp-hov'; api.paintPage(hc.getContext('2d'), { bg: 'rgba(0,0,0,0)', noMaster: true, items: [{ ...it, ...JSON.parse(JSON.stringify(D.variants[it.sym].Hover)) }] }, D.w, D.h); nv.append(hc); return [it, hc]; });
+      if (hovs.length) nv.addEventListener('pointermove', e => { const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * D.w, y = (e.clientY - r.top) / r.height * D.h; hovs.forEach(([it, hc]) => hc.classList.toggle('on', x >= it.x && x <= it.x + it.w && y >= it.y && y <= it.y + it.h)); });
       nv.addEventListener('click', () => { nv.classList.remove('hint'); void nv.offsetWidth; nv.classList.add('hint'); });   // a click that misses shows where the links are
       const old = view, was = cur; view = nv; cur = i; frame.append(nv); count.textContent = (i + 1) + ' / ' + pages().length; sideFill();
       if (old && fx === 'smart' && !calm && api.paintPage && pages()[was]) { old.remove(); const fin = api.pageCanvas(i); await smart(c, pages()[was], page); c.getContext('2d').setTransform(1, 0, 0, 1, 0, 0); c.getContext('2d').drawImage(fin, 0, 0); }
@@ -137,7 +140,8 @@ export function initProto(ctx, api) {
     else if (it.t === 'path') { const sw = it.stroke && it.sw ? ` stroke="${col(it.stroke, '#000000')}" stroke-width="${+it.sw}" stroke-linejoin="round" stroke-linecap="round"` : ''; inner = `<svg viewBox="0 0 ${+it.w} ${+it.h}" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible" aria-hidden="true"><path d="${esc(api.pathD ? api.pathD(it) : '')}" fill="${it.fill ? col(it.fill, '#000000') : 'none'}" fill-rule="evenodd"${sw}/></svg>`; }
     else { if (it.fill) st.push(`background:${col(it.fill, '#000000')}`); if (it.stroke && it.sw) st.push(`border:${+(it.sw / D.w * 100).toFixed(3)}cqw solid ${col(it.stroke, '#000000')}`); if (it.t === 'ellipse') st.push('border-radius:50%'); else if (it.radius) st.push(`border-radius:${pc(it.radius, it.w)}/${pc(it.radius, it.h)}`); }
     const tag = l ? 'a' : 'div', href = l ? ` href="${fileOf(l.i)}"` + (it.t === 'text' ? '' : ` aria-label="Go to page ${l.i + 1}"`) : '';
-    return `<${tag} class="${cls}"${href} style="${st.join(';')}">${inner}</${tag}>`;
+    const html1 = `<${tag} id="i-${esc(it.id)}" class="${cls}${it._hv ? ' hv' : ''}"${href} style="${st.join(';')}"${it._hv ? ' aria-hidden="true" tabindex="-1"' : ''}>${inner}</${tag}>`;
+    const HV = !it._hv && it.sym && D.variants && D.variants[it.sym] && D.variants[it.sym].Hover; return HV && it.vr !== 'Hover' ? html1 + itemHtml({ ...it, ...JSON.parse(JSON.stringify(HV)), id: it.id + '-hover', _hv: 1, ph: { hide: true } }, D) : html1;
   }
   const SITE_CSS = `*{box-sizing:border-box}html{height:100%}body{margin:0;min-height:100%;display:flex;flex-direction:column;align-items:center;background:#0b0d14;font-family:system-ui,sans-serif}
 .pg{position:relative;width:100%;overflow:hidden;container-type:inline-size}
@@ -146,13 +150,14 @@ export function initProto(ctx, api) {
 a.it{cursor:pointer}a.it:focus-visible{outline:3px solid #22e3f2;outline-offset:3px}
 nav{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;padding:12px;font-size:14px}nav a{color:#cfd6f5;padding:12px 10px;min-height:44px}nav a[aria-current]{color:#fff;font-weight:700}
 @view-transition{navigation:auto}
+.hv{opacity:0;transition:opacity .18s}.hv:hover{opacity:1}@media (prefers-reduced-motion:reduce){.hv{transition:none}}
 `;
   async function build() {
     const D = api.D(); if (!D || !Array.isArray(D.pages) || !D.pages.length) throw new Error('There are no pages to export yet.');
     for (const p of D.pages) await api.decode(p);
     const title = String(api.title() || 'My site').slice(0, 80), n = D.pages.length;
     const out = D.pages.map((p, i) => { const nav = n > 1 ? '<nav aria-label="Pages">' + D.pages.map((q, j) => `<a href="${fileOf(j)}"${j === i ? ' aria-current="page"' : ''}>Page ${j + 1}</a>`).join('') + '</nav>' : '';
-      const html = `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}${n > 1 ? ' · page ' + (i + 1) : ''}</title>\n<link rel="stylesheet" href="style.css">\n</head>\n<body>\n<main class="pg" style="max-width:${Math.round(D.w)}px;aspect-ratio:${Math.round(D.w)}/${Math.round(D.h)};background:${col(p.bg, '#ffffff')}">\n${p.items.map(it => itemHtml(it, D)).filter(Boolean).join('\n')}\n</main>\n${nav}\n</body>\n</html>\n`;
+      const html = `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}${n > 1 ? ' · page ' + (i + 1) : ''}</title>\n<link rel="stylesheet" href="style.css">\n</head>\n<body>\n<main class="pg" style="max-width:${Math.round(D.w)}px;aspect-ratio:${Math.round(D.w)}/${Math.round(D.h)};background:${col(p.bg, '#ffffff')}">\n${Object.values(p.stacks || {}).filter(st => st.fill && st.box).map(st => `<div class="it stk" aria-hidden="true" style="left:${pc(st.box.x, D.w)};top:${pc(st.box.y, D.h)};width:${pc(st.box.w, D.w)};height:${pc(st.box.h, D.h)};background:${col(st.fill, '#ffffff')};border-radius:${+(Math.min(+st.radius || 0, st.box.h / 2) / D.w * 100).toFixed(3)}cqw"></div>\n`).join('')}${p.items.map(it => itemHtml(it, D)).filter(Boolean).join('\n')}\n</main>\n<style>${phoneCss(p, D, o => 'i-' + o.id)}</style>\n${nav}\n</body>\n</html>\n`;
       return { name: fileOf(i), text: html }; });
     out.push({ name: 'style.css', text: SITE_CSS });
     return { out, hash: await sha(out.map(f => f.name + '\n' + f.text).join('\n\u0000')) };

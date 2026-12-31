@@ -4,6 +4,7 @@ import { h } from './ui.js';
 import { askConfirm, askPrompt, toolTail, popMenu } from './commands.js';
 import { initProto } from './proto.js';
 import { paintChart, paintTable, dataPanel } from './datavis.js';
+import { layoutStacks, paintStacks, outlineStack, syncVariant, layoutPanel } from './dlayout.js';
 const uid = () => Math.random().toString(36).slice(2, 9);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const HEXRE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -62,8 +63,8 @@ export function initDesign(ctx) {
   const P = () => D.pages[pg], I = () => P().items.find(i => i.id === sel), kits = () => ({ ...KITS, ...(D && D.kits && typeof D.kits === 'object' && !Array.isArray(D.kits) ? D.kits : {}) }), kit = () => { const k = kits()[D.kit]; return Array.isArray(k) && k.length >= 5 ? k : KITS.Nexus; };
   // Symbols (Affinity): items that share a link id are copies of one symbol. Change one and every copy, on any page,
   // takes the same look and size; each copy keeps its own place and turn.
-  const OWN = new Set(['id', 'x', 'y', 'rot', 'link', 'grid', 'cell', 'hide', 'lock', 'rg', 'rgi']), CELL_OWN = new Set(['text', 'src', 'crop']);
-  function syncSymbol() { const it = D && D.pages && I(); if (!it || !it.sym) return; D.pages.forEach(p => p.items.forEach(o => { if (o === it || o.sym !== it.sym) return; const own = k => OWN.has(k) || (o.rgOf && o.rgOf === it.rgOf && CELL_OWN.has(k));
+  const OWN = new Set(['stk', 'sti', 'vr', 'ph', 'id', 'x', 'y', 'rot', 'link', 'grid', 'cell', 'hide', 'lock', 'rg', 'rgi']), CELL_OWN = new Set(['text', 'src', 'crop']);
+  function syncSymbol() { const it = D && D.pages && I(); if (!it || !it.sym) return; syncVariant(D, it); D.pages.forEach(p => p.items.forEach(o => { if (o === it || o.sym !== it.sym || (o.vr || '') !== (it.vr || '')) return; const own = k => OWN.has(k) || (o.rgOf && o.rgOf === it.rgOf && CELL_OWN.has(k));
     Object.keys(o).forEach(k => { if (!own(k) && !(k in it)) delete o[k]; }); Object.keys(it).forEach(k => { if (!own(k)) o[k] = JSON.parse(JSON.stringify(it[k])); }); })); }
   /* Repeat grid (Adobe XD): one item repeated across and down. The first cell holds rg = { id, c, r, gx, gy }; every cell has
      rgOf = id, its place rgi and a shared symbol id, so colour, size and style follow the cell you change while each
@@ -82,7 +83,7 @@ export function initDesign(ctx) {
   const symCount = it => it && it.sym ? D.pages.reduce((n, p) => n + p.items.filter(o => o.sym === it.sym).length, 0) : 0;
   // A symbol id used to live in item.link, which prototype links also use ({ to, fx }); move any old string id to item.sym.
   const fixSym = () => D && D.pages && D.pages.forEach(p => p.items.forEach(o => { if (typeof o.link === 'string') { o.sym = o.link; delete o.link; } }));
-  function commit() { fixSym(); syncSymbol(); const now = JSON.stringify(D); if (now !== last) { undo.push(last); if (undo.length > 60) undo.shift(); redo = []; last = now; } ctx.project.design = D; bus.emit('changed'); tell(); draw(); toolsTell(); }
+  function commit() { fixSym(); syncSymbol(); D && D.pages && D.pages.forEach(layoutStacks); const now = JSON.stringify(D); if (now !== last) { undo.push(last); if (undo.length > 60) undo.shift(); redo = []; last = now; } ctx.project.design = D; bus.emit('changed'); tell(); draw(); toolsTell(); }
   const restore = s => { last = s; D = JSON.parse(s); ctx.project.design = D; pg = clamp(pg, 0, D.pages.length - 1); if (!I()) sel = null; bus.emit('changed'); tell(); draw(); };
   const doUndo = () => { if (!undo.length) return false; redo.push(last); restore(undo.pop()); return true; }, doRedo = () => { if (!redo.length) return false; undo.push(last); restore(redo.pop()); return true; };
   if (ctx.history) ctx.history.register('design', { undo: doUndo, redo: doRedo, canUndo: () => undo.length > 0, canRedo: () => redo.length > 0, ownKeys: false });
@@ -129,11 +130,12 @@ export function initDesign(ctx) {
   function paintPage(c, page, W, H, k = 1) { c.setTransform(k, 0, 0, k, 0, 0); c.globalAlpha = 1; c.fillStyle = page.bg || '#fff'; c.fillRect(0, 0, W, H);
     // Master page (Affinity Publisher / InDesign): its items sit under every other page that has not switched it off.
     const m = D && D.pages && D.pages.includes(page) ? D.pages.find(q => q.master) : null; if (m && m !== page && !page.noMaster) m.items.forEach(it => paintItem(c, it));
-    page.items.forEach(it => paintItem(c, it)); }
+    paintStacks(c, page); page.items.forEach(it => paintItem(c, it)); }
   function render() {
     if (cv.width !== D.w || cv.height !== D.h) { cv.width = D.w; cv.height = D.h; } paintPage(g, P(), D.w, D.h); const it = I(), u = D.w / 500; if (proto) proto.marks(g, P(), u);
     g.save(); g.strokeStyle = '#f04be0'; g.lineWidth = u; g.setLineDash([u * 4, u * 4]); guides.forEach(([o, v]) => { g.beginPath(); if (o === 'v') { g.moveTo(v, 0); g.lineTo(v, D.h); } else { g.moveTo(0, v); g.lineTo(D.w, v); } g.stroke(); }); g.restore();
     if (pen) penPaint(u);
+    if (it && it.stk) outlineStack(g, P(), it, 1 / u);
     if (it) { g.save(); g.translate(it.x + it.w / 2, it.y + it.h / 2); g.rotate((it.rot || 0) * Math.PI / 180); g.strokeStyle = '#22e3f2'; g.lineWidth = u * 1.5; g.strokeRect(-it.w / 2, -it.h / 2, it.w, it.h); g.fillStyle = '#fff'; [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(([sx, sy]) => { g.beginPath(); g.rect(sx * it.w / 2 - u * 4, sy * it.h / 2 - u * 4, u * 8, u * 8); g.fill(); g.stroke(); }); g.restore(); }
     status();
   }
@@ -329,7 +331,7 @@ export function initDesign(ctx) {
     const d = rings.map(r => 'M' + r.map(([x, y]) => f(x - b[0]) + ' ' + f(y - b[1])).join(' L') + ' Z').join(' '), col = hexOk(it.fill, null) || hexOk(it.stroke, '#5b93ff');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f(b[2] - b[0])} ${f(b[3] - b[1])}"><path d="${d}" fill="${col}" fill-rule="evenodd"/></svg>`;
     ctx.goStudio('world'); ctx.importFiles([new File([svg], 'design-shape.svg', { type: 'image/svg+xml' })]); ctx.toast('Your shape is now a 3D solid in the world. Scale it or change its depth there.'); }
-  function drawProps() { const di = D && I(); if (di && (di.t === 'chart' || di.t === 'table')) { toolsTell(); props.replaceChildren(dataPanel(di, { commit, render, kit, fonts: FONTS, addItem: o => addItem({ id: uid(), ...o }) })); return; } drawProps0(); if (proto && D) { const x = proto.panel(I()); if (x) props.append(x); } }
+  function drawProps() { const di = D && I(); if (di && (di.t === 'chart' || di.t === 'table')) { toolsTell(); props.replaceChildren(dataPanel(di, { commit, render, kit, fonts: FONTS, addItem: o => addItem({ id: uid(), ...o }) })); return; } drawProps0(); const li = D && I(); if (li) { const row = (label, ...kids) => h('div', { class: 'vd-row dz-row' }, h('span', null, label), h('div', { class: 'dz-btns' }, kids)); props.append(h('div', { class: 'dz-layout' }, h('h4', null, 'Layout'), ...layoutPanel(li, { D, page: P(), commit, toast: m => ctx.toast(m), row, btn, ask: (t, o) => askPrompt(ctx, t, o) }))); } if (proto && D) { const x = proto.panel(I()); if (x) props.append(x); } }
   function drawProps0() { toolsTell(); const it = I(); if (!it) return props.replaceChildren(h('h4', null, 'Details'), h('p', { class: 'hint' }, 'Click something on the page to change it. Drag to move; it snaps to the middle and edges. Drag a corner to resize. Arrow keys nudge. Double-click text to edit the words. Right-click for more.'),
       h('label', { class: 'vd-row' }, h('span', null, 'Recolour'), h('select', { 'aria-label': 'Recolour this page with a kit', onchange: e => { const v = e.target.value; e.target.value = ''; if (v) recolourPage(v); } }, h('option', { value: '' }, 'This page, with a kit…'), Object.keys(kits()).map(n => h('option', { value: n }, n)))), layers());
     const num = (label, key, min, max, step, dflt = 0) => h('label', { class: 'vd-row' }, h('span', null, label), h('input', { type: 'range', min, max, step, value: it[key] ?? dflt, 'aria-label': label, oninput: e => { it[key] = +e.target.value; e.target.nextSibling.textContent = it[key]; render(); }, onchange: commit }), h('em', null, String(it[key] ?? dflt)));
