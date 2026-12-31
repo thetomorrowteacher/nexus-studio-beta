@@ -613,8 +613,9 @@ export function initSound(ctx) {
           h('div', { class: 'lx-chips' }, btn('+ Add note', () => { list.push([0, ch.role === 'bass' ? 48 : 60 + ROOT_SEMI[S.root], 2, .8]); save(); draw(); }))); } }
     return h('aside', { class: 'lx-panel lx-right nx-panel nx-side', 'aria-label': 'List Editors' }, panelHead('List Editors', () => side('list')), tabs, h('div', { class: 'lx-scrolly' }, content));
   }
-  function notesView() { return h('aside', { class: 'lx-panel lx-right nx-panel nx-side', 'aria-label': 'Note Pad' }, panelHead('Note Pad', () => side('notes')),
-    h('textarea', { class: 'lx-pad', 'aria-label': 'Notes for this song', placeholder: 'Lyrics, ideas, what to fix next…', value: S.notepad || '', oninput: e => { S.notepad = e.target.value; save(); } }), h('p', { class: 'hint' }, 'Saved with the song.')); }
+  function notesView() { const pad = h('textarea', { class: 'lx-pad', 'aria-label': 'Notes for this song', placeholder: 'Lyrics, ideas, what to fix next…', value: S.notepad || '', oninput: e => { S.notepad = e.target.value; save(); } });
+    return h('aside', { class: 'lx-panel lx-right nx-panel nx-side', 'aria-label': 'Note Pad' }, panelHead('Note Pad', () => side('notes')),
+    pad, h('div', { class: 'lx-pad-foot' }, h('p', { class: 'hint' }, 'Saved with the song.'), ctx.rich ? ctx.rich.formatButton(pad, { label: 'Song notes' }) : null)); }
 
   // the loop library: short patterns written on the scale, so they always fit the song's key
   const LOOPS = [

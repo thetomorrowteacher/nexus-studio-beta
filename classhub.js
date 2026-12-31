@@ -195,7 +195,7 @@ export function initClassHub(ctx) {
       if (!assigns.length) body.append(h('p', null, 'No work set yet.'));
       assigns.forEach(a => { const s = subs.find(x => x.aid === a.id); const st = s ? s.status : 'new';
         body.append(h('div', { class: 'ch-card' }, h('div', { class: 'ch-row' }, h('b', null, a.title), h('span', { class: 'ch-tag' }, studioName(a.studio)), h('span', { class: 'ch-st ' + st }, { new: 'Not started', working: 'Working', submitted: 'Turned in', returned: 'Returned' }[st])),
-          a.notes ? h('p', null, a.notes) : null, a.lesson ? h('p', { class: 'hint' }, 'Starts with the lesson “' + ((LESSONS.find(l => l.id === a.lesson) || {}).title || a.lesson) + '”.') : null,
+          a.notes ? (ctx.rich ? (() => { const d = h('div', { class: 'ch-notes rt-read' }); d.innerHTML = ctx.rich.toHtml(a.notes, { xhtml: true, link: (href, inner) => inner }); return d; })() : h('p', null, a.notes)) : null, a.lesson ? h('p', { class: 'hint' }, 'Starts with the lesson “' + ((LESSONS.find(l => l.id === a.lesson) || {}).title || a.lesson) + '”.') : null,
           s && s.feedback ? h('p', { class: 'ch-fb' }, h('b', null, 'Feedback: '), s.feedback) : null,
           h('div', { class: 'btns' }, h('button', { onclick: () => startAssignment(a) }, st === 'new' ? 'Start' : 'Go to ' + studioName(a.studio)),
             st === 'submitted' ? h('button', { onclick: () => takeBack(a) }, 'Take back') : h('button', { class: 'primary', onclick: () => turnIn(a) }, st === 'returned' ? 'Turn in again' : 'Turn in'), st !== 'submitted' ? h('button', { class: 'ai', 'data-ai': 'critique', 'data-ai-arg': a.studio || '', title: 'Claude reads your project and gives feedback before your teacher sees it' }, 'Check before you turn in') : null))); });
@@ -211,7 +211,7 @@ export function initClassHub(ctx) {
       const le = h('select', { 'aria-label': 'Start with a lesson' }, h('option', { value: '' }, 'No lesson'), ...LESSONS.map(l => h('option', { value: l.id }, l.title)));
       le.onchange = () => { const L = LESSONS.find(l => l.id === le.value); if (L) { st.value = L.studio || 'world'; if (!t.value) t.value = L.title; } };
       const nt = h('textarea', { rows: 3, placeholder: 'What to make and how it will be checked', 'aria-label': 'Notes' });
-      pane.append(h('div', { class: 'ch-form' }, h('label', null, 'Title', t), h('label', null, 'Studio', st), h('label', null, 'Start with a lesson (optional)', le), h('label', null, 'Notes', nt),
+      pane.append(h('div', { class: 'ch-form' }, h('label', null, 'Title', t), h('label', null, 'Studio', st), h('label', null, 'Start with a lesson (optional)', le), h('label', null, 'Notes', nt), ctx.rich ? ctx.rich.formatButton(nt, { label: 'Assignment notes' }) : null,
         h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: async () => { if (!t.value.trim()) return t.focus(); const id = 'a' + Date.now().toString(36); const a = { id, title: t.value.trim(), studio: st.value, lesson: le.value || null, notes: nt.value.trim(), at: Date.now() };
           const nd = { ...(cur.doc.assigns || {}), [id]: a }; try { await C(cur.code).update({ assigns: nd }); } catch (e) { return ctx.toast('Could not save the assignment.', { err: true }); } cur.doc.assigns = { ...(cur.doc.assigns || {}), [id]: a }; view.tab = 'work'; view.draw(); ctx.toast('Assigned to ' + cur.doc.name + '.'); } }, 'Assign'))));
       return show(body);

@@ -660,4 +660,23 @@ export function initRichText(ctx) {
 
   ctx.rich = { createEditor, attach, refreshAll, toHtml: (md, o = {}) => toHtml(md, o.lib || o.xhtml ? o : { ...o, lib: libUrl }), fromDom, fromHtml, plain, words, toDocx, toMarkdown, splitTabs, joinTabs, allTags, renameTag, tagsPanel, sources, libUrl,
     on: () => LS.get('off', false) !== true };
+
+  /** Write in the full editor in a dialog, for small text boxes (speaker notes, briefs) that have no room for a toolbar. */
+  ctx.rich.editInDialog = (o = {}) => new Promise(res => { const ed = createEditor({ value: o.value || '', label: o.label || 'Text', placeholder: o.placeholder, compact: true }); let done = false; const prev = o.back || document.activeElement;
+    // its own layer above any open dialog (a mission, a class form), so the dialog underneath stays as it was
+    const finish = keep => { if (done) return; done = true; scrim.remove(); if (prev && prev.isConnected && prev.focus) { try { prev.focus(); } catch (e) { /* gone */ } } res(keep ? String(ed.value || '').slice(0, o.maxLength || 20000) : null); };
+    const tid = 'rt-dlg-' + Math.random().toString(36).slice(2, 7);
+    const card = h('div', { class: 'nx-dialog nx-panel wide rt-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': tid, tabindex: '-1' }, h('h3', { id: tid }, o.title || 'Edit text'), o.hint ? h('p', { class: 'nx-dialog-text' }, o.hint) : null, ed.el,
+      h('div', { class: 'btns' }, o.maxLength ? h('span', { class: 'hint rt-dlg-max' }, 'Up to ' + o.maxLength.toLocaleString() + ' characters') : null, h('button', { type: 'button', onclick: () => finish(false) }, 'Cancel'), h('button', { type: 'button', class: 'primary', onclick: () => finish(true) }, 'Save')));
+    const scrim = h('div', { class: 'nx-scrim', onpointerdown: e => { if (e.target === scrim) finish(false); } }, card);
+    // in the text the first Escape stays with the editor (it arms leaving); the second, or one anywhere else, cancels
+    card.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); finish(false); } if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.shiftKey) { e.preventDefault(); finish(true); }
+      if (e.key === 'Tab' && !e.defaultPrevented) { const f = [...card.querySelectorAll('button:not([disabled]),[contenteditable="true"],input:not([type=hidden]):not([disabled]),select,[tabindex="0"]')].filter(x => x.offsetParent !== null); if (!f.length) return; const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } } });
+    (document.getElementById('nx-layer') || document.body).append(scrim); setTimeout(() => ed.focus(), 30); });
+  /** A small "Format…" button beside a plain text box: opens the full editor and writes the Markdown back to the box. */
+  ctx.rich.formatButton = (ta, o = {}) => h('button', { type: 'button', class: 'nx-tool rt-fmt-btn', title: 'Open in the editor with bold, lists, links and more', 'aria-label': 'Format ' + (o.label || ta.getAttribute('aria-label') || 'text'), onclick: async e => { e.preventDefault(); e.stopPropagation(); const btn = e.currentTarget, lab = btn.getAttribute('aria-label');
+    const v = await ctx.rich.editInDialog({ value: ta.value, title: o.title || btn.dataset.title || 'Format ' + (o.label || ta.getAttribute('aria-label') || 'text').toLowerCase(), label: o.label || ta.getAttribute('aria-label'), maxLength: o.maxLength || +ta.getAttribute('maxlength') || 0, hint: o.hint, back: btn });
+    if (v == null) return; ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); ta.dispatchEvent(new Event('change', { bubbles: true }));
+    // the panel may redraw on change: put focus back on the new Format button
+    requestAnimationFrame(() => { const b = btn.isConnected ? btn : [...document.querySelectorAll('.rt-fmt-btn')].find(x => x.getAttribute('aria-label') === lab); b && b.focus(); }); } }, o.text || 'Format…');
 }

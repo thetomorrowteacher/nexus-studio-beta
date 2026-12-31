@@ -48,7 +48,7 @@ function start(ctx) {
   const row = (label, ...kids) => el('label', { class: 'ws-row' }, el('span', { text: label }), ...kids);
   const out = (label, value) => el('div', { class: 'ws-out' }, el('span', { text: label }), el('output', { text: value }));
   function notesView() { const ta = el('textarea', { id: 'ws-notes', 'aria-label': 'Notes for this project', placeholder: 'Jot anything: ideas, to-dos, numbers to remember. Saved with this project.', maxLength: 20000, spellcheck: true, oninput: e => notesSet(e.target.value) }); ta.value = notesGet();
-    return [ta, el('p', { class: 'hint', text: 'Saved with this project. Only you and people you share the project with see it.' })]; }
+    return [ta, el('div', { class: 'ws-notes-foot' }, el('p', { class: 'hint', text: 'Saved with this project. Only you and people you share the project with see it.' }), ctx.rich ? ctx.rich.formatButton(ta, { label: 'Project notes', maxLength: 20000 }) : null)]; }
   function calcView() {
     const res = el('output', { class: 'ws-calc-res', 'aria-live': 'polite', text: ' ' }), list = el('ul', { class: 'ws-calc-hist', 'aria-label': 'Earlier sums' });
     const paint = () => list.replaceChildren(...hist.slice(-6).reverse().map(([q, a]) => el('li', null, el('span', { text: q }), el('b', { text: '= ' + a }), el('button', { type: 'button', class: 'ws-mini', 'aria-label': 'Put ' + a + ' in my notes', title: 'Add to notes', onclick: () => { notesSet((notesGet() ? notesGet() + '\n' : '') + q + ' = ' + a); toast('Added to your notes.'); } }, icon('note')))));

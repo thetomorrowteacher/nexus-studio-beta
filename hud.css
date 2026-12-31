@@ -2055,7 +2055,7 @@ body.motion-off .rt-bm.rt-flash::before{animation:none}
 .nx-prompt{display:inline-flex;align-items:center;gap:6px;min-height:32px;border-radius:var(--r3);color:var(--tx);background:transparent;border-color:var(--line)}
 .nx-prompt::before{content:'✎';color:var(--ac2,var(--ac))}
 .nx-prompt:hover{border-color:var(--ac2,var(--ac));background:var(--ac-soft)}
-.pd-root{display:flex;flex-direction:column;gap:8px;width:100%;height:min(86vh,680px);min-height:0}
+.pd-root{display:flex;flex-direction:column;gap:8px;width:100%;height:min(calc(84vh - 44px),680px);min-height:0}
 .pd-head{display:flex;align-items:center;gap:10px}.pd-head h3{margin:0}
 .pd-safe{margin:0;padding:6px 10px;border-radius:var(--r1);font-size:var(--t-xs);background:color-mix(in srgb,var(--ok,var(--ac)) 12%,transparent);border-left:3px solid var(--ok,var(--ac))}
 .pd-grid{flex:1;min-height:0;display:grid;grid-template-columns:190px minmax(0,1.25fr) minmax(0,1fr);gap:10px}
@@ -2104,7 +2104,7 @@ body.motion-off .pd-mbar i{transition:none}
 #modal-card.wide:has(.pd-root){width:min(1240px,calc(100vw - 24px))}
 /* Trace to vector (vectorize.js) */
 #modal-card.wide:has(.vz-root),#modal-card.wide:has(.sc-root){width:min(1240px,calc(100vw - 24px))}
-.vz-root,.sc-root{display:flex;flex-direction:column;gap:8px;height:min(86vh,680px);min-height:0}
+.vz-root,.sc-root{display:flex;flex-direction:column;gap:8px;height:min(calc(84vh - 44px),680px);min-height:0}
 .vz-head,.sc-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.vz-head h3,.sc-head h3{margin:0}
 .vz-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px}
 .vz-left{display:flex;flex-direction:column;min-height:0;gap:6px}
@@ -2182,3 +2182,22 @@ body.motion-off .pd-mbar i{transition:none}
 .sc-h:focus-visible{outline:3px solid var(--ac2,var(--ac));outline-offset:3px}
 @media (prefers-reduced-motion:reduce){.vz-busy{animation-duration:2.4s}.sc-flash.go{animation:none}}
 body.motion-off .vz-busy{animation-duration:2.4s}
+
+/* ===== Flow pass: the shared editor in small text boxes (Format… opens it in a dialog) ===== */
+.nx-dialog.rt-dlg{width:min(860px,100%);max-height:calc(100vh - 24px)}
+.rt-dlg .rt-wrap{min-height:0}
+.rt-dlg .rt-compact .rt-ed{min-height:180px;max-height:calc(100vh - 300px)}
+.rt-dlg .btns{align-items:center}
+.rt-dlg-max{margin-right:auto}
+.rt-fmt-btn{flex:none;min-height:28px;padding:0 10px;font-size:var(--t-xs)}
+.dz-notes-box{display:flex;align-items:flex-start;gap:var(--sp1);flex:1;min-width:0}
+.dz-notes-box textarea{flex:1;min-width:0}
+.pre-notes-box,.ms-rich{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp1)}
+.pre-notes-box textarea,.ms-rich textarea{width:100%}
+.ws-notes-foot,.lx-pad-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--sp2)}
+.ws-notes-foot .hint,.lx-pad-foot .hint{margin:0}
+.ch-notes{font-size:var(--t-sm);color:var(--dim)}
+.ch-notes p{margin:.3em 0}
+.dzp-notes ul,.dzp-notes ol{margin:.3em 0;padding-left:1.3em}
+.dzp-notes table{border-collapse:collapse}
+.dzp-notes td,.dzp-notes th{border:1px solid var(--line);padding:2px 6px}
