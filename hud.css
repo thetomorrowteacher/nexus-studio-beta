@@ -1081,3 +1081,51 @@ html[data-skin]:not([data-skin="navy"]):not([data-warp]) :is(.ar-stage,.dz-stage
 .sk-chip[aria-pressed="true"] .sk-dot{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ac)}
 .sk-chip:focus-visible{outline:none}.sk-chip:focus-visible .sk-dot{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--focus)}
 @media (prefers-reduced-motion:reduce){.sk-dot{transition:none}.sk-chip:hover .sk-dot{transform:none}}
+
+/* ================= Genre workspaces (genre.js): the writing card, paper and backdrop of Story & World and Script ======
+   Tokens per genre (dark, then light). Only [data-genre] writing surfaces read them; the chrome keeps the skin. While a
+   Reality Warp is on, the genre colours stop (the warp repaints everything); the title font stays. */
+html:not([data-warp]) [data-genre="gothic"]{--g-paper:#17101a;--g-ink:#efe6ea;--g-dim:#c9b6bf;--g-ac:#e0566e;
+  --g-bd:radial-gradient(900px 520px at 80% -10%,rgba(224,86,110,.22),transparent 60%),radial-gradient(700px 600px at 0% 110%,rgba(120,60,140,.22),transparent 60%),linear-gradient(180deg,#0d080f,#160c14)}
+html:not([data-warp])[data-theme="light"] [data-genre="gothic"]{--g-paper:#f6f0ee;--g-ink:#2a1418;--g-dim:#5a3f44;--g-ac:#9c1f35;
+  --g-bd:radial-gradient(900px 520px at 80% -10%,rgba(156,31,53,.14),transparent 60%),linear-gradient(180deg,#efe4e4,#e6d8db)}
+html:not([data-warp]) [data-genre="cozy"]{--g-paper:#1d1a12;--g-ink:#f5ecd8;--g-dim:#d4c5a3;--g-ac:#f2b544;
+  --g-bd:radial-gradient(800px 500px at 15% 0%,rgba(242,181,68,.22),transparent 60%),radial-gradient(900px 600px at 100% 100%,rgba(96,140,70,.24),transparent 62%),linear-gradient(180deg,#14110a,#1a160c)}
+html:not([data-warp])[data-theme="light"] [data-genre="cozy"]{--g-paper:#fbf6ea;--g-ink:#2f2713;--g-dim:#5a4c2c;--g-ac:#7a5a00;
+  --g-bd:radial-gradient(800px 500px at 15% 0%,rgba(242,181,68,.22),transparent 60%),radial-gradient(900px 600px at 100% 100%,rgba(96,140,70,.16),transparent 62%),linear-gradient(180deg,#f5edd9,#ece3c9)}
+html:not([data-warp]) [data-genre="space"]{--g-paper:#0a0f22;--g-ink:#e8f0ff;--g-dim:#a9b9e6;--g-ac:#6ec8ff;
+  --g-bd:radial-gradient(1.2px 1.2px at 20% 30%,rgba(255,255,255,.8),transparent 60%) 0 0/140px 120px,radial-gradient(1px 1px at 70% 80%,rgba(200,220,255,.7),transparent 60%) 0 0/90px 110px,radial-gradient(900px 520px at 85% 10%,rgba(110,200,255,.2),transparent 60%),radial-gradient(800px 600px at 0% 100%,rgba(150,90,255,.22),transparent 60%),linear-gradient(180deg,#04060f,#080b1c)}
+html:not([data-warp])[data-theme="light"] [data-genre="space"]{--g-paper:#f2f5fc;--g-ink:#0b1533;--g-dim:#3a4872;--g-ac:#1f5fbf;
+  --g-bd:radial-gradient(900px 520px at 85% 10%,rgba(31,95,191,.14),transparent 60%),radial-gradient(800px 600px at 0% 100%,rgba(110,60,200,.12),transparent 60%),linear-gradient(180deg,#e6ebf7,#dde3f2)}
+html:not([data-warp]) [data-genre="solar"]{--g-paper:#0f1d16;--g-ink:#eaf7ec;--g-dim:#b3d4bb;--g-ac:#8fe07a;
+  --g-bd:radial-gradient(900px 500px at 90% 0%,rgba(255,214,102,.2),transparent 60%),radial-gradient(900px 600px at 0% 100%,rgba(143,224,122,.2),transparent 62%),linear-gradient(180deg,#08140e,#0d1a12)}
+html:not([data-warp])[data-theme="light"] [data-genre="solar"]{--g-paper:#f3faf1;--g-ink:#12301c;--g-dim:#365a40;--g-ac:#2c7a1f;
+  --g-bd:radial-gradient(900px 500px at 90% 0%,rgba(255,214,102,.28),transparent 60%),radial-gradient(900px 600px at 0% 100%,rgba(44,122,31,.14),transparent 62%),linear-gradient(180deg,#e9f5e4,#dfefd8)}
+html:not([data-warp]) [data-genre="hist"]{--g-paper:#1c1712;--g-ink:#efe5d3;--g-dim:#cdbb9c;--g-ac:#d6a46a;
+  --g-bd:radial-gradient(900px 560px at 50% -10%,rgba(214,164,106,.18),transparent 62%),linear-gradient(180deg,#120e0a,#18130d)}
+html:not([data-warp])[data-theme="light"] [data-genre="hist"]{--g-paper:#f7f0e1;--g-ink:#2e2214;--g-dim:#59472d;--g-ac:#8a4e14;
+  --g-bd:radial-gradient(900px 560px at 50% -10%,rgba(138,78,20,.12),transparent 62%),linear-gradient(180deg,#efe4cc,#e5d7ba)}
+/* Story & World: backdrop behind the cards, tinted writing card, paper for the manuscript, display titles */
+html:not([data-warp]) #story[data-genre] .sy-body{background:var(--g-bd)}
+html:not([data-warp]) #story[data-genre] .sy-main .sd-card{background:color-mix(in srgb,var(--g-paper) 94%,transparent);color:var(--g-ink);border-color:color-mix(in srgb,var(--g-ac) 35%,transparent)}
+html:not([data-warp]) #story[data-genre] .sy-main :is(.hint,label,em){color:var(--g-dim)}
+html:not([data-warp]) #story[data-genre] .sy-main :is(.sy-text,.sy-prev,.sy-fields input){background:color-mix(in srgb,var(--g-paper) 96%,var(--g-ink));color:var(--g-ink);border-color:color-mix(in srgb,var(--g-ac) 30%,transparent);caret-color:var(--g-ac)}
+html:not([data-warp]) #story[data-genre] .sy-main .sy-link{color:var(--g-ink);text-decoration-color:var(--g-ac)}
+#story[data-genre] .sy-main :is(h4,.sy-name){font-family:var(--g-font);letter-spacing:.01em}
+#story[data-genre] .sy-main .sy-name{font-size:var(--t-xl)}
+html:not([data-warp]) #story[data-genre] .sy-main .sd-card{box-shadow:0 0 0 1px color-mix(in srgb,var(--g-ac) 18%,transparent),var(--e2)}
+/* Script: the backdrop around the page; the page itself stays white like a real script page */
+html:not([data-warp]) #script[data-genre] .sc-scroll{background:var(--g-bd)}
+/* the picker */
+.gn-dlg{display:flex;flex-direction:column;gap:var(--sp3);max-width:min(760px,92vw)}
+.gn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:var(--sp3)}
+.gn-card{display:flex;flex-direction:column;gap:var(--sp1);text-align:left;padding:var(--sp2);border-radius:var(--r3);border:1px solid var(--line);background:var(--s2);color:var(--tx);cursor:pointer}
+.gn-card small{color:var(--mute);font-size:var(--t-xs)}
+.gn-card[aria-pressed="true"]{border-color:var(--ac);box-shadow:var(--glow-2)}
+.gn-card:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.gn-sample{display:flex;flex-direction:column;gap:2px;padding:var(--sp3);border-radius:var(--r2);min-height:72px;background:var(--g-bd,var(--s3));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-ac,var(--ac)) 40%,transparent)}
+.gn-sample b{font:600 var(--t-lg)/1.2 var(--g-font,var(--f-display));color:var(--g-ink,var(--tx))}
+.gn-sample i{font-size:var(--t-sm);color:var(--g-dim,var(--dim))}
+.gn-sample::after{content:"";display:block;width:36px;height:2px;margin-top:4px;background:var(--g-ac,var(--ac))}
+.gn-custom{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp3)}.gn-custom h4{flex-basis:100%;margin:0}
+.gn-custom label{display:flex;align-items:center;gap:var(--sp2);color:var(--dim)}

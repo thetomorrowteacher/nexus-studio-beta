@@ -28,6 +28,7 @@ export function initStory(ctx) {
   const fresh = () => { const was = L; load(); if (L !== was || seen !== (ctx._loreTick || 0)) { stack.reset(); seen = ctx._loreTick = ctx._loreTick || 0; } };
   const load = () => { L = ctx.project.lore && ctx.project.lore.entries ? ctx.project.lore : { entries: [] }; ctx.project.lore = L; if (!L.entries.some(e => e.id === cur)) cur = L.entries[0] ? L.entries[0].id : null; };
   bus.on('project-loaded', () => { L = null; if (open) { fresh(); draw(); } });
+  bus.on('genre', () => { if (open && L) bar(); });
   bus.on('shared-part', p => { if (p === 'lore') { L = null; if (open) { fresh(); draw(); } } });
   const E = id => L.entries.find(e => e.id === id), byName = n => L.entries.find(e => e.name.trim().toLowerCase() === String(n).trim().toLowerCase());
   const linksOf = e => (ctx.bible ? ctx.bible.mentionsOf(e) : [...new Set([...String(e.body || '').matchAll(/\[\[([^\]\n]+)\]\]/g)].map(m => m[1].trim()))]);
@@ -43,6 +44,7 @@ export function initStory(ctx) {
     top.replaceChildren(ctx.pageTabs('story'), h('div', { class: 'nx-toolbar' }, h('div', { class: 'sd-views', role: 'tablist', 'aria-label': 'Story views' }, VIEWS.map(([k, l]) => h('button', { class: view === k ? 'on' : '', role: 'tab', 'aria-selected': String(view === k), onclick: () => { view = k; draw(); } }, l))),
         h('span', { class: 'st-spacer' }), h('span', { class: 'hint' }, L.entries.length + ' entries · ' + total + ' words'),
         (() => { const n = L.entries.filter(e => e.type === 'chapter').length; return n && L.entries.some(e => e.spoil) ? h('select', { 'aria-label': 'Reading as', title: 'See the world as a reader would after a chapter: entries locked to later chapters are hidden', onchange: ev => { L.bible = L.bible || {}; L.bible.reader = +ev.target.value || 0; if (E(cur) && locked(E(cur))) cur = (L.entries.find(x => !locked(x)) || {}).id || null; save(); draw(); } }, h('option', { value: 0 }, 'Reading as: the author'), Array.from({ length: n }, (_, i) => h('option', { value: i + 1, selected: readerAt() === i + 1 }, 'Reader after chapter ' + (i + 1)))) : null; })(),
+        ctx.genre ? h('button', { title: 'Genre workspace: a look for these writing pages', onclick: () => ctx.genre.open() }, ctx.genre.get() ? (ctx.genre.list().find(g => g.id === ctx.genre.get().id) || {}).name : 'Genre') : null,
         h('button', { title: 'Format shifter, breakdown, continuity check, book, cover and cards', onclick: ev => ctx.writingRoom && ctx.writingRoom.menu(ev.currentTarget, 'story') }, 'Writing room'),
         h('button', { class: 'ai', 'data-ai': 'story.starter', title: 'Describe an idea and get characters, places and a first chapter to edit' }, 'AI world starter'),
         toolTail(ctx, 'story', { onExport: exportBook, exportLabel: 'Save as text', exportTitle: 'Save the whole story bible and manuscript as a text file', sendItem: () => { const e = E(cur); return e && e.type === 'chapter' ? 'story:chapter:' + e.id : 'story:book'; } })));
