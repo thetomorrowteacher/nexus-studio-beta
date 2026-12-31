@@ -4,7 +4,7 @@
 //   **bold** *italic* ++underline++ ~~strike~~ ==highlight== ^sup^ ~sub~ `code` [text](link) [text]{c=ac bg=… f=serif s=18 sc fx=glow ls=2}
 //   {: align=center lh=1.8 indent=2 dropcap keep style=caption bullet=★ bcolor=ac2 num=a|i|A|outline space=6 strike} applies to the next block
 //   ::: cols 2 | note | tip | warning | lore | callout Title | pull | dialogue … :::   fenced blocks, which may nest
-//   | a | b | tables (| {bg=ok} cell | colours a cell) · --- rule · ⁂ scene break · \pagebreak · \sectionbreak odd · [TOC] · [^1] / [^1]: notes
+//   | a | b | tables (| {bg=ok} cell | colours a cell) · --- rule · ⁂ scene break · \pagebreak · \sectionbreak odd · [TOC] · [^1] / [^1]: notes · [@key] / [@key, p. 4] citations · [Sources] list
 //   #tag · @Name · [[Entry]] · {#Bookmark c=ac2} · ![caption](lib:id){left|right|center} · [text](#Bookmark | entry:Name | studio:design | https://…)
 //   {++added++} {--removed--} {==text==}{>>comment<<} review marks · ::tab Name|hue document tabs (Chapter 1 > Scene 2 nests one level)
 // Nothing leaves the device. Reading aloud uses the browser's own voice.
@@ -51,10 +51,30 @@ const IRX_SRC = [
   '\\^(?=\\S)([^^\\n]+?)(?<=\\S)\\^',
   '~(?=[^\\s~])([^~\\n]+?)(?<=\\S)~',
   '(?<![\\w&#/\\\\])#([A-Za-z][\\w-]{0,30})',
-  '(?<![\\w@\\\\])@([A-Za-z][\\w’\'-]{1,40})(?![\\w(:\\[])'
+  '(?<![\\w@\\\\])@([A-Za-z][\\w’\'-]{1,40})(?![\\w(:\\[])',
+  '\\[@([\\w-]{1,40})(?:,\\s*([^\\]\\n]{1,40}))?\\]'
 ].join('|');
-const G = { esc: 1, code: 2, ins: 3, del: 4, cm: 5, cmn: 6, bm: 7, bmc: 8, fn: 9, wiki: 10, lt: 11, lh: 12, st: 13, sa: 14, b: 15, u: 16, s: 17, mk: 18, i: 19, sup: 20, sub: 21, tag: 22, mn: 23 };
-const kindOf = m => { for (const [k, i] of Object.entries(G)) if (m[i] != null && k !== 'cmn' && k !== 'bmc' && k !== 'lh' && k !== 'sa') return k; return 'esc'; };
+const G = { esc: 1, code: 2, ins: 3, del: 4, cm: 5, cmn: 6, bm: 7, bmc: 8, fn: 9, wiki: 10, lt: 11, lh: 12, st: 13, sa: 14, b: 15, u: 16, s: 17, mk: 18, i: 19, sup: 20, sub: 21, tag: 22, mn: 23, cite: 24, citeloc: 25 };
+const kindOf = m => { for (const [k, i] of Object.entries(G)) if (m[i] != null && k !== 'cmn' && k !== 'bmc' && k !== 'lh' && k !== 'sa' && k !== 'citeloc') return k; return 'esc'; };
+/* ---------- sources and citations: [@key] or [@key, p. 12] in the text, [Sources] for the list ---------- */
+// sources live in the project (ctx.plus.data.sources); the getter is set when the editor starts
+let SRC = () => [];
+const srcBy = k => SRC().find(x => x && x.key === k);
+const lastName = a => { a = String(a || '').trim(); if (!a) return ''; if (a.includes(',')) return a.split(',')[0].trim(); const w = a.split(/\s+/); return w[w.length - 1]; };
+const authorsOf = s => String(s.author || '').split(/\s*;\s*|\s+and\s+|\s*&\s*/).map(x => x.trim()).filter(Boolean);
+export function citeText(key, loc) { const s = srcBy(key); if (!s) return '(source? ' + key + ')'; const au = authorsOf(s), y = String(s.year || '').trim() || 'n.d.';
+  const who = au.length >= 3 ? lastName(au[0]) + ' et al.' : au.length === 2 ? lastName(au[0]) + ' & ' + lastName(au[1]) : au.length ? lastName(au[0]) : '“' + String(s.title || key).slice(0, 30) + '”';
+  return '(' + who + ', ' + y + (loc ? ', ' + String(loc).trim() : '') + ')'; }
+// one reference, written as Markdown so the title can be in italics
+export function refMd(s) { const esc = t => String(t || '').replace(/([\\`*{}\[\]()#+!~^=|@_])/g, '\\$1').trim(); const au = authorsOf(s), y = String(s.year || '').trim() || 'n.d.';
+  const who = au.length ? au.map(esc).join(au.length === 2 ? ' & ' : ', ') : ''; const t = esc(s.title || 'Untitled'), where = esc(s.where), kind = s.kind || 'web';
+  const bits = [who ? who + (/\.$/.test(who) ? '' : '.') : null, '(' + y + ').', kind === 'article' ? t + '.' : '*' + t + '*' + (kind === 'video' ? ' [Video].' : kind === 'interview' ? ' [Interview].' : '.'), where ? (kind === 'article' ? '*' + where + '*.' : where + '.') : null, s.url && /^https:\/\//i.test(s.url) ? '<' + s.url + '>' : null, s.accessed && s.url ? '(Looked at ' + esc(s.accessed) + ')' : null];
+  return bits.filter(Boolean).join(' ').replace(/<(https:[^>]+)>/, (m, u) => '[' + esc(u) + '](' + u + ')'); }
+const BIB_RX = /^\[(Sources|Bibliography|References|Works cited)\]\s*$/i;
+// the sources a text cites, in A–Z order by author; a text that cites none lists every source
+export function bibFor(md) { const keys = [...new Set((String(md || '').match(/\[@([\w-]{1,40})/g) || []).map(x => x.slice(2)))], all = SRC().filter(x => x && x.key);
+  const list = keys.length ? keys.map(srcBy).filter(Boolean) : all.slice(); return list.sort((a, b) => (lastName(authorsOf(a)[0]) || a.title || '').localeCompare(lastName(authorsOf(b)[0]) || b.title || '')); }
+
 const unesc = s => String(s).replace(/\\([\\`*{}\[\]()#+\-.!~^=|@:>_⁂])/g, '$1');
 
 export function safeHref(u) { u = String(u || '').trim(); if (/^https:\/\/[^\s"<>]+$/i.test(u)) return u; if (/^#[^\s]{1,40}$/.test(u)) return u; if (/^(entry|studio|lib|doc):[^\s"<>]{1,80}$/i.test(u)) return u; return ''; }
@@ -84,6 +104,7 @@ function tok(m, o) { const k = kindOf(m), E = o.edit, CE = E ? ' contenteditable
     case 'sup': return '<sup>' + inl(m[20], o) + '</sup>';
     case 'sub': return '<sub>' + inl(m[21], o) + '</sub>';
     case 'tag': return E ? '<span class="rt-tag"' + CE + ' data-tag="' + X(m[22]) + '">#' + X(m[22]) + '</span>' : '<span class="tag">#' + X(m[22]) + '</span>';
+    case 'cite': { const s0 = srcBy(m[24]), txt = citeText(m[24], m[25]); return E ? '<span class="rt-cite' + (s0 ? '' : ' miss') + '"' + CE + ' data-cite="' + X(m[24]) + '"' + (m[25] ? ' data-loc="' + X(m[25]) + '"' : '') + ' title="' + X(s0 ? 'Source: ' + (s0.title || m[24]) : 'No source with the key ' + m[24] + ' yet') + '">' + X(txt) + '</span>' : (o.cite ? o.cite(m[24], m[25], txt) : '<span class="cite">' + X(txt) + '</span>'); }
     case 'mn': return E ? '<span class="rt-mn"' + CE + ' data-name="' + X(m[23]) + '">@' + X(m[23]) + '</span>' : (o.mention ? o.mention(m[23]) : X(m[23]));
   } return X(m[0]); }
 
@@ -133,6 +154,7 @@ function blocks(L, o, st, inDialogue) {
     if (/^\s*(---|\*\*\*|___)\s*$/.test(ln)) { out += o.xhtml ? '<hr/>' : '<hr>'; i++; take(); continue; }
     if ((m = /^\\(pagebreak|sectionbreak)(?:\s+(\w+))?\s*$/.exec(ln))) { const kind = m[1] === 'pagebreak' ? 'page' : 'section', arg = m[2] || '';
       out += o.edit ? '<div class="rt-break" contenteditable="false" data-kind="' + kind + '"' + (arg ? ' data-arg="' + X(arg) + '"' : '') + '>' + (kind === 'page' ? 'Page break' : 'Section break' + (arg === 'odd' ? ' (next odd page)' : ' (next page)')) + '</div>' : '<div class="pb"' + (o.xhtml ? '' : ' style="break-after:page;page-break-after:always"') + '></div>'; i++; take(); continue; }
+    if (BIB_RX.test(ln)) { const lab = BIB_RX.exec(ln)[1]; out += '<div class="rt-bib" data-kind="bib" data-label="' + X(lab) + '"' + (o.edit ? ' contenteditable="false"' : '') + '>\u0002' + X(lab) + '\u0002</div>'; i++; take(); continue; }
     if (/^\[TOC\]\s*$/i.test(ln)) { out += '<div class="rt-toc" data-kind="toc"' + (o.edit ? ' contenteditable="false"' : '') + '>\u0001TOC\u0001</div>'; i++; take(); continue; }
     if ((m = /^\[\^([\w-]{1,12})\]:\s?(.*)$/.exec(ln))) { st.fns.push({ id: m[1], text: m[2] }); if (o.edit) out += '<p class="rt-fndef" data-fn="' + X(m[1]) + '">' + (inl(m[2], o) || br(o)) + '</p>'; i++; take(); continue; }
     if ((m = /^!\[((?:\\.|[^\]\\\n])*)\]\(([^)\s]+)\)(?:\{(\w+)\})?\s*$/.exec(ln))) { out += figHtml(m[1], m[2], m[3] || 'center', o); i++; take(); continue; }
@@ -145,9 +167,11 @@ function blocks(L, o, st, inDialogue) {
   return out; }
 
 /** Markdown → HTML. o: { edit, xhtml, lib(id)→url, wiki(name)→html, mention(name)→html, link(href, html)→html, review: 'accept'|'reject' } */
+function bibHtml(md, o) { const L = bibFor(md); return L.length ? '<ol class="rt-bib-l">' + L.map(s0 => '<li>' + inl(refMd(s0), o.edit ? { ...o, edit: false } : o) + '</li>').join('') + '</ol>' : '<p class="rt-toc-empty">Add a source with Cite and it appears here.</p>'; }
 export function toHtml(md, o = {}) { const st = { fns: [], heads: [] }; let html = blocks(String(md || '').replace(/\r\n?/g, '\n').split('\n'), o, st);
   const toc = st.heads.length ? '<ol class="rt-toc-l">' + st.heads.map(x => '<li class="lv' + x.lv + '">' + (o.edit ? X(plainInline(x.text)) : '<a href="#' + x.id + '">' + X(plainInline(x.text)) + '</a>') + '</li>').join('') + '</ol>' : '<p class="rt-toc-empty">Add headings and they appear here.</p>';
   html = html.replace(/\u0001TOC\u0001/g, (o.edit ? '<b>Contents</b>' : '<h2>Contents</h2>') + toc);
+  if (html.includes('\u0002')) { const bib = bibHtml(md, o); html = html.replace(/\u0002([^\u0002]*)\u0002/g, (m0, lab) => (o.edit ? '<b>' + lab + '</b>' : '<h2>' + lab + '</h2>') + bib); }
   if (!o.edit && st.fns.length) html += '<section class="rt-fns"' + (o.xhtml ? ' epub:type="footnotes"' : '') + '><hr' + (o.xhtml ? '/' : '') + '><ol>' + st.fns.map(f => '<li id="fn-' + X(f.id) + '"' + (o.xhtml ? ' epub:type="footnote"' : '') + '>' + inl(f.text, o) + ' <a href="#fnref-' + X(f.id) + '">↩</a></li>').join('') + '</ol></section>';
   if (o.xhtml) html = html.replace(/<br>/g, '<br/>').replace(/<img([^>]*?)>/g, '<img$1/>');
   return html; }
@@ -155,11 +179,11 @@ export function toHtml(md, o = {}) { const st = { fns: [], heads: [] }; let html
 /* ---------- plain text, for reading levels, read-aloud, PDF lines and search ---------- */
 function plainInline(s) { return String(s || '').replace(new RegExp(IRX_SRC, 'g'), (...m) => { const k = kindOf(m);
   switch (k) { case 'esc': return m[1]; case 'code': return m[2]; case 'ins': return m[3]; case 'del': return ''; case 'cm': return plainInline(m[5]); case 'bm': return ''; case 'fn': return ''; case 'wiki': return '[[' + m[10] + ']]';
-    case 'lt': return plainInline(m[11]); case 'st': return plainInline(m[13]); case 'b': return plainInline(m[15]); case 'u': return plainInline(m[16]); case 's': return plainInline(m[17]); case 'mk': return plainInline(m[18]); case 'i': return plainInline(m[19]); case 'sup': return m[20]; case 'sub': return m[21]; case 'tag': return '#' + m[22]; case 'mn': return '@' + m[23]; } return m[0]; }); }
+    case 'lt': return plainInline(m[11]); case 'st': return plainInline(m[13]); case 'b': return plainInline(m[15]); case 'u': return plainInline(m[16]); case 's': return plainInline(m[17]); case 'mk': return plainInline(m[18]); case 'i': return plainInline(m[19]); case 'sup': return m[20]; case 'sub': return m[21]; case 'tag': return '#' + m[22]; case 'mn': return '@' + m[23]; case 'cite': return citeText(m[24], m[25]); } return m[0]; }); }
 /** Markdown → plain lines. Lists keep a bullet or number, tables become tab-separated rows, a page break becomes \f. [[links]] and @names are kept. */
 export function plain(md, o = {}) { const out = []; const nums = []; String(md || '').replace(/\r\n?/g, '\n').split('\n').forEach(ln => { let m;
   if (/^::tab\s/.test(ln)) { out.push(ln.replace(/^::tab\s+/, '').split('|')[0].trim()); return; }
-  if (/^\{:[^}]*\}\s*$/.test(ln) || /^:{3,}/.test(ln) || /^```/.test(ln) || /^\[TOC\]\s*$/i.test(ln)) return;
+  if (/^\{:[^}]*\}\s*$/.test(ln) || /^:{3,}/.test(ln) || /^```/.test(ln) || /^\[TOC\]\s*$/i.test(ln) || BIB_RX.test(ln)) return;
   if (/^\\(pagebreak|sectionbreak)/.test(ln)) { out.push(o.breaks ? '\f' : ''); return; }
   if (/^\s*(⁂|\* \* \*)\s*$/.test(ln)) { out.push('⁂'); return; } if (/^\s*(---|\*\*\*|___)\s*$/.test(ln)) { out.push(''); return; }
   if ((m = /^\[\^([\w-]{1,12})\]:\s?(.*)$/.exec(ln))) { out.push(o.notes === false ? '' : '[' + m[1] + '] ' + plainInline(m[2])); return; }
@@ -201,6 +225,7 @@ function ser(n, inh) {
   if (c.contains('rt-wl')) return '[[' + (n.dataset.name || n.textContent) + ']]';
   if (c.contains('rt-bm')) return '{#' + n.dataset.bm + (n.dataset.c ? ' c=' + n.dataset.c : '') + '}';
   if (c.contains('rt-fn')) return '[^' + n.dataset.fn + ']';
+  if (c.contains('rt-cite')) return '[@' + n.dataset.cite + (n.dataset.loc ? ', ' + n.dataset.loc : '') + ']';
   if (c.contains('rt-spk')) return n.textContent.trim().replace(/:$/, '') + ': ';
   if (t === 'INS') return '{++' + inlineOf(n, inh) + '++}';
   if (t === 'DEL') return '{--' + inlineOf(n, inh) + '--}';
@@ -219,7 +244,7 @@ function ser(n, inh) {
 function blockIal(el) { const a = {}, s = el.style; if (s) { if (s.textAlign && s.textAlign !== 'start' && s.textAlign !== 'left') a.align = s.textAlign; if (s.lineHeight && +s.lineHeight) a.lh = +s.lineHeight; const ml = parseFloat(s.marginLeft); if (ml && /em$/.test(s.marginLeft)) a.indent = Math.round(ml / 1.5); else if (ml && /px$/.test(s.marginLeft)) a.indent = Math.round(ml / 24); }
   if (el.classList.contains('rt-dropcap')) a.dropcap = true; if (el.classList.contains('rt-keep')) a.keep = true; if (el.classList.contains('rt-capt')) a.style = 'caption'; return a; }
 const ialLine = a => Object.keys(a).length ? '{: ' + attrStr(a) + '}' : null;
-function escBlockStart(s) { if (/^\s*\d{1,3}\.\s/.test(s)) return s.replace(/\./, '\\.'); if (/^\s*(#{1,3}\s|>|[-*+]\s|\||:{3,}|\{:|---|___|```|\[TOC\]|\[\^[\w-]+\]:|!\[|::tab\s|⁂)/.test(s)) return s.replace(/^(\s*)(\S)/, (m, a, b) => a + (b === '\\' ? '' : '\\') + b); return s; }
+function escBlockStart(s) { if (/^\s*\d{1,3}\.\s/.test(s)) return s.replace(/\./, '\\.'); if (/^\s*(#{1,3}\s|>|[-*+]\s|\||:{3,}|\{:|---|___|```|\[TOC\]|\[(?:Sources|Bibliography|References|Works cited)\]|\[\^[\w-]+\]:|!\[|::tab\s|⁂)/.test(s)) return s.replace(/^(\s*)(\S)/, (m, a, b) => a + (b === '\\' ? '' : '\\') + b); return s; }
 function serList(el, lv, out) {
   const ord = el.tagName === 'OL', chk = el.classList.contains('rt-check');
   if (lv === 0) { const a = {}; if (el.dataset.bullet) a.bullet = el.dataset.bullet; if (el.dataset.bcolor) a.bcolor = el.dataset.bcolor; const ty = el.getAttribute('type'); if (ord && ty && ty !== '1') a.num = ty; if (el.classList.contains('rt-outline')) a.num = 'outline'; if (el.dataset.space) a.space = el.dataset.space; if (el.dataset.strike) a.strike = true; const l = ialLine(a); out.push(l || (out.length && LIST.test(out[out.length - 1]) ? '{:}' : null)); }
@@ -243,6 +268,7 @@ function serBlocks(root, out) {
     flush();
     if (c.contains('rt-break')) { out.push(n.dataset.kind === 'section' ? '\\sectionbreak' + (n.dataset.arg ? ' ' + n.dataset.arg : '') : '\\pagebreak'); return; }
     if (c.contains('rt-toc')) { out.push('[TOC]'); return; }
+    if (c.contains('rt-bib')) { out.push('[' + (n.dataset.label || 'Sources') + ']'); return; }
     if (c.contains('rt-scene')) { out.push('⁂'); return; }
     if (c.contains('rt-fndef')) { out.push('[^' + n.dataset.fn + ']: ' + inlineOf(n).trim()); return; }
     if (t === 'FIGURE') { const cap = n.querySelector('figcaption'); out.push('![' + (cap ? inlineOf(cap).trim().replace(/(?<!\\)\]/g, '\\]') : '') + '](' + (n.dataset.src || '') + ')' + (n.dataset.pos && n.dataset.pos !== 'center' ? '{' + n.dataset.pos + '}' : '')); return; }
@@ -277,7 +303,7 @@ function runs(s, fmt, ctx2) { let out = '', last = 0, m; const rx = new RegExp(I
       case 'lt': { const href = safeHref(unesc(m[12])); if (/^https:/i.test(href)) { const rid = 'rIdL' + (ctx2.links.length + 1); ctx2.links.push({ id: rid, href }); out += '<w:hyperlink r:id="' + rid + '">' + runs(m[11], { ...f, link: true, u: true, c: '1971C2' }, ctx2) + '</w:hyperlink>'; } else if (href[0] === '#') out += '<w:hyperlink w:anchor="' + XE(slug(href.slice(1)).replace(/-/g, '_')) + '">' + runs(m[11], { ...f, u: true, c: '1971C2' }, ctx2) + '</w:hyperlink>'; else out += runs(m[11], f, ctx2); break; }
       case 'st': { const a = parseAttrs(m[14]); if (a.c && hexOf(a.c)) f.c = hexOf(a.c); if (a.bg && hexOf(a.bg)) f.shd = hexOf(a.bg); if (a.s) f.sz = Math.round(+a.s * 1.5); if (a.sc) f.sc = true; if (a.f && FONTS[a.f] && a.f !== 'display') f.f = FONTS[a.f][1].split(',')[0].replace(/"/g, ''); if (a.fx === 'display') f.sc = true; out += runs(m[13], f, ctx2); break; }
       case 'b': out += runs(m[15], { ...f, b: true }, ctx2); break; case 'u': out += runs(m[16], { ...f, u: true }, ctx2); break; case 's': out += runs(m[17], { ...f, s: true }, ctx2); break; case 'mk': out += runs(m[18], { ...f, hl: 'yellow' }, ctx2); break; case 'i': out += runs(m[19], { ...f, i: true }, ctx2); break;
-      case 'sup': out += R(m[20], { ...f, va: 'superscript' }); break; case 'sub': out += R(m[21], { ...f, va: 'subscript' }); break; case 'tag': out += R('#' + m[22], f); break; case 'mn': out += R(ctx2.mention ? ctx2.mention(m[23]) : m[23], f); break; default: out += R(m[0], fmt); } }
+      case 'sup': out += R(m[20], { ...f, va: 'superscript' }); break; case 'sub': out += R(m[21], { ...f, va: 'subscript' }); break; case 'tag': out += R('#' + m[22], f); break; case 'mn': out += R(ctx2.mention ? ctx2.mention(m[23]) : m[23], f); break; case 'cite': out += R(citeText(m[24], m[25]), f); break; default: out += R(m[0], fmt); } }
   return out + R(s.slice(last), fmt); }
 const ROMAN = n => { const v = [[10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]; let s = ''; v.forEach(([k, r]) => { while (n >= k) { s += r; n -= k; } }); return s; };
 /** Markdown → WordprocessingML body paragraphs. Returns { xml, links:[{id,href}] }. o.first: style of the first body paragraph. */
@@ -301,6 +327,7 @@ export function toDocx(md, o = {}) { const ctx2 = { links: [], bmid: o.bmStart |
     if (/^\s*(⁂|\* \* \*)\s*$/.test(ln)) { out.push(P(runs('⁂', {}, ctx2), '<w:pStyle w:val="Break"/>')); firstPara = true; return; }
     if (/^\s*(---|\*\*\*|___)\s*$/.test(ln)) { out.push(P('', '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="999999"/></w:pBdr>')); return; }
     if (/^\\(pagebreak|sectionbreak)/.test(ln)) { out.push(P('<w:r><w:br w:type="page"/></w:r>')); firstPara = true; return; }
+    if (BIB_RX.test(ln)) { out.push(P(runs(BIB_RX.exec(ln)[1], { b: true, sz: 28 }, ctx2), '<w:spacing w:before="240" w:after="120"/>')); bibFor(md).forEach(s0 => out.push(P(runs(refMd(s0), {}, ctx2), '<w:ind w:left="720" w:hanging="720"/>'))); return; }
     if (/^\[TOC\]\s*$/i.test(ln)) { out.push(P('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-4" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Contents (right-click and choose Update Field)</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>')); return; }
     if ((m = /^\[\^([\w-]{1,12})\]:\s?(.*)$/.exec(ln))) { out.push(P(runs('[' + m[1] + '] ', { va: 'superscript' }, ctx2) + runs(m[2], {}, ctx2), '<w:ind w:firstLine="0"/><w:spacing w:before="120"/>')); return; }
     if ((m = /^!\[((?:\\.|[^\]\\\n])*)\]\(/.exec(ln))) { if (m[1]) out.push(P(runs(m[1], { i: true }, ctx2), '<w:jc w:val="center"/><w:ind w:firstLine="0"/>')); return; }
@@ -323,6 +350,8 @@ export const TAG_RX = /(?<![\w&#/\\])#([A-Za-z][\w-]{0,30})/g;
 
 /* ---------- the editor ---------- */
 export function initRichText(ctx) {
+  const srcStore = () => { const d = ctx.plus && ctx.plus.data; if (!d) return []; if (!Array.isArray(d.sources)) d.sources = []; return d.sources; };
+  SRC = () => (ctx.plus && ctx.plus.data && Array.isArray(ctx.plus.data.sources)) ? ctx.plus.data.sources : [];
   const sources = []; // places that hold writing, for tags and links: { id, label, list() → [{ id, name, text, open(), write(text) }] }
   const lore = () => (ctx.project && ctx.project.lore) || { entries: [] };
   sources.push({ id: 'lore', label: 'Story & World', list: () => (lore().entries || []).map(e => ({ id: e.id, name: e.name, kind: 'entry', text: [e.body || '', ...Object.values(e.fields || {})].join('\n'), open: () => ctx.openStory && ctx.openStory(e.id), write: f => { e.body = f(e.body || ''); Object.keys(e.fields || {}).forEach(k => { e.fields[k] = f(String(e.fields[k] || '')); }); } })) });
@@ -360,7 +389,9 @@ export function initRichText(ctx) {
     const libOpt = { edit: true, lib: libUrl };
     function render(keepCaret) { const off = keepCaret ? caretOff() : null; ed.innerHTML = toHtml(tabs[cur].body, libOpt) || '<p><br></p>'; decorate(); if (off != null) setCaret(off); drawTabs(); drawSide(); stats(); }
     function decorate() { ed.querySelectorAll('.rt-wl').forEach(n => n.classList.toggle('rt-broken', !byName(n.dataset.name))); ed.querySelectorAll('a.rt-a').forEach(a => { const href = a.dataset.href || ''; let bad = !href; if (href[0] === '#') bad = !findBookmark(href.slice(1)); else if (/^entry:/.test(href)) bad = !byName(decodeURIComponent(href.slice(6))); a.classList.toggle('rt-broken', bad); a.title = bad ? 'This link points nowhere. Edit or remove it.' : /^https:/.test(href) ? (() => { try { return new URL(href).hostname; } catch { return href; } })() : linkLabel(href); });
-      ed.querySelectorAll('.rt-toc').forEach(t => { const hs = [...ed.querySelectorAll('h1,h2,h3')]; t.innerHTML = '<b>Contents</b>' + (hs.length ? '<ol class="rt-toc-l">' + hs.map(x => '<li class="lv' + x.tagName[1] + '">' + X(x.textContent) + '</li>').join('') + '</ol>' : '<p class="rt-toc-empty">Add headings and they appear here.</p>'); }); }
+      ed.querySelectorAll('.rt-toc').forEach(t => { const hs = [...ed.querySelectorAll('h1,h2,h3')]; t.innerHTML = '<b>Contents</b>' + (hs.length ? '<ol class="rt-toc-l">' + hs.map(x => '<li class="lv' + x.tagName[1] + '">' + X(x.textContent) + '</li>').join('') + '</ol>' : '<p class="rt-toc-empty">Add headings and they appear here.</p>'); });
+      ed.querySelectorAll('.rt-cite').forEach(n => { const t = citeText(n.dataset.cite, n.dataset.loc); if (n.textContent !== t) n.textContent = t; n.classList.toggle('miss', !SRC().some(x => x.key === n.dataset.cite)); });
+      const bibs = ed.querySelectorAll('.rt-bib'); if (bibs.length) { const md = fromDom(ed); bibs.forEach(b => { b.innerHTML = '<b>' + X(b.dataset.label || 'Sources') + '</b>' + bibHtml(md, {}); }); } }
     function linkLabel(href) { if (href[0] === '#') return 'Bookmark: ' + href.slice(1); if (/^entry:/.test(href)) return 'World entry: ' + decodeURIComponent(href.slice(6)); if (/^studio:/.test(href)) return 'Opens ' + ((STUDIOS.find(s => s[0] === href.slice(7)) || [0, href.slice(7)])[1]); if (/^lib:/.test(href)) return 'A creation in your library'; return href; }
     /* sync */
     let syncT = 0; function sync(now) { clearTimeout(syncT); const run = () => { tabs[cur].body = fromDom(ed); md = doc(); opts.onInput && opts.onInput(md); stats(); drawSide(); }; if (now) run(); else syncT = setTimeout(run, 180); }
@@ -512,6 +543,28 @@ export function initRichText(ctx) {
     function topBlock(n) { while (n && n.parentNode !== ed) n = n.parentNode; return n || ed.lastElementChild; }
     function placeIn(el) { if (!el) return; let target = el; if (el.getAttribute && el.getAttribute('contenteditable') === 'false') { let nx = el.nextElementSibling; if (!nx) { nx = document.createElement('p'); nx.innerHTML = '<br>'; el.after(nx); } target = nx; } const first = target.querySelector && (target.querySelector('p,td,th,li') || target); const r = document.createRange(); r.selectNodeContents(first); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = r.cloneRange(); ed.focus({ preventScroll: true }); }
     const divTpl = (kind, arg) => toHtml('::: ' + kind + (arg ? ' ' + arg : '') + '\n' + (kind === 'cols' ? 'First column\n\nSecond column' + (+arg === 3 ? '\n\nThird column' : '') : kind === 'dialogue' ? 'Juno: Is anyone there?\nBram: Only the storm.' : kind === 'pull' ? 'A line worth repeating, set large.' : '') + '\n:::', libOpt) + '<p><br></p>';
+    // Cite: pick a source (or add one), say which page or part, and a short (Author, Year) goes in the text
+    function citeDialog() { document.querySelectorAll('.rt-pop').forEach(p => p.remove()); restore(); const r = saved && saved.cloneRange(); const list = h('div', { class: 'rt-src-list', role: 'list', 'aria-label': 'Sources in this project' });
+      const loc = h('input', { type: 'text', maxlength: 40, placeholder: 'p. 12, 3:45, chapter 2 (optional)', 'aria-label': 'Page, time or part (optional)' });
+      const find = h('input', { type: 'search', placeholder: 'Find a source', 'aria-label': 'Find a source' });
+      const F = {}; const field = (k, label, o2 = {}) => h('label', { class: 'rt-src-f' + (o2.wide ? ' wide' : '') }, h('span', null, label), F[k] = o2.select ? h('select', { 'aria-label': label }, o2.select.map(([v, t]) => h('option', { value: v }, t))) : h('input', { type: o2.type || 'text', maxlength: o2.max || 160, placeholder: o2.ph || '', 'aria-label': label }));
+      const form = h('div', { class: 'rt-src-form', hidden: true }, field('kind', 'Kind', { select: [['web', 'Web page'], ['book', 'Book'], ['article', 'Article'], ['video', 'Video'], ['interview', 'Interview']] }), field('author', 'Author(s)', { ph: 'Ada Okafor; Ben Lee', wide: true }), field('title', 'Title', { wide: true }), field('year', 'Year', { max: 12, ph: '2024' }), field('where', 'Site, publisher or journal', { wide: true }), field('url', 'Link (https://…)', { type: 'url', wide: true, max: 400 }), field('accessed', 'Looked at on', { max: 30, ph: '3 March 2026' }),
+        h('div', { class: 'btns' }, h('button', { class: 'primary', type: 'button', onclick: () => { const v = Object.fromEntries(Object.entries(F).map(([k, e]) => [k, String(e.value || '').trim()]));
+          if (!v.title && !v.author) { ctx.toast('Give the source a title or an author.'); F.title.focus(); return; } if (v.url && !/^https:\/\/\S+$/i.test(v.url)) { ctx.toast('Links need to start with https://'); F.url.focus(); return; }
+          const base = ((lastName(authorsOf(v)[0]) || v.title.split(/\s+/)[0] || 'src').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'src') + (v.year ? String(v.year).replace(/\D/g, '').slice(-2) : ''); let key = base, n = 2; while (srcBy(key)) key = base + '-' + n++;
+          srcStore().push({ key, ...v }); if (ctx.bus) ctx.bus.emit('changed'); Object.values(F).forEach(e => { if (e.tagName !== 'SELECT') e.value = ''; }); form.hidden = true; addBtn.hidden = false; draw(); const b = list.querySelector('[data-key="' + key + '"] .rt-src-use'); if (b) b.focus(); } }, 'Save source'), h('button', { type: 'button', onclick: () => { form.hidden = true; addBtn.hidden = false; addBtn.focus(); } }, 'Cancel')));
+      const addBtn = h('button', { type: 'button', onclick: () => { form.hidden = false; addBtn.hidden = true; F.author.focus(); } }, '+ Add a source');
+      const use = key => { ctx.closeModal(); ed.focus(); if (r) { const sl = getSelection(); sl.removeAllRanges(); r.collapse(false); sl.addRange(r); saved = r; } const l = loc.value.trim().replace(/[\]\n]/g, '');
+        insertInline('<span class="rt-cite" contenteditable="false" data-cite="' + X(key) + '"' + (l ? ' data-loc="' + X(l) + '"' : '') + '>' + X(citeText(key, l)) + '</span>&nbsp;'); after(); status.textContent = 'Citation added. To list your sources, open Cite again and choose Add a Sources list here.'; };
+      const draw = () => { const q = find.value.trim().toLowerCase(), all = SRC(), L = all.filter(x => !q || [x.author, x.title, x.where, x.year].join(' ').toLowerCase().includes(q));
+        list.replaceChildren(...(L.length ? L.map(x => h('div', { class: 'rt-src', role: 'listitem', 'data-key': x.key }, h('div', { class: 'rt-src-txt' }, h('b', null, citeText(x.key)), h('span', null, plainInline(refMd(x)))),
+          h('button', { type: 'button', class: 'primary rt-src-use', 'aria-label': 'Cite ' + (x.title || x.key) }, 'Cite'), h('button', { type: 'button', class: 'nx-tool', 'aria-label': 'Remove ' + (x.title || x.key) + ' from the sources' }, '×'))) : [h('p', { class: 'hint' }, all.length ? 'No source matches.' : 'No sources yet. Add the first one: the book, page, video or person you learned from.')]));
+        list.querySelectorAll('.rt-src').forEach(row => { const k = row.dataset.key; row.querySelector('.rt-src-use').onclick = () => use(k); row.querySelector('.nx-tool').onclick = () => { const S = srcStore(), i = S.findIndex(x => x.key === k); if (i >= 0) S.splice(i, 1); if (ctx.bus) ctx.bus.emit('changed'); draw(); ctx.toast('Source removed. Citations of it now show “source?”.'); }; }); };
+      find.oninput = draw; draw();
+      ctx.modal(h('div', { class: 'rt-dlg rt-cite-dlg' }, h('h3', null, 'Cite a source'), h('p', { class: 'hint' }, 'Sources are kept with the project, so every piece of writing can cite them. The citation shows as (Author, Year).'),
+        h('div', { class: 'rt-src-top' }, find, loc), list, addBtn, form,
+        h('div', { class: 'btns' }, h('button', { type: 'button', title: 'Put a list of the sources this writing cites here, sorted A–Z', onclick: () => { ctx.closeModal(); insertBlock(toHtml('[Sources]', libOpt) + '<p><br></p>'); after(); } }, 'Add a Sources list here'), h('button', { type: 'button', onclick: () => ctx.closeModal() }, 'Close'))), { label: 'Cite a source', wide: true });
+      setTimeout(() => (SRC().length ? find : addBtn).focus(), 30); }
     async function footnote() { restore(); const r = saved && saved.cloneRange(); const text = await askPrompt(ctx, 'Add a footnote', { label: 'The note. It is collected at the end of the chapter, numbered.', multiline: true }); if (!text || !text.trim()) return; tabs[cur].body = fromDom(ed); const used = new Set((tabs[cur].body.match(/\[\^([\w-]{1,12})\]/g) || []).map(x => x.slice(2, -1))); let n = 1; while (used.has(String(n))) n++; ed.focus(); if (r) { const s = getSelection(); s.removeAllRanges(); s.addRange(r); saved = r; } if (r) r.collapse(false); insertInline('<sup class="rt-fn" contenteditable="false" data-fn="' + n + '">' + n + '</sup>'); ed.insertAdjacentHTML('beforeend', '<p class="rt-fndef" data-fn="' + n + '">' + X(text.trim().replace(/\n/g, ' ')) + '</p>'); after(); status.textContent = 'Footnote ' + n + ' added at the end.'; }
     function pictureMenu(anchor) { const items = (ctx.library && ctx.library.list ? ctx.library.list() : []).filter(it => /image|art|frame|png|jpg|svg|sticker|photo|scan/i.test((it.kind || it.type || '') + ' ' + (it.name || ''))).slice(0, 40);
       const p = pop(anchor, h('div', { class: 'rt-pic-pop' }, h('b', null, 'Insert a picture'), items.length ? h('div', { class: 'rt-pic-grid' }, items.map(it => { const url = libUrl(it.id); return h('button', { type: 'button', title: it.name, 'aria-label': it.name, onclick: () => { p.close(); placePic(it); } }, url ? h('img', { src: url, alt: '' }) : it.name); })) : h('p', { class: 'hint' }, 'Your library has no pictures yet. Save art or scans to the library first.'),
@@ -562,7 +615,7 @@ export function initRichText(ctx) {
       G2('Align', B('⯇', 'Align left', () => cmd('justifyLeft')), B('≡', 'Centre', () => cmd('justifyCenter')), B('⯈', 'Align right', () => cmd('justifyRight')), B('☰', 'Justify', () => cmd('justifyFull')), lhSel, B('⇤', 'Outdent', () => indent(-1), { keys: 'Shift+Tab' }), B('⇥', 'Indent', () => indent(1), { keys: 'Tab' })),
       G2('More text', B('x₂', 'Subscript', () => cmd('subscript')), B('x²', 'Superscript', () => cmd('superscript')), B('ᴀʙ', 'Small caps', () => wrapSpan({ sc: true })), B('✨', 'Text effects and saved styles', btn => fxPop(btn)), B('⌫', 'Clear formatting', () => { restore(); snap(true); document.execCommand('removeFormat'); const s = getSelection(); if (s.rangeCount) { const r = s.getRangeAt(0); [...ed.querySelectorAll('.rt-sp')].forEach(sp => { if (r.intersectsNode(sp)) sp.replaceWith(...sp.childNodes); }); } after(); })),
       G2('Blocks', B('⫼', 'Columns', btn => popMenu(btn, [1, 2, 3].map(n => ({ label: n + (n === 1 ? ' column' : ' columns'), run: () => { const d = (() => { const s = getSelection(); const x = s.anchorNode && (s.anchorNode.nodeType === 3 ? s.anchorNode.parentNode : s.anchorNode); return x && x.closest && inEd(x.closest('.rt-cols')); })(); if (d) { snap(true); if (n === 1) { d.replaceWith(...d.childNodes); } else { d.style.columnCount = n; d.dataset.arg = n; } after(); } else if (n > 1) insertBlock(divTpl('cols', n)); } })))), B('💬', 'Callout', btn => popMenu(btn, [['note', 'Note'], ['tip', 'Tip'], ['warning', 'Warning'], ['lore', 'Lore']].map(([k, n]) => ({ label: n, run: () => insertBlock(divTpl(k)) })).concat([{ label: 'Your own title…', run: async () => { const t = await askPrompt(ctx, 'Callout title', { value: 'Did you know?' }); if (t) insertBlock(divTpl('callout', t.trim().slice(0, 30))); } }]))), B('❝', 'Pull quote', () => insertBlock(divTpl('pull'))), B('🗨', 'Two-column dialogue', () => insertBlock(divTpl('dialogue'))), B('—', 'Rule', () => insertBlock('<hr><p><br></p>')), B('⁂', 'Scene break', () => insertBlock('<p class="rt-scene">⁂</p><p><br></p>')), B('Ꭰ', 'Drop cap on this paragraph', () => setBlockStyle(b => b.tagName === 'P' && b.classList.toggle('rt-dropcap')))),
-      G2('Long documents', B('⤓', 'Page break', () => insertBlock(toHtml('\\pagebreak', libOpt) + '<p><br></p>'), { keys: 'Ctrl+Enter' }), B('§', 'Section break', btn => popMenu(btn, [{ label: 'Section break: next page', run: () => insertBlock(toHtml('\\sectionbreak', libOpt) + '<p><br></p>') }, { label: 'Section break: next odd page', run: () => insertBlock(toHtml('\\sectionbreak odd', libOpt) + '<p><br></p>') }, { label: 'Keep this paragraph with the next', run: () => setBlockStyle(b => b.classList.toggle('rt-keep')) }])), B('¹', 'Footnote', () => footnote()), B('📑', 'Table of contents', () => insertBlock(toHtml('[TOC]', libOpt) + '<p><br></p>')), B('Ω', 'Emoji and symbols', btn => symbolPop(btn))),
+      G2('Long documents', B('⤓', 'Page break', () => insertBlock(toHtml('\\pagebreak', libOpt) + '<p><br></p>'), { keys: 'Ctrl+Enter' }), B('§', 'Section break', btn => popMenu(btn, [{ label: 'Section break: next page', run: () => insertBlock(toHtml('\\sectionbreak', libOpt) + '<p><br></p>') }, { label: 'Section break: next odd page', run: () => insertBlock(toHtml('\\sectionbreak odd', libOpt) + '<p><br></p>') }, { label: 'Keep this paragraph with the next', run: () => setBlockStyle(b => b.classList.toggle('rt-keep')) }])), B('¹', 'Footnote', () => footnote()), B('❝', 'Cite a source', () => citeDialog()), B('📑', 'Table of contents', () => insertBlock(toHtml('[TOC]', libOpt) + '<p><br></p>')), B('Ω', 'Emoji and symbols', btn => symbolPop(btn))),
       G2('Review', B('🗩', 'Comment on the selection', () => addComment()), suggestBtn, B('✓?', 'Review comments and changes', () => ctx.modal(reviewPanel(), { label: 'Review' })), B('⇆', 'Compare versions', () => compareDlg())),
       G2('Find and view', B('🔍', 'Find and replace', () => openFind(true), { keys: 'Ctrl+F' }), sideBtn, B('#', 'Tags', () => ctx.modal(tagsPanel(null, () => render(true)), { label: 'Tags' })), B('⛓', 'Links in this document', () => linksPanel()), B('🔖≡', 'Bookmarks', () => bookmarksPanel()), focusBtn, printBtn, readBtn, B('Aa', 'Easier reading', btn => dysPop(btn)), B('◔', 'Word goal', () => setGoal()))
     ];
@@ -658,7 +711,7 @@ export function initRichText(ctx) {
       onInput: v => { ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); opts.onInput && opts.onInput(v); }, onChange: v => { ta.dispatchEvent(new Event('change', { bubbles: true })); opts.onChange && opts.onChange(v); } });
     ta.rich = api; ta.hidden = true; ta.setAttribute('aria-hidden', 'true'); ta.tabIndex = -1; if (ta.parentNode) { ta.parentNode.insertBefore(host, ta); } host.append(ta, api.el); return host; }
 
-  ctx.rich = { createEditor, attach, refreshAll, toHtml: (md, o = {}) => toHtml(md, o.lib || o.xhtml ? o : { ...o, lib: libUrl }), fromDom, fromHtml, plain, words, toDocx, toMarkdown, splitTabs, joinTabs, allTags, renameTag, tagsPanel, sources, libUrl,
+  ctx.rich = { sources: () => SRC().slice(), citeText, createEditor, attach, refreshAll, toHtml: (md, o = {}) => toHtml(md, o.lib || o.xhtml ? o : { ...o, lib: libUrl }), fromDom, fromHtml, plain, words, toDocx, toMarkdown, splitTabs, joinTabs, allTags, renameTag, tagsPanel, sources, libUrl,
     on: () => LS.get('off', false) !== true };
 
   /** Write in the full editor in a dialog, for small text boxes (speaker notes, briefs) that have no room for a toolbar. */
