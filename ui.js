@@ -224,6 +224,7 @@ export function buildUI(ctx) {
       h('button', { onclick: () => ctx.gotoTab('left', 'materials') }, '✦ Presets'),
       h('button', { title: 'Grow your own textures by wiring pattern nodes together', onclick: () => { stdify(o); const b = tm.map(snap); openLab(ctx, { mats: tm, onChange: () => bus.emit('mats', o), onDone: () => { commitMats(o, tm, b); renderInspector(); } }); } }, (first.userData && first.userData.mg ? '⬡ Material Lab ✓' : '⬡ Material Lab…')),
       o.userData.part && ctx.parts ? h('button', { title: 'Change this part\'s sizes', onclick: () => ctx.parts.open(o) }, '⚙ Edit part…') : null,
+      o.userData.kit && ctx.kitbash ? h('button', { title: 'Keep building this kit model', onclick: () => ctx.kitbash.open(o) }, '🧩 Edit kit…') : null,
       ctx.paint3d ? h('button', { title: 'Brush paint, glow and stickers straight onto this object in the 3D view', onclick: () => ctx.paint3d.start(o) }, mats.some(m => m.userData && m.userData.paint) ? '🖌 Paint on model ✓' : '🖌 Paint on model') : null));
     return sec('Material', body);
   }
