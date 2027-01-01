@@ -15,7 +15,7 @@ export function initBlocks(Blockly, ctx) {
   const Order = Blockly.JavaScript.Order || gen.ORDER || {};
   const O = { NONE: Order.NONE ?? 99, ATOMIC: Order.ATOMIC ?? 0, CALL: Order.FUNCTION_CALL ?? 2, AWAIT: Order.AWAIT ?? 4 };
   gen.INFINITE_LOOP_TRAP = 'await __loop();\n';
-  gen.addReservedWords('gotoCard,playTune,stopTune,me,askDeck,onAnswer,getAccuracy,getStreak,getQuestionLevel,getAnswered,loseLife,addLife,nextLevel,restartLevel,setCheckpoint,effect,onStomp,onLivesOut,getLives,getLevel,obj,wait,frame,broadcast,broadcastAndWait,spawn,sound,note,message,win,lose,restart,getScore,setScore,addScore,getTimer,startTimer,keyDown,touching,ask,narrate,startStory,cameraTo,cameraMode,teleportPlayer,playerSpeed,stopAll,log,random,onStart,onClick,onKey,onTouch,every,onMessage,world,THREE,story,game,__loop');
+  gen.addReservedWords('gotoCard,addBehaviour,hurt,heal,getHealth,playTune,stopTune,me,askDeck,onAnswer,getAccuracy,getStreak,getQuestionLevel,getAnswered,loseLife,addLife,nextLevel,restartLevel,setCheckpoint,effect,onStomp,onLivesOut,getLives,getLevel,obj,wait,frame,broadcast,broadcastAndWait,spawn,sound,note,message,win,lose,restart,getScore,setScore,addScore,getTimer,startTimer,keyDown,touching,ask,narrate,startStory,cameraTo,cameraMode,teleportPlayer,playerSpeed,stopAll,log,random,onStart,onClick,onKey,onTouch,every,onMessage,world,THREE,story,game,__loop');
   const registry = [];
 
   const dd = list => list.map(x => [x, x]);
@@ -170,6 +170,15 @@ export function initBlocks(Blockly, ctx) {
   def('game', 'g_addlife', 'add {num:N=1} lives', 'stmt', ({ v }) => `addLife(${v('N')});\n`);
   def('game', 'g_nextlevel', 'go to next level', 'stmt', () => `nextLevel();\n`);
   def('game', 'g_gotocard', 'go to Game Map card {text:CARD=Title}', 'stmt', ({ v }) => `gotoCard(${v('CARD')});\n`);
+  /* game behaviours (gamebeh.js): the same rules as the Animate tab, added while playing */
+  def('game', 'gb_follow', '{obj:OBJ} follows the player at speed {num:S=2} within {num:R=8}', 'stmt', ({ ob, v }) => `addBehaviour(${ob('OBJ')}, 'follow', { speed: ${v('S')}, range: ${v('R')} });\n`);
+  def('game', 'gb_shoot', '{obj:OBJ} shoots {dd:A=player|facing|left|right} every {num:E=1.2} secs', 'stmt', ({ ob, v, f }) => `addBehaviour(${ob('OBJ')}, 'shoot', { aim: '${f('A')}', every: ${v('E')} });\n`);
+  def('game', 'gb_shootkey', '{obj:OBJ} shoots when key {text:K=f} is held', 'stmt', ({ ob, v }) => `addBehaviour(${ob('OBJ')}, 'shoot', { fire: 'key', key: ${v('K')}, aim: 'facing' });\n`);
+  def('game', 'gb_collect', '{obj:OBJ} can be collected for {num:P=1} points', 'stmt', ({ ob, v }) => `addBehaviour(${ob('OBJ')}, 'collect', { points: ${v('P')} });\n`);
+  def('game', 'gb_health', 'give {obj:OBJ} {num:HP=3} health', 'stmt', ({ ob, v }) => `addBehaviour(${ob('OBJ')}, 'health', { hp: ${v('HP')} });\n`);
+  def('game', 'gb_hurt', 'hurt {obj:OBJ} by {num:N=1}', 'stmt', ({ ob, v }) => `hurt(${ob('OBJ')}, ${v('N')});\n`);
+  def('game', 'gb_heal', 'heal {obj:OBJ} by {num:N=1}', 'stmt', ({ ob, v }) => `heal(${ob('OBJ')}, ${v('N')});\n`);
+  def('sensing', 'gb_gethealth', 'health of {obj:OBJ}', 'value', ({ ob }) => `getHealth(${ob('OBJ')})`, { out: 'Number' });
   def('game', 'g_restartlevel', 'restart level', 'stmt', () => `restartLevel();\n`);
   def('game', 'g_checkpoint', 'set checkpoint here', 'stmt', () => `setCheckpoint();\n`);
   def('game', 'g_effect', 'play effect {text:T=sparkle}', 'stmt', ({ v }) => `effect(${v('T')});\n`);

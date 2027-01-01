@@ -412,15 +412,16 @@ export function createRuntime(ctx) {
     ctx.things().forEach(o => {
       if (o === p || !o.visible || RT.deleted.has(o)) return; const r = o.userData.role; if (!r || r === 'solid' || r === 'ground' || r === 'player') return;
       if (!boxOf(o).expandByScalar(eps).intersectsBox(pb)) return;
+      if (r === 'collectible' && (o.userData._rt || []).some(b => b.type === 'collect')) return;   // its Collect behaviour (gamebeh.js) scores it instead
       if (r === 'collectible') { o.visible = false; RT.dirty = true; RT.collected++; addScore(1); sound('coin'); broadcast('collect:' + o.name); if (RT.collected >= RT.totalCollect && RT.totalCollect) broadcast('all-collected'); }
       else if (r === 'checkpoint') { if (RT.lastCp !== o) { RT.lastCp = o; setCheckpoint(o); sound('powerup'); effect('sparkle', o.position); banner('Checkpoint', 1.2); broadcast('checkpoint'); } }
       else if (r === 'life') { o.visible = false; RT.dirty = true; addLife(1); sound('powerup'); effect('hearts', o.position); }
       else if (r === 'key') { o.visible = false; RT.dirty = true; RT.keysHeld++; sound('coin'); hud(); broadcast('key'); }
       else if (r === 'hazard' && RT.g2) { const enemy = /walker|flyer/.test(o.userData.tile || '') || (o.userData._rt || []).some(b => b.type === 'walker');
         if (enemy && RT.vy < -1 && p.position.y > o.position.y + .35) { o.visible = false; RT.dirty = true; RT.vy = 8; addScore(2); sound('hit'); effect('boom', o.position); (RT.handlers.stomp || []).filter(h => nameMatch(o, h.n)).forEach(h => safe(h.f)); broadcast('stomp:' + o.name); }
-        else if (!RT.hurt || RT.time - RT.hurt > 1) loseLife(); }
+        else if (!RT.hurt || RT.time - RT.hurt > 1) { if (!(ctx.gameBeh && ctx.gameBeh.playerHurt(o))) loseLife(); } }   // a player with a Health behaviour loses health first
       else if (r === 'goal' && RT.g2) { if (!RT.over && RT.time - (RT.goalAt || -9) > 1) { RT.goalAt = RT.time; broadcast('goal'); nextLevel(); } }
-      else if (r === 'hazard') { if (!RT.hurt || RT.time - RT.hurt > 1) { RT.hurt = RT.time; sound('hit'); teleportPlayer(RT.startPos.x, RT.startPos.y, RT.startPos.z); banner('Ouch! Back to start', 1.5); broadcast('hurt'); } }
+      else if (r === 'hazard') { if (ctx.gameBeh && ctx.gameBeh.playerHurt(o)) return; if (!RT.hurt || RT.time - RT.hurt > 1) { RT.hurt = RT.time; sound('hit'); teleportPlayer(RT.startPos.x, RT.startPos.y, RT.startPos.z); banner('Ouch! Back to start', 1.5); broadcast('hurt'); } }
       else if (r === 'goal') { if (!RT.over) { win(RT.totalCollect ? `You collected ${RT.collected} of ${RT.totalCollect} items` : 'You reached the goal!'); broadcast('goal'); } }
     });
   }
@@ -446,7 +447,7 @@ export function createRuntime(ctx) {
     if (!RT.dialogOpen || true) updatePlayer(dt);
     placeBubbles();
   }
-  function stepBehaviors(dt) { for (const o of ctx.things()) { const list = o.userData._rt; if (!list || !list.length || !o.visible) continue; for (const b of list) B[b.type]?.(o, b._st, RT.time, dt, b); } }
+  function stepBehaviors(dt) { for (const o of ctx.things()) { const list = o.userData._rt; if (!list || !list.length || !o.visible) continue; for (const b of list) (B[b.type] || (ctx.behExtra && ctx.behExtra[b.type]))?.(o, b._st, RT.time, dt, b); } }   // game behaviours (gamebeh.js) add theirs in ctx.behExtra
   function setPreview(on) {
     if (RT.running) return;
     if (on === !!RT.previewing) return; RT.previewing = on;
@@ -457,5 +458,5 @@ export function createRuntime(ctx) {
   function look(dx, dy) { if (!RT.running || !RT.player || RT.camMode === 'orbit') return false; if (ctx.settings.mode2d) return true; RT.camYaw -= dx * .006; RT.camPitch = Math.max(-.2, Math.min(1.2, RT.camPitch + dy * .006)); return true; }
   function zoom(d) { if (RT.camMode === 'third') RT.camDist = Math.max(2, Math.min(12, RT.camDist + d * .005)); }
 
-  return { RT, api, enterLevel: n => enterLevel(n, false), start, stop, update, click, look, zoom, setPreview, previewStep, sampleKeys, setCamMode, narrate, startStory, sound, get running() { return RT.running; }, hud };
+  return { RT, api, respawn, boxTouch, enterLevel: n => enterLevel(n, false), start, stop, update, click, look, zoom, setPreview, previewStep, sampleKeys, setCamMode, narrate, startStory, sound, get running() { return RT.running; }, hud };
 }

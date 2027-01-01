@@ -156,10 +156,14 @@ export function buildUI(ctx) {
     root.append(sec('Game', G));
     // behaviours
     const beh = o.userData.beh || []; const B = [];
-    beh.forEach((b, i) => B.push(h('div', { class: 'beh' }, row(b.type, h('button', { 'aria-label': 'Remove behaviour', style: 'margin-left:auto;padding:0 7px', onclick: () => { ctx.setProp(o, 'beh', beh.filter((_, j) => j !== i)); renderInspector(); renderAnimate(); } }, icon('close'))),
+    const LBL = k => (ctx.BEH_LABELS && ctx.BEH_LABELS[k]) || k;
+    beh.forEach((b, i) => B.push(h('div', { class: 'beh' }, row(LBL(b.type), h('button', { 'aria-label': 'Remove behaviour', style: 'margin-left:auto;padding:0 7px', onclick: () => { ctx.setProp(o, 'beh', beh.filter((_, j) => j !== i)); renderInspector(); renderAnimate(); } }, icon('close'))),
       ...(BEH_PARAMS[b.type] || []).map(([k, mn, mx, st, d]) => { const r = h('input', { type: 'range', min: mn, max: mx, step: st, value: b[k] ?? d }); const val = h('span', { style: 'width:34px;text-align:right;color:var(--dim)' }, (b[k] ?? d));
         r.oninput = () => { b[k] = +r.value; val.textContent = r.value; }; r.onchange = () => { const nb = JSON.parse(JSON.stringify(beh)); nb[i][k] = +r.value; ctx.setProp(o, 'beh', nb); };
-        return row(k, r, val); }),
+        r.setAttribute('aria-label', LBL(k)); return row(LBL(k), r, val); }),
+      ...(ctx.BEH_OPTS && ctx.BEH_OPTS[b.type] || []).map(([k, label, kind, d]) => { const put = val => { const nb = JSON.parse(JSON.stringify(beh)); nb[i][k] = val; ctx.setProp(o, 'beh', nb); }, cur = b[k] ?? d;
+        const el = kind === 'check' ? h('input', { type: 'checkbox', checked: cur !== false, 'aria-label': label, onchange: e => put(e.target.checked) }) : kind === 'text' ? h('input', { type: 'text', value: cur || '', maxlength: 60, 'aria-label': label, style: 'flex:1;min-width:0', onchange: e => put(e.target.value.trim()) }) : h('select', { 'aria-label': label, onchange: e => put(e.target.value) }, kind.map(([val, txt]) => h('option', { value: val, selected: cur === val }, txt)));
+        return row(label, el); }),
       b.type === 'patrol' ? row('axis', h('select', { onchange: e => { const nb = JSON.parse(JSON.stringify(beh)); nb[i].axis = e.target.value; ctx.setProp(o, 'beh', nb); } }, ['x', 'z'].map(a => h('option', { value: a, selected: (b.axis || 'x') === a }, a)))) : null)));
     if (!beh.length) B.push(h('div', { class: 'hint' }, 'No behaviours. Add some in the Animate tab — they run when you press Run.'));
     root.append(sec('Behaviours', B));
@@ -241,10 +245,13 @@ export function buildUI(ctx) {
       row('Live preview', h('input', { type: 'checkbox', checked: previewing, onchange: e => { previewing = e.target.checked; ctx.rt.setPreview(previewing); } }))]));
     if (!o) { root.append(h('div', { class: 'empty' }, 'Select an object to animate it.')); return; }
     const beh = o.userData.beh || [];
-    root.append(sec('Add behaviour', [h('div', { class: 'btns' }, Object.keys(BEH_PARAMS).map(t => h('button', { onclick: () => {
+    const GB = ctx.GAME_BEH || [];
+    root.append(sec('Add behaviour', [h('div', { class: 'btns' }, Object.keys(BEH_PARAMS).filter(t => !GB.includes(t)).map(t => h('button', { onclick: () => {
       const d = { type: t }; (BEH_PARAMS[t] || []).forEach(([k, , , , v]) => d[k] = v); ctx.setProp(o, 'beh', [...beh, d]); renderInspector(); renderAnimate();
     } }, t))),
       h('div', { class: 'hint' }, 'spin · float · pulse · sway · orbit · patrol are movement. idle · walk · wave · dance move the limbs of people & robots. rotors spins rings and propellers.')]));
+    if (GB.length) root.append(sec('Game behaviours', [h('div', { class: 'btns' }, GB.map(t => h('button', { title: (ctx.GAME_HELP || {})[t] || '', 'aria-label': 'Add ' + ((ctx.BEH_LABELS || {})[t] || t), onclick: () => { ctx.setProp(o, 'beh', [...beh.filter(x => x.type !== t), ctx.behDefaults ? ctx.behDefaults(t) : { type: t }]); renderInspector(); renderAnimate(); } }, (ctx.BEH_LABELS || {})[t] || t))),
+      h('div', { class: 'hint' }, 'They work in 2D and 3D when you press Run. Change their settings in the Inspector under Behaviours. Blocks can add them too (Game).')]));
     // imported clips
     const clips = ctx.clipsOf.get(o) || [];
     root.append(sec(`Model animations (${clips.length})`, clips.length ? [

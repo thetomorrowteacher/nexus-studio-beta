@@ -67,7 +67,7 @@ const isWorld = () => !B.dataset.page || B.dataset.page === 'world';
     let l = Math.max(12, q0.left + 8), r = Math.min(W - 12, q0.right - 8), t = Math.max(12, q0.top + 8), b = Math.min(Hh - 12, q0.bottom - 8);
     const hit = q => q.right > l && q.left < r && q.bottom > t && q.top < b;
     const side = id => { const n = $(id); if (!vis(n) || n.classList.contains('orb-float')) return false; const q = n.getBoundingClientRect(); if (!hit(q)) return false; if ((q.left + q.right) / 2 < (l + r) / 2) l = Math.max(l, q.right + 14); else r = Math.min(r, q.left - 14); return true; };
-    side('left'); if (!side('right')) side('dock-rail'); { const rb = $('ribbon'); if (vis(rb)) { const q = rb.getBoundingClientRect(); if (q.height > q.width * 1.5) side('ribbon'); } }
+    side('left'); if (!side('right')) side('dock-rail'); side('px-panel');   // the 2D Parallax layers panel: keep the tool ring clear of it { const rb = $('ribbon'); if (vis(rb)) { const q = rb.getBoundingClientRect(); if (q.height > q.width * 1.5) side('ribbon'); } }
     ['titlebar', 'ribbon', 'scenebar'].forEach(id => { const n = $(id); if (!vis(n)) return; const q = n.getBoundingClientRect(); if (q.height > q.width) return; if (hit(q) && (q.top + q.bottom) / 2 < (t + b) / 2) t = Math.max(t, q.bottom + 10); });
     [$('bottom'), D.querySelector('#status .nx-status'), $('g2')].forEach(n => { if (!vis(n)) return; const q = n.getBoundingClientRect(); if (hit(q) && (q.top + q.bottom) / 2 > (t + b) / 2) b = Math.min(b, q.top - 8); });
     return { l, r, t, b, w: Math.max(0, r - l), h: Math.max(0, b - t) };
