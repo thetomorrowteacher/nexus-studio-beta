@@ -83,6 +83,7 @@ import { initRig } from './rig.js';
 import { initSmart, SMART, layout as smartLayout, drawParts } from './smart.js';
 import { initMediaPacks, MORE_SMART } from './packs-media.js';
 import { initSoundPacks } from './packs-sound.js';
+import { initWorldPacks } from './packs-world.js';
 import { initGrade } from './grade.js';
 import { initCut } from './cutmode.js';
 import { initModifiers } from './modifiers.js';
@@ -402,6 +403,7 @@ initFx(ctx);
 initBoard(ctx);
 initArt(ctx);
 initSoundPacks(ctx);
+initWorldPacks(ctx);
 Object.assign(SMART, MORE_SMART); initMediaPacks(ctx, { layout: smartLayout, drawParts });   // waits for Motion by itself
 initSound(ctx);
 initVideo(ctx);

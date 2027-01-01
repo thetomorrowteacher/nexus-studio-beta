@@ -213,7 +213,7 @@ export function initLearn(ctx) {
   const sure = async what => !dirty() || await askConfirm(ctx, 'It replaces the world you have open. Save it first from the File menu if you want to keep it.', { title: what + ': start now?', ok: 'Continue' });
   function home(tabId = 'learn') { if (tabId === 'lessons' || tabId === 'paths') tabId = 'learn';   /* the Core Pathways live on Home, the one start screen */
     const pane = h('div', { class: 'home-pane' });
-    const tabs = [['learn', 'Lessons'], ['stories', 'Story worlds'], ['scenes', 'Scenes'], ['start', 'Start building']];
+    const tabs = [['learn', 'Lessons'], ['stories', 'Story worlds'], ['scenes', 'Scenes'], ['games', 'Games'], ['start', 'Start building']];
     const nav = h('div', { class: 'home-tabs', role: 'tablist' }, tabs.map(([id, name]) => h('button', { role: 'tab', 'data-home': id, onclick: () => show(id) }, name)));
     const cardBtn = (title, sub, extra, fn, cls = '') => h('button', { class: 'home-card ' + cls, onclick: fn }, extra, h('b', null, title), h('span', null, sub));
     function show(id) {
@@ -234,6 +234,7 @@ export function initLearn(ctx) {
         h('div', { class: 'home-grid' }, STORIES.map(s => { const sc = SCENES.find(x => x.id === s.scene); return cardBtn(s.title, s.hook, h('i', { class: 'sw', style: `background:linear-gradient(160deg,${sc.swatch[0]} 55%,${sc.swatch[1]} 55%)` }, h('small', null, s.place)), async () => { if (!await sure('Opening a story world')) return; ctx.closeModal(); ctx.collab && ctx.collab.live && ctx.collab.leave({ quiet: true }); ctx.openStory(s.id); say(s.title + '. ' + s.hook); }, 'tall'); })));
       if (id === 'scenes') fill(pane, h('p', { class: 'hint' }, 'A scene changes the whole background: sky, ground and scenery. Whatever you have built stays where it is.'),
         h('div', { class: 'home-grid' }, SCENES.map(sc => cardBtn(sc.name, sc.id === ctx.settings.scene ? 'In use now' : 'Use this scene', h('i', { class: 'sw', style: `background:linear-gradient(160deg,${sc.swatch[0]} 55%,${sc.swatch[1]} 55%)` }), () => { ctx.closeModal(); ctx.applyScene(sc.id); }, 'tall'))));
+      if (id === 'games' && ctx.worldPacks) fill(pane, ...ctx.worldPacks.gamesPane(sure));
       if (id === 'start') fill(pane, h('div', { class: 'home-grid' },
         cardBtn('New empty world', 'A blank studio to build anything.', icon('cube'), async () => { if (!await sure('Starting a new world')) return; ctx.closeModal(); ctx.collab && ctx.collab.live && ctx.collab.leave({ quiet: true }); ctx.newProject(); }),
         cardBtn('Join with a code', 'Build with friends, or open a world someone shared.', icon('person'), () => { ctx.closeModal(); ctx.collab.open(); }),

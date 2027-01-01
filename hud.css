@@ -334,6 +334,7 @@ body.phone #titlebar .pg-pick span{max-width:92px}
 
 /* ================= 6. Layers: dialogs, menus, tooltips, shortcuts, help, boot ================= */
 #nx-layer{position:fixed;inset:0;z-index:var(--z-pop);pointer-events:none}
+#nx-layer:has(>.nx-scrim){z-index:calc(var(--z-modal) + 1)}   /* a question asked from an open dialog shows above it */
 #nx-layer>*{pointer-events:auto}
 #modal{background:var(--scrim);z-index:var(--z-modal)}
 #modal-card{background:var(--s2);border:1px solid var(--line2);border-radius:var(--r4);box-shadow:var(--e3);animation:nx-pop-in var(--d-base) var(--e-out) 1}

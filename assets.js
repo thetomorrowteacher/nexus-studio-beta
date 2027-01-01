@@ -348,6 +348,7 @@ add('sp_cloud', 'Cloud (2D)', S2, () => card('Cloud', 3, 1.4, (g, w, h) => { g.f
 add('sp_sun', 'Sun (2D)', S2, () => card('Sun', 2, 2, (g, w, h) => { g.strokeStyle = '#ffb22e'; g.lineWidth = w * .05; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; g.beginPath(); g.moveTo(w / 2 + Math.cos(a) * w * .34, h / 2 + Math.sin(a) * w * .34); g.lineTo(w / 2 + Math.cos(a) * w * .46, h / 2 + Math.sin(a) * w * .46); g.stroke(); } g.fillStyle = '#ffd24a'; g.beginPath(); g.arc(w / 2, h / 2, w * .28, 0, 7); g.fill(); }), { y: 8 });
 
 export const ASSETS = A;
+export const KIT = { M, mesh, bx, cy, sp, tor, G, glow, glass, cone, caps, hemi, lay, wheel, pivot };   // for packs-world.js
 export const CATEGORIES = ['Story Worlds', '2D Sprites', 'Structure', 'Furniture', 'Tech', 'Vehicles', 'Characters', 'Nature', 'Props', 'Game', 'Shapes'];
 
 /* ---------- material presets ---------- */
