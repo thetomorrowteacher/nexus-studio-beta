@@ -14,8 +14,9 @@ export const TYPES = {
   lore: { name: 'Lore', many: 'Lore', hue: '#2bb673', fields: [['rule', 'The rule or fact'], ['why', 'Why it matters']] },
   chapter: { name: 'Chapter', many: 'Chapters', hue: '#8a93a8', fields: [['goal', 'What must happen'], ['pov', 'Whose eyes we see through'], ['status', 'Status (idea, draft, done)']] },
 };
-const VIEWS = [['write', 'Write'], ['wall', 'Gallery'], ['lanes', 'Story lanes'], ['pulse', 'Writing Pulse'], ['loop', 'Story Loop'], ['board', 'Corkboard'], ['map', 'Constellation'], ['time', 'Timeline'], ['book', 'Manuscript'], ['rel', 'Relationships'], ['track', 'Trackers'], ['atlas', 'Map'], ['mapb', 'Map builder'], ['city', 'City page'], ['beats', 'Beat board'], ['calendar', 'Calendar'], ['mission', 'Mission'], ['arg', 'Clue trail'], ['collage', 'Collage']];   // the last four are drawn by bible.js
+const VIEWS = [['write', 'Write'], ['wall', 'Gallery'], ['lanes', 'Story lanes'], ['pulse', 'Writing Pulse'], ['loop', 'Story Loop'], ['board', 'Corkboard'], ['map', 'Constellation'], ['time', 'Timeline'], ['book', 'Manuscript'], ['rel', 'Relationships'], ['track', 'Trackers'], ['atlas', 'Map'], ['mapb', 'Map builder'], ['city', 'City page'], ['camp', 'Campaign'], ['beats', 'Beat board'], ['calendar', 'Calendar'], ['mission', 'Mission'], ['arg', 'Clue trail'], ['collage', 'Collage']];   // the last four are drawn by bible.js
 const words = s => (String(s || '').match(/\S+/g) || []).length;
+const WORLD = ['atlas', 'mapb', 'city', 'camp'], WORLD_HINT = { atlas: 'pins and routes on a map picture', mapb: 'a top-down map from props', city: 'a 3D city block through the day', camp: 'cast, map, seats and a campaign book' };
 
 export function initStory(ctx) {
   const { bus } = ctx;
@@ -44,7 +45,7 @@ export function initStory(ctx) {
 
   function bar() {
     const total = L.entries.filter(e => e.type === 'chapter').reduce((n, e) => n + words(e.body), 0);
-    top.replaceChildren(ctx.pageTabs('story'), h('div', { class: 'nx-toolbar' }, h('div', { class: 'sd-views', role: 'tablist', 'aria-label': 'Story views' }, VIEWS.map(([k, l]) => h('button', { class: view === k ? 'on' : '', role: 'tab', 'aria-selected': String(view === k), onclick: () => { view = k; draw(); } }, l))),
+    top.replaceChildren(ctx.pageTabs('story'), h('div', { class: 'nx-toolbar' }, h('div', { class: 'sd-views', role: 'tablist', 'aria-label': 'Story views' }, VIEWS.filter(([k]) => !WORLD.includes(k) || k === WORLD[0]).map(([k, l]) => WORLD.includes(k) ? worldTab() : h('button', { class: view === k ? 'on' : '', role: 'tab', 'aria-selected': String(view === k), onclick: () => { view = k; draw(); } }, l))),
         h('span', { class: 'st-spacer' }), h('span', { class: 'hint' }, L.entries.length + ' entries · ' + total + ' words'),
         (() => { const n = L.entries.filter(e => e.type === 'chapter').length; return n && L.entries.some(e => e.spoil) ? h('select', { 'aria-label': 'Reading as', title: 'See the world as a reader would after a chapter: entries locked to later chapters are hidden', onchange: ev => { L.bible = L.bible || {}; L.bible.reader = +ev.target.value || 0; if (E(cur) && locked(E(cur))) cur = (L.entries.find(x => !locked(x)) || {}).id || null; save(); draw(); } }, h('option', { value: 0 }, 'Reading as: the author'), Array.from({ length: n }, (_, i) => h('option', { value: i + 1, selected: readerAt() === i + 1 }, 'Reader after chapter ' + (i + 1)))) : null; })(),
         ctx.book3d ? (() => { const m = ctx.book3d.mini(); if (m) m.onclick = () => ctx.book3d.open(); return m; })() : null,
@@ -55,6 +56,9 @@ export function initStory(ctx) {
     const cur_ = E(cur), n = t => L.entries.filter(e => e.type === t).length;
     ctx.status && ctx.status('story', [{ k: 'ENTRIES', v: L.entries.length }, { k: 'CHARACTERS', v: n('char') }, { k: 'PLACES', v: n('place') }, { k: 'CHAPTERS', v: n('chapter') }, { k: 'WORDS', v: total }, cur_ && view === 'write' ? { k: 'OPEN', v: TYPES[cur_.type].name + ': ' + String(cur_.name).slice(0, 30) } : null, { k: 'HINT', v: 'Link entries with [[double brackets]]' }].filter(Boolean));
   }
+  // the world tools share one tab: it opens a menu, and shows which tool is open
+  function worldTab() { const on = WORLD.includes(view), name = k => (VIEWS.find(v => v[0] === k) || [])[1];
+    return h('button', { class: 'sy-worldtab' + (on ? ' on' : ''), role: 'tab', 'aria-selected': String(on), 'aria-haspopup': 'menu', title: 'Map, Map builder, City page and Campaign', onclick: ev => popMenu(ev.currentTarget, [{ head: 'World tools' }].concat(WORLD.map(k => ({ label: name(k) + (view === k ? ' ✓' : ''), hint: WORLD_HINT[k], run: () => { view = k; draw(); } })))) }, on ? 'World: ' + name(view) : 'World tools', h('span', { 'aria-hidden': 'true' }, ' ▾')); }
   function binder() {
     const hit = e => !locked(e) && (!q || (ctx.loreKit ? ctx.loreKit.searchText(e) : (e.name + ' ' + e.body + ' ' + Object.values(e.fields || {}).join(' ')).toLowerCase()).includes(q));
     const item = e => h('button', { class: 'sy-item' + (e.id === cur ? ' on' : ''), 'aria-current': e.id === cur ? 'true' : null, onclick: () => { cur = e.id; view = 'write'; draw(); } }, e.name || 'Untitled');
@@ -87,6 +91,7 @@ export function initStory(ctx) {
         ctx.board && ctx.board.addNote ? btn('Note on Whiteboard', () => { ctx.board.addNote(e.name + '\n' + (e.body || '').slice(0, 160)); ctx.toast('Added to the whiteboard.'); }) : null)),
       h('section', { class: 'sd-card' }, h('h4', null, 'Linked view'), prev.childNodes.length ? prev : h('p', { class: 'hint' }, 'Nothing written yet.'),
         h('h4', { style: 'margin-top:var(--sp3)' }, 'Mentioned in'), back.length ? h('div', { class: 'sy-back' }, back.map(x => h('button', { class: 'sy-link', onclick: () => { cur = x.id; draw(); } }, x.name))) : h('p', { class: 'hint' }, 'No other entry links here yet. Write [[' + e.name + ']] in another entry to link them.')),
+      ctx.campaign ? ctx.campaign.entryPanel(e, bibleApi) : null,
       ctx.worldHub ? ctx.worldHub.panel(e, () => draw()) : null);
   }
   function boardView() {
@@ -133,7 +138,7 @@ export function initStory(ctx) {
   }
   const TYPE_HUE = t => (TYPES[t] || TYPES.lore).hue;
   const bibleApi = { L: () => L, save: () => save(), draw: () => draw(), go: id => { if (E(id)) { cur = id; view = 'write'; draw(); } }, btn, hue: TYPE_HUE };
-  function draw() { if (!open) return; bar(); const extra = ctx.bible && ['rel', 'track', 'atlas', 'beats'].includes(view) ? ctx.bible.view(view, bibleApi) : view === 'mission' && ctx.mission ? ctx.mission.view(bibleApi) : view === 'calendar' && ctx.calendar ? ctx.calendar.view(bibleApi) : view === 'arg' && ctx.argTrail ? ctx.argTrail.view(bibleApi) : view === 'collage' && ctx.collage ? ctx.collage.view(bibleApi) : view === 'loop' && ctx.storyLoop ? ctx.storyLoop.view(bibleApi) : view === 'mapb' && ctx.mapBuilder ? ctx.mapBuilder.view(bibleApi) : view === 'city' && ctx.cityPage ? ctx.cityPage.view(bibleApi) : ['wall', 'lanes', 'pulse'].includes(view) && ctx.writing2 ? ctx.writing2.view(view, bibleApi) : null; if (['wall', 'lanes', 'pulse', 'loop', 'mapb', 'city'].includes(view) && !extra) view = 'write'; if ((view === 'mission' || view === 'calendar' || view === 'arg' || view === 'collage') && !extra) view = 'write'; if (!extra && ['rel', 'track', 'atlas', 'beats'].includes(view)) view = 'write';
+  function draw() { if (!open) return; bar(); const extra = ctx.bible && ['rel', 'track', 'atlas', 'beats'].includes(view) ? ctx.bible.view(view, bibleApi) : view === 'mission' && ctx.mission ? ctx.mission.view(bibleApi) : view === 'calendar' && ctx.calendar ? ctx.calendar.view(bibleApi) : view === 'arg' && ctx.argTrail ? ctx.argTrail.view(bibleApi) : view === 'collage' && ctx.collage ? ctx.collage.view(bibleApi) : view === 'loop' && ctx.storyLoop ? ctx.storyLoop.view(bibleApi) : view === 'mapb' && ctx.mapBuilder ? ctx.mapBuilder.view(bibleApi) : view === 'city' && ctx.cityPage ? ctx.cityPage.view(bibleApi) : view === 'camp' && ctx.campaign ? ctx.campaign.view(bibleApi) : ['wall', 'lanes', 'pulse'].includes(view) && ctx.writing2 ? ctx.writing2.view(view, bibleApi) : null; if (['wall', 'lanes', 'pulse', 'loop', 'mapb', 'city', 'camp'].includes(view) && !extra) view = 'write'; if ((view === 'mission' || view === 'calendar' || view === 'arg' || view === 'collage') && !extra) view = 'write'; if (!extra && ['rel', 'track', 'atlas', 'beats'].includes(view)) view = 'write';
     const mainEl = extra || (view === 'board' ? boardView() : view === 'map' ? mapView() : view === 'time' ? timeView() : view === 'book' ? bookView() : writeView()); mainEl.classList.add('nx-stage'); mainEl.setAttribute('data-hud', ''); body.replaceChildren(binder(), mainEl); }
 
   /* ---------- AI and other studios add to the world through these (ai.js owns the prompts; the buttons carry data-ai) ---------- */

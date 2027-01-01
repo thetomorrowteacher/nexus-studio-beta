@@ -130,6 +130,6 @@ export function initStoryLoop(ctx) {
       h('div', { class: 'sl-chainbar' }, chainPick, h('span', { class: 'hint' }, 'Each Rehook feeds the next loop’s Stakes and Big question.')), strip,
       h('div', { class: 'sl-body' }, h('div', { class: 'sl-left' }, big, nud, links), ed))); }
 
-  ctx.storyLoop = { view, STEPS, NAMES, emptySteps, nudges, chains, md: lead => loopsMd(ctx.project.lore || {}, lead), wheelSvg,
+  ctx.storyLoop = { view, select: id => { cur = id; focusStep = -1; }, STEPS, NAMES, emptySteps, nudges, chains, md: lead => loopsMd(ctx.project.lore || {}, lead), wheelSvg,
     check: () => { const L = ctx.project.lore || {}; return (L.loops || []).map(l => ({ id: l.id, name: l.name, empty: emptySteps(l) })).filter(x => x.empty.length); } };
 }
