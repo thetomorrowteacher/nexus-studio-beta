@@ -2685,3 +2685,21 @@ body.gm-open #nx-layer{visibility:hidden}
 .gb-hudbar{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border-radius:var(--pill);background:color-mix(in srgb,var(--void) 60%,transparent);color:var(--tx);font-size:var(--t-sm);font-weight:700}
 .gb-hudbar b{display:block;width:90px;height:8px;border-radius:var(--pill);background:color-mix(in srgb,var(--tx) 18%,transparent);overflow:hidden}
 .gb-hudbar i{display:block;height:100%;background:var(--ok)}
+
+/* ================= 9g. Typed rules (markup: typedrules.js) ================= */
+.tr-box{display:flex;flex-direction:column;gap:4px}
+.tr-row{display:flex;gap:6px;align-items:center}
+.tr-input{flex:1;min-width:0;padding:5px 9px;border-radius:var(--r2);border:1px solid var(--line2);background:var(--s1);color:var(--tx);font-size:var(--t-sm)}
+.tr-input:focus-visible,.tr-go:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.tr-go{flex:none;font-size:var(--t-xs);padding:5px 10px}
+.tr-note{margin:0;font-size:var(--t-xs);color:var(--warn)}
+#bottom [data-pane="blocks"] .tr-blocks{position:absolute;top:8px;right:96px;z-index:5;width:min(440px,52%);padding:6px;border-radius:var(--r3);background:color-mix(in srgb,var(--s2) 92%,transparent);border:1px solid var(--line)}
+#js-help .tr-js{margin:0 0 var(--sp2)}
+.tr-explain{margin:0 0 var(--sp2);font-size:var(--t-md);color:var(--tx)}
+.tr-outline{display:flex;flex-direction:column;gap:3px;max-height:46vh;overflow:auto;padding:var(--sp2);border-radius:var(--r2);background:var(--s1);border:1px solid var(--line)}
+.tr-head{margin:6px 0 2px;font-size:var(--t-xs);color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.tr-line{padding:3px 8px;margin-left:calc(var(--d,0) * 18px);border-radius:var(--r1);background:color-mix(in srgb,var(--ac) 12%,transparent);border-left:3px solid var(--ac);font-size:var(--t-sm);color:var(--tx)}
+.tr-line.tr-change{border-left-color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.tr-line.tr-remove{border-left-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.tr-undo{flex:none;font-size:var(--t-xs);padding:5px 10px}
+.tr-undo:focus-visible{outline:2px solid var(--focus);outline-offset:1px}

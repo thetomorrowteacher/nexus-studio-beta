@@ -7,6 +7,7 @@
 //   Publish presets: the shape, length and safe zones for Reels and TikTok, Shorts, YouTube and square posts. Nexus only
 //     saves the file; posting stays with you.
 import { h } from './ui.js';
+import { VIDEO_TEMPLATES } from './packs-media.js';
 
 const T = (text, start, dur, o = {}) => ({ kind: 'text', track: o.track || 'main', start, dur, text, color: o.color || '#ffffff', bg: o.bg === undefined ? '#101830' : o.bg, size: o.size || 84, pos: o.pos || 'center', anim: o.anim || 'rise', fadeIn: .3, fadeOut: .3 });
 const S = (n, start, dur, track = 'main') => ({ slot: n, kind: 'text', track, start, dur, text: 'Slot ' + n + ': drop a clip here', color: '#9fb3d9', bg: '#1a2238', size: 44, pos: 'center', anim: '', fadeIn: 0, fadeOut: 0 });
@@ -17,6 +18,7 @@ const BUILT = [
   { id: 'beforeafter', name: 'Before and after', fmt: '9:16', about: 'Two clips with labels and a reveal', clips: [S(1, 0, 4), T('BEFORE', 0, 4, { track: 'over', bg: null, size: 80, pos: 'top' }), S(2, 4, 5), T('AFTER', 4, 5, { track: 'over', bg: null, size: 80, pos: 'top', anim: 'pop' })] },
   { id: 'trailer', name: 'Book or film trailer', fmt: '16:9', about: 'Mood shots, three title beats, the name', clips: [S(1, 0, 4), T('In a world…', 4, 2.5, { anim: 'type' }), S(2, 6.5, 4), T('one choice…', 10.5, 2.5, { anim: 'type' }), S(3, 13, 4), T('changes everything.', 17, 2.5, { anim: 'type' }), T('THE TITLE', 19.5, 3.5, { size: 110, anim: 'pop' })] },
 ];
+BUILT.push(...VIDEO_TEMPLATES);
 const LS = 'nexus.templates.v1';
 const ls = { get() { try { return JSON.parse(localStorage.getItem(LS) || '[]'); } catch (e) { return []; } }, set(v) { try { localStorage.setItem(LS, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 const long = c => { const m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(String(c || '')); return (m ? '#' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3] : String(c || '')).toLowerCase(); };
@@ -157,13 +159,14 @@ export function initTemplates(ctx) {
   R.templates = { open: openTemplates, apply, fillSlots, saveAsTemplate, brand: openBrand, publish: openPublish, BUILT };
   // Templates live in Video's left panel, next to Media, Text and Tools
   let pulled = false;
+  let shape = '';
   const tplTab = () => {
     if (!pulled) { pulled = true; pullClass().then(() => { if (classItems.length) v().drawMedia(); }); }
-    const card = (tp, del) => h('div', { class: 'rv-tcard' }, h('button', { class: 'rv-tool', onclick: () => apply(tp) }, h('b', null, tp.name), h('span', null, (tp.fmt || '') + ' · ' + (tp.about || ''))), del ? h('button', { class: 'rv-mini', 'aria-label': 'Delete ' + tp.name, onclick: () => { ls.set(ls.get().filter(x => x.id !== tp.id)); v().drawMedia(); } }, 'Delete') : null);
+    const card = (tp, del) => h('div', { class: 'rv-tcard' }, h('button', { class: 'rv-tool', onclick: () => apply(tp) }, ctx.mediaPacks ? ctx.mediaPacks.thumb(tp) : null, h('b', null, tp.name), h('span', null, (tp.fmt || '') + ' · ' + (tp.about || ''))), del ? h('button', { class: 'rv-mini', 'aria-label': 'Delete ' + tp.name, onclick: () => { ls.set(ls.get().filter(x => x.id !== tp.id)); v().drawMedia(); } }, 'Delete') : null);
     const mine = ls.get();
     return [h('div', { class: 'vd-add' }, h('button', { class: 'primary', onclick: openBrand }, 'Brand kit'), h('button', { onclick: saveAsTemplate }, 'Save as template'), V().clips.some(c => c.slot) ? h('button', { onclick: fillSlots }, 'Fill slots') : null),
       h('div', { class: 'rv-side' },
-        h('section', { class: 'rv-grp' }, h('h4', null, 'Built in'), h('div', { class: 'rv-tools' }, ...BUILT.map(tp => card(tp)))),
+        h('section', { class: 'rv-grp' }, h('h4', null, 'Built in'), h('div', { class: 'pm-shapes', role: 'group', 'aria-label': 'Shape' }, ...[['', 'All'], ['16:9', 'Wide'], ['9:16', 'Tall'], ['1:1', 'Square']].map(([k, l]) => h('button', { 'aria-pressed': String(shape === k), class: shape === k ? 'on' : '', onclick: () => { shape = k; v().drawMedia(); } }, l))), h('div', { class: 'rv-tools pm-two' }, ...BUILT.filter(tp => !shape || tp.fmt === shape).map(tp => card(tp)))),
         classItems.length ? h('section', { class: 'rv-grp' }, h('h4', null, 'From my class'), h('div', { class: 'rv-tools' }, ...classItems.map(tp => card(tp)))) : null,
         mine.length ? h('section', { class: 'rv-grp' }, h('h4', null, 'Mine'), h('div', { class: 'rv-tools' }, ...mine.map(tp => card(tp, true)))) : null)];
   };

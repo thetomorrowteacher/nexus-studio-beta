@@ -9,6 +9,7 @@ import { vals, normSlots, rack, knob } from './fx.js';
 import { askConfirm, askPrompt, toolTail, popMenu } from './commands.js';
 import { transport } from './transport.js';
 import { makeZip } from './pdfmini.js';
+import { MORE_PRESETS, MORE_LOOPS, moreStarters, SFX, sfxWav } from './packs-sound.js';
 
 const STEPS = 16, HI = 84, LO = 36, RH = 14, BARS = 32, TRACKS = 6, TH = 52;
 const DRUMS = { kick: 'Kick', snare: 'Snare', hat: 'Hi-hat', ohat: 'Open hat', clap: 'Clap', tom: 'Tom', rim: 'Rim', cow: 'Cowbell' };
@@ -53,6 +54,7 @@ const STARTERS = {
   'Adventure': () => { const s = old(); s.bpm = 112; const p = s.patterns[0]; [0, 6, 8, 14].forEach(i => p.drums.kick[i] = 1); [4, 12].forEach(i => p.drums.snare[i] = 1); for (let i = 0; i < 16; i += 2) p.drums.hat[i] = 1; p.lead = [[0, 4, 2], [2, 5, 2], [4, 7, 2], [6, 5, 2], [8, 4, 2], [10, 2, 2], [12, 4, 4]]; p.bass = [[0, 0, 4], [4, 0, 4], [8, 3, 4], [12, 2, 4]]; const q = JSON.parse(JSON.stringify(p)); q.name = 'B'; q.lead = [[0, 7, 2], [2, 8, 2], [4, 9, 4], [8, 7, 2], [10, 5, 2], [12, 4, 4]]; q.drums.clap[12] = 1; s.patterns[1] = q; s.song = [0, 0, 1, 0]; return migrate(s); },
   'Calm world': () => { const s = old(); s.bpm = 78; s.lead = 'bell'; const p = s.patterns[0]; [0, 8].forEach(i => p.drums.kick[i] = 1); [4, 12].forEach(i => p.drums.hat[i] = 1); p.lead = [[0, 2, 4], [4, 4, 4], [8, 5, 4], [12, 4, 4]]; p.bass = [[0, 0, 8], [8, 2, 8]]; s.song = [0, 0]; return migrate(s); },
 };
+Object.assign(PRESETS, MORE_PRESETS); Object.assign(STARTERS, moreStarters({ fresh, blankPat, drumCh, synthCh, PRESETS, SCALES, ROOT_SEMI, DRUMS, uid }));   // the sound packs (packs-sound.js)
 
 export function initSound(ctx) {
   const { $, bus } = ctx;
@@ -651,7 +653,7 @@ export function initSound(ctx) {
     ['Root Pulse', 'Bass', { bass: [[0, 0, 2], [4, 0, 2], [8, 0, 2], [12, 0, 2]] }], ['Octave Bounce', 'Bass', { bass: [[0, 0, 1], [2, 5, 1], [4, 0, 1], [6, 5, 1], [8, 2, 1], [10, 7, 1], [12, 3, 1], [14, 8, 1]] }],
     ['Walking Line', 'Bass', { bass: [[0, 0, 4], [4, 1, 4], [8, 2, 4], [12, 3, 4]] }], ['Arp Up', 'Melody', { lead: [[0, 0, 2], [2, 2, 2], [4, 4, 2], [6, 5, 2], [8, 7, 2], [10, 5, 2], [12, 4, 2], [14, 2, 2]] }],
     ['Hook', 'Melody', { lead: [[0, 4, 2], [2, 5, 2], [4, 7, 3], [8, 5, 2], [10, 4, 2], [12, 2, 4]] }], ['Call and Answer', 'Melody', { lead: [[0, 7, 1], [1, 7, 1], [2, 5, 2], [8, 4, 1], [9, 4, 1], [10, 2, 2], [12, 0, 4]] }],
-    ['Pad Chords', 'Chords', { chords: [[0, 0, 8], [8, 3, 8]] }], ['Stabs', 'Chords', { chords: [[0, 0, 1], [3, 0, 1], [6, 2, 1], [10, 3, 1], [12, 2, 2]] }]];
+    ['Pad Chords', 'Chords', { chords: [[0, 0, 8], [8, 3, 8]] }], ['Stabs', 'Chords', { chords: [[0, 0, 1], [3, 0, 1], [6, 2, 1], [10, 3, 1], [12, 2, 2]] }]].concat(MORE_LOOPS);
   const scaleMidi = (row, base) => { const sc = SCALES[S.scale], n = sc.length; return base + ROOT_SEMI[S.root] + sc[((row % n) + n) % n] + 12 * Math.floor(row / n); };
   function loopPattern(L) { const d = L[2], q = blankPat('?'); const findDrum = k => S.channels.find(c => c.type === 'drum' && c.drum === k); let need = [];
     Object.entries(d).forEach(([k, v]) => { if (DRUMS[k]) { let ch = findDrum(k); if (!ch) need.push(k); else { q.steps[ch.id] = Array(STEPS).fill(0); v.forEach(i => q.steps[ch.id][i] = .8); } } });
@@ -679,6 +681,7 @@ export function initSound(ctx) {
     return h('aside', { class: 'lx-panel lx-right nx-panel nx-side', 'aria-label': 'Browsers' }, panelHead('Browsers', () => side('browser')),
       h('div', { class: 'lx-scrolly' }, h('h5', null, 'Your sounds'), h('div', { class: 'lx-loops' }, sounds),
         h('div', { class: 'lx-chips' }, btn('Upload a sound…', () => { audioWant = 'clip'; fileIn.click(); }, 'Add a sound file from this device. Record on your device first, then upload it here.')),
+        ...(ctx.sfx ? ctx.sfx.shelf('sound') : []),
         h('h5', null, 'Starter songs'), h('div', { class: 'lx-loops' }, Object.keys(STARTERS).map(k => h('div', { class: 'lx-loop' }, h('span', null, h('b', null, k)), btn('Open', async () => { if (!empty() && !await askConfirm(ctx, 'Replace your song with the "' + k + '" starter? You can undo this.', { title: 'Open a starter song', ok: 'Replace' })) return; S = STARTERS[k](); pat = 0; sel = 'lead'; selClip = null; picked = new Set(); rerig(); save(); draw(); }, 'Replace this song with the ' + k + ' starter')))),
         h('h5', null, 'Export'), h('div', { class: 'lx-chips' }, btn('Bounce to WAV', exportWav, 'Download the song as a sound file'), btn('Stems…', e => popMenu(e.currentTarget, [{ head: 'Each track as its own sound, lined up from the start' }, { label: 'Remix kit in the Library', hint: 'for Video and other songs', run: () => exportStems('library') }, { label: 'Save as a .zip', hint: 'WAVs + mix notes', run: () => exportStems('zip') }]), 'Each track as its own sound with mix notes: as a remix kit in the Library, or a zip for another app'), btn('Send to Video', async () => { if (empty()) return ctx.toast('Your song is empty.'); ctx.goStudio('video'); ctx.videoAddSong && ctx.videoAddSong(); }))));
   }
@@ -878,8 +881,8 @@ export function initSound(ctx) {
   ctx.closeSound = () => { stop(); closeMenu(); open = false; root.hidden = true; tipEl.hidden = true; };
   /* ---------- O2: shared transport, score to picture, and the shared tools ---------- */
   // Short one-shot sounds for games and for Video's sound-effect drops, rendered from the drum kit.
-  const SFX_LIST = Object.entries(DRUMS).map(([id, name]) => ({ id: 'sfx:' + id, name, drum: id }));
-  async function sfxBlob(id) { const it = SFX_LIST.find(x => x.id === id || x.drum === id); if (!it) return null; const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OC) return null; const c = new OC(1, 44100, 44100); drumHit(c, c.destination, it.drum, S.kit, 0.01, 1); const b = await c.startRendering(), d = b.getChannelData(0), n = d.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  const SFX_LIST = Object.entries(DRUMS).map(([id, name]) => ({ id: 'sfx:' + id, name, drum: id })).concat(Object.entries(SFX).map(([id, s]) => ({ id: 'fx:' + id, name: s[0], made: id })));
+  async function sfxBlob(id) { const it = SFX_LIST.find(x => x.id === id || x.drum === id); if (!it) return null; if (it.made) return sfxWav(it.made); const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OC) return null; const c = new OC(1, 44100, 44100); drumHit(c, c.destination, it.drum, S.kit, 0.01, 1); const b = await c.startRendering(), d = b.getChannelData(0), n = d.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
     w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i])) * 32767, true); return new Blob([buf], { type: 'audio/wav' }); }
   ctx.sound = { x: { get S() { return S; }, get R() { return R; }, get ac() { return ac; }, get bw() { return bw; }, get ph() { return ph; }, set ph(v) { ph = Math.max(0, v); lcd(-2); head(); }, get selClip() { return selClip && S.clips.includes(selClip) ? selClip : null; }, set selClip(c) { selClip = c; picked = new Set(c ? [c] : []); }, get sel() { return sel; }, set sel(v) { sel = v; }, get pat() { return pat; }, set pat(v) { pat = v; }, get view() { return view; }, set view(v) { view = v; }, get selTrk() { return selTrk; }, set selTrk(v) { selTrk = v; }, get playing() { return playing; }, get songMode() { return songMode; }, get open() { return open; },
       root, bufs, save, draw, drawTracks, addLoop, play, stop, get picked() { return [...picked].filter(c => S.clips.includes(c)); }, status, audio, prep, rerig, stepLen, trig, addAudio, placeAt, nT, uid, btn, ib, tog, knob, slider, CH, SEL, P, hz, inScale, lockM, wav, regionName, synthNote, drumHit, noise, env, songBars, load: () => { load(); if (open) draw(); }, STEPS, TH, HEADW, SCALES, ROOT_SEMI, NOTE, PRESETS, HUES, blankPat, synthCh, drumCh, isStep, toData },

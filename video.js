@@ -134,7 +134,7 @@ export function initVideo(ctx) {
     const fs = (c.size || 64) * (W / 1280) * (W < H ? 1.5 : 1); g.font = `800 ${fs}px ${(ctx.vars && ctx.vars.fontCss(c.font || 'head')) || 'Geist, sans-serif'}`; g.textAlign = 'center'; g.textBaseline = 'middle';   /* the project's heading font, when one is set */
     const lines = []; String(c.text || '').split('\n').forEach(par => { let line = ''; par.split(' ').forEach(w => { const x = line ? line + ' ' + w : w; if (g.measureText(x).width > W * .86 && line) { lines.push(line); line = w; } else line = x; }); lines.push(line); });
     const lh = fs * 1.15, y0 = c.pos === 'top' ? H * .14 : c.pos === 'bottom' ? H * .86 - (lines.length - 1) * lh : H / 2 - (lines.length - 1) * lh / 2;
-    lines.forEach((l, i) => { if (!c.bg) { g.lineWidth = fs * .16; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineJoin = 'round'; g.strokeText(l, W / 2, y0 + i * lh); } g.fillStyle = c.color || '#fff'; g.fillText(l, W / 2, y0 + i * lh); });
+    lines.forEach((l, i) => { if (!c.bg) { g.lineWidth = fs * .16; g.strokeStyle = c.line || 'rgba(0,0,0,.55)'; g.lineJoin = 'round'; g.strokeText(l, W / 2, y0 + i * lh); } g.fillStyle = c.color || '#fff'; g.fillText(l, W / 2, y0 + i * lh); });
     if (Array.isArray(c.words) && c.words.length && c._now != null) { // word-by-word highlight: the word being said is drawn again in the highlight colour
       let k = 0; const now = c._now; lines.forEach((l, i) => { const lw = g.measureText(l).width; let x = W / 2 - lw / 2; g.textAlign = 'left'; l.split(' ').forEach(w => { const ww = g.measureText(w).width, wd = c.words[k++]; if (wd && now >= wd.t && now < wd.t + wd.d) { g.fillStyle = c.hi || '#40e0ff'; g.fillText(w, x, y0 + i * lh); } x += ww + g.measureText(' ').width; }); g.textAlign = 'center'; }); }
   }
@@ -248,7 +248,8 @@ export function initVideo(ctx) {
     ctx.modal(h('div', { class: 'vd-exportdlg' }, h('h3', null, 'Export your video'), h('p', null, FORMATS[V.fmt][2] + ' · ' + W + ' × ' + H + ' · ' + tcode(secs) + ' long. It plays through once while it saves, so it takes about ' + Math.max(1, Math.round(secs)) + ' seconds. Keep this tab open.'), opts,
       h('div', { class: 'btns' }, h('button', { class: 'primary', onclick: () => { ctx.closeModal(); startExport(Q[pick][1]); } }, 'Export'), h('button', { onclick: () => ctx.closeModal() }, 'Cancel'))));
   }
-  function startExport(bits) {
+  async function startExport(bits) {
+    if (ctx.mediaPacks) await ctx.mediaPacks.ready();   /* stickers and backgrounds are drawn before the first frame is saved */
     pause(); t = 0; graph(); const type = pickType(), stream = cv.captureStream(30); dest.stream.getAudioTracks().forEach(a => stream.addTrack(a));
     const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: bits || 5e6 } : {}), chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);
     const prog = h('span', { class: 'nx-readout' }, h('b', null, 'SAVED'), h('span', null, '0%')), meterEl = h('progress', { max: 100, value: 0, 'aria-label': 'Export progress' });
@@ -416,7 +417,7 @@ export function initVideo(ctx) {
     else if (tab === 'text') body = [h('div', { class: 'vd-add' }, btn('Captions from my script', captionsFromScript, 'One caption for every line of dialogue in your Script, spread evenly along the timeline'), aiBtn('video.captions', 'AI captions', 'Claude times captions from your script to your clips'), aiBtn('video.titles', 'Title ideas', 'Claude suggests three titles for your film')),
       h('div', { class: 'vd-list' }, TEXTS.map(([n, tip, p]) => h('button', { onclick: () => addText(p) }, h('b', null, n), h('span', null, tip))))];
     else if (tab === 'audio') body = [h('div', { class: 'vd-add' }, btn('Import sounds', () => fileIn.click(), 'Music or sound files from this device', 'primary'), btn('My song', addSong, 'Music from the Sound Studio')),
-      snds.length ? h('div', { class: 'vd-bin' }, snds.map(item)) : h('p', { class: 'hint' }, 'Music goes on the Music track and a voice file on the Voice track. Record your voice on your device, then import the file here. Each track has its own volume, mute and solo.')];
+      snds.length ? h('div', { class: 'vd-bin' }, snds.map(item)) : h('p', { class: 'hint' }, 'Music goes on the Music track and a voice file on the Voice track. Record your voice on your device, then import the file here. Each track has its own volume, mute and solo.'), ...(ctx.sfx ? ctx.sfx.shelf('video') : [])];
     else if (xtabs.some(x => x.id === tab)) body = xtabs.find(x => x.id === tab).render();      /* tabs added by the review pack (Tools, Templates) */
     else body = [h('p', { class: 'hint' }, 'A transition is how the selected Main clip arrives from the one before it.'), h('div', { class: 'vd-list' }, TRANSITIONS.map(([k, l]) => h('button', { class: sel && (sel.trans || '') === k && sel.track === 'main' ? 'on' : '', onclick: () => setTrans(k) }, h('b', null, l))))];
     media.replaceChildren(tabs, ...body);
@@ -567,7 +568,8 @@ export function initVideo(ctx) {
     V.clips = V.clips.filter(x => x !== c); kids.forEach(k => V.clips.push(k)); V.clips.forEach(x => { if (x.par === c.id) delete x.par; }); sel = kids[0] || null; commit(); ctx.toast('Scene unpacked: ' + kids.length + ' clips are back on the timeline.'); }
   function fadeSel(v) { const c = sel; if (!c || locked(c)) return false; const on = !(c.fadeIn > 0 || c.fadeOut > 0), d = Number.isFinite(+v) && v !== undefined ? clamp(+v, 0, c.dur / 2) : on ? Math.min(.5, c.dur / 3) : 0; c.fadeIn = d; c.fadeOut = d; commit(); return true; }
   function speedSel(v) { const c = sel; if (!c || locked(c)) return false; if (c.kind !== 'video' && c.kind !== 'audio') { ctx.toast('Speed works on video and sound clips.'); return false; } const old = c.speed || 1, L = [.5, 1, 1.5, 2], nv = Number.isFinite(+v) && v !== undefined ? clamp(+v, .25, 4) : L[(L.indexOf(old) + 1) % L.length] || 1; c.speed = nv; c.dur = clamp(c.dur * old / nv, .3, maxDur(c)); if (nv === 1) delete c.speed; commit(); return true; }
-  function exportBlob({ size, onProgress, bits } = {}) { return new Promise((res, rej) => { stale(); if (!V.clips.length) return rej(new Error('The video is empty.')); if (!window.MediaRecorder) return rej(new Error('This browser cannot save video.')); if (exporting) return rej(new Error('An export is already running.'));
+  const exportBlob = async o => { if (ctx.mediaPacks) await ctx.mediaPacks.ready(); return exportNow(o); };
+  function exportNow({ size, onProgress, bits } = {}) { return new Promise((res, rej) => { stale(); if (!V.clips.length) return rej(new Error('The video is empty.')); if (!window.MediaRecorder) return rej(new Error('This browser cannot save video.')); if (exporting) return rej(new Error('An export is already running.'));
     pause(); t = 0; graph(); render(); const [W, H] = FORMATS[V.fmt], hh = Math.round(+size); let out = cv, copy = 0;
     if (hh && hh > 0 && hh < H) { out = document.createElement('canvas'); out.height = hh - hh % 2; out.width = Math.round(W * hh / H / 2) * 2; const og = out.getContext('2d'), loopC = () => { og.drawImage(cv, 0, 0, out.width, out.height); copy = requestAnimationFrame(loopC); }; loopC(); }
     const type = pickType(), stream = out.captureStream(30); dest.stream.getAudioTracks().forEach(a => stream.addTrack(a));

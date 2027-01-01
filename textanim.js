@@ -4,6 +4,7 @@
 // end of the clip. Saved on a text clip as c.ta = { unit, order, mode, over, spread, ease, y, x, scale, rot, op, blur, tint,
 // scramble, loop }. Drawing follows the same layout as plain titles (size, font, place, outline, highlight colour).
 import { h } from './ui.js';
+import { MORE_LETTERS } from './packs-media.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const EASES = {
@@ -24,6 +25,7 @@ export const TA_PRESETS = [
   ['neon', 'Neon flicker', { unit: 'letter', order: 'rand', op: 0, tint: '#40e0ff', ease: 'snap', over: .8, spread: .8, flicker: true }],
   ['lines', 'Line by line', { unit: 'line', order: 'ltr', x: -1, op: 0, ease: 'smooth', over: .9, spread: .5 }],
   ['swing', 'Swing down', { unit: 'letter', order: 'ltr', rot: -90, y: -.3, op: 0, ease: 'spring', over: 1, spread: .6 }]];
+TA_PRESETS.push(...MORE_LETTERS);
 const BASE = { unit: 'letter', order: 'ltr', mode: 'in', over: 1, spread: .6, ease: 'smooth', y: 0, x: 0, scale: 1, rot: 0, op: 1, blur: 0, tint: '', scramble: false, loop: false };
 
 export function initTextAnim(ctx) {
@@ -50,7 +52,7 @@ export function initTextAnim(ctx) {
       if (a.blur && u > .01) g.filter = 'blur(' + (a.blur * u * fs * .15).toFixed(1) + 'px)';
       g.translate(cx + ox, p.y + oy); g.rotate(rot); g.scale(sc, sc); g.translate(-cx, -p.y);
       let ch = p.ch; if (a.scramble && k < 1 && /\S/.test(ch)) ch = GLYPHS[Math.floor(rnd(Math.floor(tc * 18), i) * GLYPHS.length)];
-      if (!c.bg) { g.lineWidth = fs * .16; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineJoin = 'round'; g.strokeText(ch, p.x, p.y); }
+      if (!c.bg) { g.lineWidth = fs * .16; g.strokeStyle = c.line || 'rgba(0,0,0,.55)'; g.lineJoin = 'round'; g.strokeText(ch, p.x, p.y); }
       let col = c.color || '#fff'; if (a.tint && u > .02) col = mix(a.tint, col, k); if (wordsT) { const wd = wordsT[p.wi]; if (wd && now >= wd.t && now < wd.t + wd.d) col = c.hi || '#40e0ff'; }
       g.fillStyle = col; g.fillText(ch, p.x, p.y); g.restore(); });
     g.restore(); }

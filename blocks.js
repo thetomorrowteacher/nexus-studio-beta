@@ -89,7 +89,7 @@ export function initBlocks(Blockly, ctx) {
       const code = g(helpers(b), b);
       return kind === 'value' ? [code, o.order ?? O.CALL] : code;
     };
-    registry.push({ cat, type, shadows });
+    registry.push({ cat, type, shadows, spec, kind, toks, out: o.out || null });   // spec/kind/toks: typedrules.js checks Claude's blocks against these
   }
 
   /* ---- Events ---- */
@@ -242,5 +242,5 @@ export function initBlocks(Blockly, ctx) {
     }
     const b = { type, fields, inputs: ins }; if (next) b.next = { block: next }; return b;
   }
-  return { toolbox, blockJSON, gen };
+  return { toolbox, blockJSON, gen, registry };
 }

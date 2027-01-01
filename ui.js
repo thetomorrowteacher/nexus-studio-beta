@@ -167,6 +167,7 @@ export function buildUI(ctx) {
       b.type === 'patrol' ? row('axis', h('select', { onchange: e => { const nb = JSON.parse(JSON.stringify(beh)); nb[i].axis = e.target.value; ctx.setProp(o, 'beh', nb); } }, ['x', 'z'].map(a => h('option', { value: a, selected: (b.axis || 'x') === a }, a)))) : null)));
     if (!beh.length) B.push(h('div', { class: 'hint' }, 'No behaviours. Add some in the Animate tab — they run when you press Run.'));
     root.append(sec('Behaviours', B));
+    if (ctx.typedRules) root.append(sec('Type a rule', [ctx.typedRules.box('inspector', () => o.name), h('div', { class: 'hint' }, 'Say what ' + o.name + ' should do. Claude suggests blocks; you check them and press Add.')]));
     // light
     const L = ctx.lightOf(o);
     if (L) root.append(sec('Light', [row('Colour', h('input', { type: 'color', value: HEX(L.color), oninput: e => { L.color.set(e.target.value); }, onchange: () => bus.emit('changed', o) })),
