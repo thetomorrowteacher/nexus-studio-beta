@@ -76,8 +76,23 @@ const page = () => B.dataset.page || 'world';
   }
   function placeComb() { const rail = D.querySelector('#nx-layer .nx-frail, .nx-frail'); if (!rail) return;
     if (page() !== 'design') { if (comb && comb.isConnected) comb.remove(); return; }
-    if (!comb) buildComb(); if (comb.parentNode !== rail) rail.append(comb);
+    if (!comb) buildComb(); if (comb.parentNode !== rail) { rail.append(comb); fitSoon(); }
     syncComb(); }
+  // the Combine buttons make the rail longer after it was placed, and it can be placed while the studio is still opening:
+  // keep a docked rail on its edge of the page area, inside it, so it never sits over the Inspector
+  let fitting = false;
+  function fitRail(rail) { if (fitting || !rail.isConnected || rail.classList.contains('is-drag') || page() !== 'design' || !rail.checkVisibility()) return; const st = D.querySelector('#design .nx-stage'); if (!st) return;
+    const s = st.getBoundingClientRect(), b = rail.getBoundingClientRect(), pad = 12, side = rail.dataset.side; if (!b.width || !s.width || side === 'free') return;
+    const clamp = (lo, hi, a, len) => len > hi - lo - 2 * pad ? lo + pad : a + len > hi - pad ? lo + (hi - lo - len) / 2 : Math.max(lo + pad, a);
+    let x = b.left, y = b.top;
+    if (side === 'top' || side === 'bottom') { y = side === 'top' ? s.top + pad : s.bottom - b.height - pad; x = clamp(s.left, s.right, b.left, b.width); }
+    else { x = side === 'right' ? s.right - b.width - pad : s.left + pad; y = clamp(s.top, s.bottom, b.top, b.height); }
+    x = Math.round(x); y = Math.round(y); if (Math.abs(x - b.left) < 1 && Math.abs(y - b.top) < 1) return;
+    fitting = true; rail._x = x; rail._y = y; rail.style.transform = `translate(${x}px,${y}px)`; fitting = false; }
+  const fitSoon = () => { const r = D.querySelector('.nx-frail'); if (r && comb && comb.parentNode === r) setTimeout(() => fitRail(r), 30); };
+  let railSeen = null; const railMo = new MutationObserver(fitSoon);
+  setInterval(() => { const r = D.querySelector('.nx-frail'); if (r && r !== railSeen) { railSeen = r; railMo.disconnect(); railMo.observe(r, { attributes: true, attributeFilter: ['style', 'data-side'] }); fitSoon(); } }, 500);
+  addEventListener('resize', () => setTimeout(fitSoon, 120)); ctx.bus.on('studio', () => setTimeout(fitSoon, 400));
   function syncComb() { let any = false; comb.querySelectorAll('button').forEach(b => { b.disabled = !insp(b._l); any = any || !b.disabled; }); comb.classList.toggle('live', any); }
 
   /* ---------- keep up with the studios' own re-renders ---------- */
