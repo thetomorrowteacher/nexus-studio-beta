@@ -7,6 +7,7 @@ import { poseBuddy } from './mannequin.js';
 import { d3Dialog, defaultSpec } from './art3d.js';
 import { boneDialog } from './artbones.js';
 import { tweenShapes, EASE } from './tween.js';
+import { makeSeamless, repeatPreview, seamScore } from './seamless.js';
 import { askConfirm, askPrompt, toolTail } from './commands.js';
 import { BRUSHES, BLENDS, loadBrushes, saveBrush, stroke, preview, floating, ic } from './paint.js';
 import { wandMask, maskToPolys, backdropMask, smartMask, applyAlpha, heal, ADJUST, FILTERS, transformCanvas, copyOf, patchFill, softProof } from './imagetools.js';
@@ -554,6 +555,20 @@ export function initArt(ctx) {
     playing = setInterval(() => { vg.drawImage(cs[i % cs.length], 0, 0); i++; }, 1000 / A.fps); bar(); }
   async function bones() { keepNow(); const frame = await frameCanvas(F(), false); boneDialog(ctx, { A, W, H, frame, save: R => { if (R) A.rig = R; else delete A.rig; ctx.project.art = A; bus.emit('changed'); bar(); },
     addFrames: pngs => { snapFrames(); const fr = pngs.map(png => ({ id: uid(), png, shapes: [], layers: null })); A.frames.splice(A.cur + 1, 0, ...fr); show(A.cur + 1); keep(); bar(); } }); }
+  /* Make seamless: offset the layer half its width and blend the join, so it repeats side by side (a parallax layer, a
+     floor or a sky). The preview shows three copies in a row; Apply can be undone like any other paint change. */
+  function seamlessDlg() { if (!A) return; if (!L() || L().adj || !L().vis) return ctx.toast('Pick a visible paint layer first: Make seamless works on one layer of the frame.');
+    keepNow(); const src = copyOf(L().c); let blend = .25, vert = false, res = null;
+    const pv = h('canvas', { class: 'ar-seam-pv', role: 'img', 'aria-label': 'Three copies of the layer side by side' }), note = h('p', { class: 'hint', 'aria-live': 'polite' });
+    const redraw = () => { res = makeSeamless(src, { blend, vertical: vert }); const r = repeatPreview(res, 3, vert); pv.width = r.width; pv.height = r.height; pv.getContext('2d').drawImage(r, 0, 0);
+      const before = seamScore(src), after = seamScore(res); note.textContent = 'Join before: ' + Math.round(before * 100) + '% visible. After: ' + Math.round(after * 100) + '%. Look along the two joins between the copies.'; };
+    const num = h('output', null, '25%');
+    ctx.modal(h('div', { class: 'ar-seam' }, h('h3', null, 'Make seamless'), h('p', { class: 'hint' }, 'Slides this layer half its width so the edges meet in the middle, then blends that join away. Use it for parallax layers, skies and floors that repeat.'),
+      pv, note,
+      h('div', { class: 'ar-seam-row' }, h('label', { class: 'px-row' }, 'Blend width', h('input', { type: 'range', min: 5, max: 60, value: 25, 'aria-label': 'Blend width', oninput: e => { blend = e.target.value / 100; num.textContent = e.target.value + '%'; redraw(); } }), num),
+        h('label', { class: 'px-check' }, h('input', { type: 'checkbox', onchange: e => { vert = e.target.checked; redraw(); } }), 'Also repeat top to bottom')),
+      h('div', { class: 'btns' }, h('button', { type: 'button', onclick: () => ctx.closeModal() }, 'Cancel'), h('button', { type: 'button', class: 'primary', onclick: () => { if (!res) return; snap(); const g = L().g; g.save(); g.globalCompositeOperation = 'copy'; g.drawImage(res, 0, 0); g.restore(); keep(); draw(); ctx.closeModal(); ctx.toast('The layer now repeats without a join. Undo brings the old one back.'); } }, 'Apply'))), { label: 'Make seamless' });
+    redraw(); }
   async function camera() { keepNow(); const frames = await Promise.all(A.frames.map(f => frameCanvas(f, true))); camDialog(ctx, { A, W, H, frames, save: cam => { if (cam) A.cam = cam; else delete A.cam; ctx.project.art = A; bus.emit('changed'); bar(); ctx.toast(cam ? 'Camera saved. Press Play to watch it, or send the animation to Video.' : 'Camera removed.'); } }); }
 
   /* ---------- trace ---------- */
@@ -816,7 +831,7 @@ export function initArt(ctx) {
         btn('Centre', () => { snap(); const [x, y, w, hh] = bbox(sel); sel.dx = W / 2 - (x + w / 2); sel.dy = H / 2 - (y + hh / 2); keep(); draw(); }, 'Move to the middle of the page'),
         (() => { const l = F().shapes, i = l.indexOf(sel), above = l[i + 1]; return above && sel.t !== 'line' && sel.t !== 'text' && above.t !== 'line' && above.t !== 'text' ? [btn('Cut out', () => { snap(); toPath(sel); toPath(above); sel.subs.push(...above.subs); sel.rule = 'evenodd'; l.splice(l.indexOf(above), 1); keep(); draw(); bar(); }, 'Use the shape just above this one as a cookie cutter: where they overlap becomes a hole'), btn('Join', () => { snap(); toPath(sel); toPath(above); sel.subs.push(...above.subs); sel.rule = 'nonzero'; l.splice(l.indexOf(above), 1); keep(); draw(); bar(); }, 'Join this shape and the one just above it into one shape')] : null; })(),
         btn('To back', () => { snap(); const l = F().shapes; l.unshift(l.splice(l.indexOf(sel), 1)[0]); keep(); draw(); bar(); }), btn('To front', () => { snap(); const l = F().shapes; l.push(l.splice(l.indexOf(sel), 1)[0]); keep(); draw(); }), btn('Delete shape', () => { snap(); F().shapes = F().shapes.filter(s => s !== sel); sel = null; keep(); draw(); bar(); })) : null].flat(4).filter(Boolean));
-    root.querySelector('.ar-fbtns').replaceChildren(btn(playing ? '■ Stop' : '▶ Play', play, 'Play the frames as an animation', playing ? 'danger' : 'run'), btn('+ Frame', () => addFrame(false), 'Add an empty frame after this one'), btn('Copy frame', () => addFrame(true), 'Add a copy of this frame, with its layers, so you can change it a little'), btn('Delete frame', delFrame), btn('Tween…', tweenDlg, 'Make in-between frames that move and morph your vector shapes from this frame to the next'), btn(A.rig && A.rig.bones && A.rig.bones.length ? '🦴 Bones ✓' : '🦴 Bones…', bones, 'Give your drawing a skeleton, pose it and make frames from the poses'), btn((camOn() ? '🎥 Camera ✓' : '🎥 Camera…'), camera, 'A camera that glides, zooms and turns over your drawing while the frames play'), btn('Earlier', () => moveFrame(-1), 'Move this frame one place earlier'), btn('Later', () => moveFrame(1), 'Move this frame one place later'),
+    root.querySelector('.ar-fbtns').replaceChildren(btn(playing ? '■ Stop' : '▶ Play', play, 'Play the frames as an animation', playing ? 'danger' : 'run'), btn('+ Frame', () => addFrame(false), 'Add an empty frame after this one'), btn('Copy frame', () => addFrame(true), 'Add a copy of this frame, with its layers, so you can change it a little'), btn('Delete frame', delFrame), btn('Tween…', tweenDlg, 'Make in-between frames that move and morph your vector shapes from this frame to the next'), btn(A.rig && A.rig.bones && A.rig.bones.length ? '🦴 Bones ✓' : '🦴 Bones…', bones, 'Give your drawing a skeleton, pose it and make frames from the poses'), btn((camOn() ? '🎥 Camera ✓' : '🎥 Camera…'), camera, 'A camera that glides, zooms and turns over your drawing while the frames play'), btn('Make seamless…', seamlessDlg, 'Make this layer repeat side by side with no visible join, for parallax layers and backgrounds'), btn('Earlier', () => moveFrame(-1), 'Move this frame one place earlier'), btn('Later', () => moveFrame(1), 'Move this frame one place later'),
       h('label', { class: 'st-check', title: 'Show a faint copy of the frame before, to help you draw the next one' }, h('input', { type: 'checkbox', checked: onion, onchange: e => { onion = e.target.checked; draw(); } }), 'Show last frame'),
       h('label', { class: 'st-group' }, 'Speed', h('input', { type: 'range', min: 2, max: 24, value: A.fps, 'aria-label': 'Frames per second', oninput: e => { A.fps = +e.target.value; e.target.nextSibling.textContent = A.fps + ' fps'; ctx.project.art = A; } }), h('span', { class: 'st-num' }, A.fps + ' fps')));
     fitOpts();
@@ -860,7 +875,7 @@ export function initArt(ctx) {
   stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
   stage.addEventListener('drop', async e => { stage.classList.remove('drop'); const fs = [...(e.dataTransfer || {}).files || []].filter(f => /^image\//.test(f.type)); if (!fs.length) return; e.preventDefault(); e.stopPropagation(); for (const f of fs) await placeImage(f); });
   ctx.closeArt = () => { if (document.querySelector(".pg-dlg") && ctx.closeModal) ctx.closeModal(); if (playing) { clearInterval(playing); playing = 0; } if (A) keepNow(); open = false; root.hidden = true; };
-  ctx.art = Object.assign(ctx.art || {}, { tween: (i, j, n, e) => tween(i, j, n, e), tweenDlg: () => tweenDlg(), trace: o => traceImage(flatten(), o), redraw: () => { keep(); draw(); },
+  ctx.art = Object.assign(ctx.art || {}, { makeSeamless: () => { if (!open) { ctx.goStudio('art'); setTimeout(seamlessDlg, 120); } else seamlessDlg(); }, tween: (i, j, n, e) => tween(i, j, n, e), tweenDlg: () => tweenDlg(), trace: o => traceImage(flatten(), o), redraw: () => { keep(); draw(); },
     size: () => [W, H], isOpen: () => open,
     // traced shapes (Art's own { t: 'path', subs: [[x, y, …]] } form) onto the current frame; replace clears the painting first
     // pictures (a scanned sketchbook) become new frames at the end, each fitted to the canvas
