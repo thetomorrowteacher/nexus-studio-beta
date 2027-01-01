@@ -81,7 +81,9 @@ export function createRuntime(ctx) {
   function enterLevel(n, first) { const g = ctx.game2d && ctx.game2d.playInfo ? ctx.game2d.playInfo(n) : null; RT.g2 = g; if (!g) return false;
     if (!first) { ctx.game2d.showLevel(n, true); RT.player = ctx.things().find(o => o.userData.role === 'player' && o.visible) || RT.player; if (RT.player) RT.startPos.copy(RT.player.position); RT.vy = 0; RT.dirty = true; RT.collected = 0; ctx.things().forEach(o => { if (o.visible) { ensureSnap(o); o.userData._rt ||= (o.userData.beh || []).map(b => ({ ...b, _st: {}, _t0: RT.time })); } }); }
     RT.totalCollect = ctx.things().filter(o => o.userData.role === 'collectible' && o.visible).length; RT.levelT = 0; RT.keysHeld = 0; if (first) RT.lives = g.lives; hud(); if (g.count > 1 || !first) banner(g.name || 'Level ' + (n + 1), 1.6); return true; }
-  function nextLevel() { const g = RT.g2; if (!g || g.level + 1 >= g.count) { win(RT.totalCollect ? `You collected ${RT.collected} of ${RT.totalCollect} items` : 'You reached the goal!'); return false; } sound('powerup'); effect('confetti'); enterLevel(g.level + 1, false); broadcast('level'); return true; }
+  // a Game Map (gamemap.js) can take over where play goes next; with no map, or no wire for this exit, the usual order runs
+  const mapTakes = exit => !!(ctx.gameMap && ctx.gameMap.onExit && ctx.gameMap.onExit(exit));
+  function nextLevel() { if (mapTakes('clear')) return true; const g = RT.g2; if (!g || g.level + 1 >= g.count) { win(RT.totalCollect ? `You collected ${RT.collected} of ${RT.totalCollect} items` : 'You reached the goal!'); return false; } sound('powerup'); effect('confetti'); enterLevel(g.level + 1, false); broadcast('level'); return true; }
   function restartLevel() { if (RT.g2) { respawn(); RT.levelT = 0; } else ctx.restartPlay(); }
   let msgTimer = 0;
   function banner(text, secs = 2) {
@@ -217,7 +219,7 @@ export function createRuntime(ctx) {
   const broadcastAndWait = m => Promise.all((RT.handlers['msg:' + m] || []).map(f => Promise.resolve().then(f).catch(e => log('error', e.message))));
   const sound = n => { if (ctx.chip && !SND[n] && ctx.chip.playSfx(n)) return; (SND[n] || SND.blip)(); };   // a sound effect made in the chiptune maker wins over the fallback blip
   const note = async (m, s = .5) => { tone(440 * Math.pow(2, (m - 69) / 12), s, 'triangle', 0, .2); await wait(s); };
-  const win = t => endCard('You win!', t, 'win'); const lose = t => endCard('Game over', t, 'lose');
+  const win = t => { if (!mapTakes('clear')) endCard('You win!', t, 'win'); }; const lose = t => { if (!mapTakes('lose')) endCard('Game over', t, 'lose'); };
   const addScore = n => { RT.score += +n; hud(); }; const setScore = n => { RT.score = +n; hud(); };
   const startTimer = reset => { RT.timerOn = true; if (reset) RT.timerT = 0; hud(); };
   const keyDown = k => RT.keys.has(String(k).toLowerCase());
@@ -267,7 +269,7 @@ export function createRuntime(ctx) {
     closeDialog(); broadcast('story:end');
   }
 
-  const api = { playTune: (n, vol) => !!(ctx.chip && ctx.chip.play(String(n == null ? '' : n), { volume: vol == null ? .6 : +vol })), stopTune: () => { if (ctx.chip) ctx.chip.stop(); }, askDeck, onAnswer: (d, w, f) => on('answer', { d: String(d == null ? '' : d), w: /wrong|incorrect|false/i.test(String(w)) ? 'wrong' : 'right', f }), getAccuracy: accuracy, getStreak: () => QZ().streak, getQuestionLevel: () => QZ().level, getAnswered: () => QZ().asked, loseLife, addLife, nextLevel, restartLevel, setCheckpoint: () => setCheckpoint(), effect: n => effect(String(n || 'sparkle')), onStomp: (n, f) => on('stomp', { n, f }), onLivesOut: f => on('livesout', f), getLives: () => RT.lives, getLevel: () => (RT.g2 ? RT.g2.level + 1 : 1), obj, wait, frame, __loop, broadcast, broadcastAndWait, sound, note, win, lose, addScore, setScore, startTimer, keyDown, touching, spawn, random, teleportPlayer, cameraMode, cameraTo, stopAll, narrate, ask, startStory,
+  const api = { gotoCard: name => !!(ctx.gameMap && ctx.gameMap.goto && ctx.gameMap.goto(String(name || ''))), playTune: (n, vol) => !!(ctx.chip && ctx.chip.play(String(n == null ? '' : n), { volume: vol == null ? .6 : +vol })), stopTune: () => { if (ctx.chip) ctx.chip.stop(); }, askDeck, onAnswer: (d, w, f) => on('answer', { d: String(d == null ? '' : d), w: /wrong|incorrect|false/i.test(String(w)) ? 'wrong' : 'right', f }), getAccuracy: accuracy, getStreak: () => QZ().streak, getQuestionLevel: () => QZ().level, getAnswered: () => QZ().asked, loseLife, addLife, nextLevel, restartLevel, setCheckpoint: () => setCheckpoint(), effect: n => effect(String(n || 'sparkle')), onStomp: (n, f) => on('stomp', { n, f }), onLivesOut: f => on('livesout', f), getLives: () => RT.lives, getLevel: () => (RT.g2 ? RT.g2.level + 1 : 1), obj, wait, frame, __loop, broadcast, broadcastAndWait, sound, note, win, lose, addScore, setScore, startTimer, keyDown, touching, spawn, random, teleportPlayer, cameraMode, cameraTo, stopAll, narrate, ask, startStory,
     getScore: () => RT.score, getTimer: () => +RT.timerT.toFixed(2), playerSpeed: n => { RT.speed = +n; }, restart: () => ctx.restartPlay(), message: banner, log: (...a) => log('log', ...a), find: n => ctx.byName(n) && thing(ctx.byName(n)), findAll: () => ctx.things().map(thing),
     onStart: f => on('start', f), onClick: (n, f) => on('click', { n, f }), onKey: (k, f) => on('key', { k: String(k).toLowerCase(), f }), onTouch: (a, b, f) => on('touch', { a, b, f, id: RT.handlers.touch?.length || 0 }),
     every: (s, f) => RT.timers.push({ s: Math.max(.05, +s), next: RT.time + Math.max(.05, +s), f, run: RT.runId }), onMessage: (m, f) => on('msg:' + m, f),
@@ -455,5 +457,5 @@ export function createRuntime(ctx) {
   function look(dx, dy) { if (!RT.running || !RT.player || RT.camMode === 'orbit') return false; if (ctx.settings.mode2d) return true; RT.camYaw -= dx * .006; RT.camPitch = Math.max(-.2, Math.min(1.2, RT.camPitch + dy * .006)); return true; }
   function zoom(d) { if (RT.camMode === 'third') RT.camDist = Math.max(2, Math.min(12, RT.camDist + d * .005)); }
 
-  return { RT, api, start, stop, update, click, look, zoom, setPreview, previewStep, sampleKeys, setCamMode, narrate, startStory, sound, get running() { return RT.running; }, hud };
+  return { RT, api, enterLevel: n => enterLevel(n, false), start, stop, update, click, look, zoom, setPreview, previewStep, sampleKeys, setCamMode, narrate, startStory, sound, get running() { return RT.running; }, hud };
 }

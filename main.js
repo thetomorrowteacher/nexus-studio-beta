@@ -60,6 +60,7 @@ import { initAcademy } from './academy.js';
 import { initDeepLink } from './deeplink.js';
 import { initGame2d } from './game2d.js';
 import { initParallax } from './parallax.js';
+import { initGameMap } from './gamemap.js';
 import { initDecks } from './decks.js';
 import { initResults } from './results.js';
 import { initVars } from './vars.js';
@@ -438,6 +439,6 @@ bus.on('select', () => ctx.tools.changed('world'));
   bus.on('mode', m => { if (m === 'play') lastErr = null; });
   ctx.code = { source: kind => { try { if (kind === 'js') return $('js-code').value || ''; if (kind === 'blocks') return ctx.blocks && ctx.blocks.code ? ctx.blocks.code() : (ctx.getCode ? ctx.getCode() : ''); if (kind === 'graph') return ctx.graph && ctx.graph.describe ? ctx.graph.describe() : ''; if (kind === 'vibe') return ctx.vibe ? ctx.vibe.source || '' : ''; return ctx.getCode ? ctx.getCode() : ''; } catch (e) { return ''; } }, lastError: () => (lastErr ? { ...lastErr } : null) };
 }
-{ const g2 = () => (ctx.plus && ctx.plus.objKeys ? (initGame2d(ctx), initParallax(ctx), initDecks(ctx), initResults(ctx), initVars(ctx), initLinks(ctx), initRecover(ctx), initRename(ctx), initBundles(ctx), initObjScript(ctx), initPlayable(ctx), initChiptune(ctx), initPlaytest(ctx), initScreenplay(ctx), initBible(ctx), initWritingRoom(ctx), initCompile(ctx), initMotion(ctx), initRig(ctx), initSmart(ctx), initGrade(ctx), initCut(ctx), initModifiers(ctx), initSculpt(ctx), initPaint3d(ctx), initParts(ctx), initDepthStage(ctx), initKitbash(ctx), initSheets(ctx), initWriting2(ctx, STORY_TYPES), initStoryLoop(ctx), initMapBuilder(ctx), initCityPage(ctx), initCampaign(ctx), initRichText(ctx), initPrompts(ctx), initVectorize(ctx), initPhotoEdits(ctx), initScanner(ctx), initPose(ctx), initDraw3d(ctx), initSim(ctx)) : setTimeout(g2, 30)); g2(); } // plus.js (which owns the saved per-object keys) loads after this file
+{ const g2 = () => (ctx.plus && ctx.plus.objKeys ? (initGame2d(ctx), initParallax(ctx), initGameMap(ctx), initDecks(ctx), initResults(ctx), initVars(ctx), initLinks(ctx), initRecover(ctx), initRename(ctx), initBundles(ctx), initObjScript(ctx), initPlayable(ctx), initChiptune(ctx), initPlaytest(ctx), initScreenplay(ctx), initBible(ctx), initWritingRoom(ctx), initCompile(ctx), initMotion(ctx), initRig(ctx), initSmart(ctx), initGrade(ctx), initCut(ctx), initModifiers(ctx), initSculpt(ctx), initPaint3d(ctx), initParts(ctx), initDepthStage(ctx), initKitbash(ctx), initSheets(ctx), initWriting2(ctx, STORY_TYPES), initStoryLoop(ctx), initMapBuilder(ctx), initCityPage(ctx), initCampaign(ctx), initRichText(ctx), initPrompts(ctx), initVectorize(ctx), initPhotoEdits(ctx), initScanner(ctx), initPose(ctx), initDraw3d(ctx), initSim(ctx)) : setTimeout(g2, 30)); g2(); } // plus.js (which owns the saved per-object keys) loads after this file
 ctx.applySettings('lab'); ctx.setTool('translate'); resize();
 ctx.boot();

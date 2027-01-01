@@ -15,7 +15,7 @@ export function initBlocks(Blockly, ctx) {
   const Order = Blockly.JavaScript.Order || gen.ORDER || {};
   const O = { NONE: Order.NONE ?? 99, ATOMIC: Order.ATOMIC ?? 0, CALL: Order.FUNCTION_CALL ?? 2, AWAIT: Order.AWAIT ?? 4 };
   gen.INFINITE_LOOP_TRAP = 'await __loop();\n';
-  gen.addReservedWords('playTune,stopTune,me,askDeck,onAnswer,getAccuracy,getStreak,getQuestionLevel,getAnswered,loseLife,addLife,nextLevel,restartLevel,setCheckpoint,effect,onStomp,onLivesOut,getLives,getLevel,obj,wait,frame,broadcast,broadcastAndWait,spawn,sound,note,message,win,lose,restart,getScore,setScore,addScore,getTimer,startTimer,keyDown,touching,ask,narrate,startStory,cameraTo,cameraMode,teleportPlayer,playerSpeed,stopAll,log,random,onStart,onClick,onKey,onTouch,every,onMessage,world,THREE,story,game,__loop');
+  gen.addReservedWords('gotoCard,playTune,stopTune,me,askDeck,onAnswer,getAccuracy,getStreak,getQuestionLevel,getAnswered,loseLife,addLife,nextLevel,restartLevel,setCheckpoint,effect,onStomp,onLivesOut,getLives,getLevel,obj,wait,frame,broadcast,broadcastAndWait,spawn,sound,note,message,win,lose,restart,getScore,setScore,addScore,getTimer,startTimer,keyDown,touching,ask,narrate,startStory,cameraTo,cameraMode,teleportPlayer,playerSpeed,stopAll,log,random,onStart,onClick,onKey,onTouch,every,onMessage,world,THREE,story,game,__loop');
   const registry = [];
 
   const dd = list => list.map(x => [x, x]);
@@ -169,6 +169,7 @@ export function initBlocks(Blockly, ctx) {
   def('game', 'g_loselife', 'lose a life', 'stmt', () => `loseLife();\n`);
   def('game', 'g_addlife', 'add {num:N=1} lives', 'stmt', ({ v }) => `addLife(${v('N')});\n`);
   def('game', 'g_nextlevel', 'go to next level', 'stmt', () => `nextLevel();\n`);
+  def('game', 'g_gotocard', 'go to Game Map card {text:CARD=Title}', 'stmt', ({ v }) => `gotoCard(${v('CARD')});\n`);
   def('game', 'g_restartlevel', 'restart level', 'stmt', () => `restartLevel();\n`);
   def('game', 'g_checkpoint', 'set checkpoint here', 'stmt', () => `setCheckpoint();\n`);
   def('game', 'g_effect', 'play effect {text:T=sparkle}', 'stmt', ({ v }) => `effect(${v('T')});\n`);

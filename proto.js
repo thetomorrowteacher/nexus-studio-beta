@@ -1,6 +1,7 @@
 // Nexus Studio — Design Studio, interface and web mode: links between pages, a full-screen click-through player,
 // an inspect panel and a static website export. design.js calls initProto(ctx, api); nothing here publishes anything.
 // Saved data: page.id (optional) and item.link = { to: pageId, fx: 'fade'|'slide'|'pop'|'none' } (optional).
+import { frameCss, packFontCss } from './packs.js';
 import { h } from './ui.js';
 import { paintChart } from './datavis.js';
 import { phoneCss } from './dlayout.js';
@@ -146,7 +147,7 @@ export function initProto(ctx, api) {
     let inner = '', cls = 'it';
     if (it.t === 'text') { cls += ' tx'; const fl = api.flow ? api.flow(it) : null; if (fl) it = { ...fl.head, x: it.x, y: it.y, w: it.w, h: it.h, rot: it.rot, id: it.id, text: fl.text };   // a box in a story: its own words, the story's style
       const fam = (api.fonts[it.font || 'display'] || api.fonts.display)[1]; st.push(`font-family:${esc(fam)}`, `font-weight:${Math.round(+it.weight || 700)}`, `font-size:${+(it.size / D.w * 100).toFixed(3)}cqw`, `line-height:${+it.lh || 1.15}`, `color:${col(it.color, '#000000')}`, `text-align:${['left', 'center', 'right'].includes(it.align) ? it.align : 'left'}`); if (it.caps) st.push('text-transform:uppercase'); if (it.shadow) st.push('text-shadow:0 .1em .3em rgba(0,0,0,.45)'); st[3] = 'height:auto'; inner = esc(it.text); }
-    else if (it.t === 'img') { cls += ' im'; const im = api.img(it.src), ok = im && im.complete && im.naturalWidth, rad = it.radius ? `border-radius:${pc(it.radius, it.w)}/${pc(it.radius, it.h)}` : ''; if (rad) st.push(rad);
+    else if (it.t === 'img') { cls += ' im'; const im = api.img(it.src), ok = im && im.complete && im.naturalWidth, rad = it.radius ? `border-radius:${pc(it.radius, it.w)}/${pc(it.radius, it.h)}` : ''; if (it.mask && frameCss(it)) st.push(frameCss(it)); else if (rad) st.push(rad);
       const efx = ctx.photoEdits ? (it.look ? ctx.photoEdits.projectLook() : it.fx) : null, src = ok && efx && efx.length ? (() => { try { const c = ctx.photoEdits.render(im, it.src, efx); return c && c.toDataURL ? c.toDataURL('image/jpeg', .9) : it.src; } catch (e) { return it.src; } })() : it.src;
       if (ok) { const k = Math.max(it.w / im.naturalWidth, it.h / im.naturalHeight) * (it.pz || 1), dw = im.naturalWidth * k, dh = im.naturalHeight * k, dx = (it.w - dw) * (.5 + (it.px || 0) / 2), dy = (it.h - dh) * (.5 + (it.py || 0) / 2); inner = `<img alt="${esc(it.alt || it.name || '')}" src="${esc(src)}" style="left:${pc(dx, it.w)};top:${pc(dy, it.h)};width:${pc(dw, it.w)};height:${pc(dh, it.h)}">`; }
       else inner = `<img alt="${esc(it.alt || it.name || '')}" src="${esc(it.src)}" style="inset:0;width:100%;height:100%;object-fit:cover">`; }
@@ -192,7 +193,7 @@ a.tl:focus-visible{outline:3px solid #22e3f2;outline-offset:3px}
     const out = D.pages.map((p, i) => { const nav = n > 1 ? '<nav aria-label="Pages">' + D.pages.map((q, j) => `<a href="${fileOf(j)}"${j === i ? ' aria-current="page"' : ''}>Page ${j + 1}</a>`).join('') + '</nav>' : '';
       const html = `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}${n > 1 ? ' · page ' + (i + 1) : ''}</title>\n<link rel="stylesheet" href="style.css">\n</head>\n<body>\n<main class="pg" style="max-width:${Math.round(D.w)}px;aspect-ratio:${Math.round(D.w)}/${Math.round(D.h)};background:${col(p.bg, '#ffffff')}">\n${Object.values(p.stacks || {}).filter(st => st.fill && st.box).map(st => `<div class="it stk" aria-hidden="true" style="left:${pc(st.box.x, D.w)};top:${pc(st.box.y, D.h)};width:${pc(st.box.w, D.w)};height:${pc(st.box.h, D.h)};background:${col(st.fill, '#ffffff')};border-radius:${+(Math.min(+st.radius || 0, st.box.h / 2) / D.w * 100).toFixed(3)}cqw"></div>\n`).join('')}${p.items.map(it => itemHtml(it, D)).filter(Boolean).join('\n')}\n</main>\n<style>${phoneCss(p, D, o => 'i-' + o.id)}</style>\n${nav}\n</body>\n</html>\n`;
       return { name: fileOf(i), text: html }; });
-    out.push({ name: 'style.css', text: SITE_CSS });
+    out.push({ name: 'style.css', text: [await packFontCss(D.pages), SITE_CSS].filter(Boolean).join('\n') });
     return { out, hash: await sha(out.map(f => f.name + '\n' + f.text).join('\n\u0000')) };
   }
   async function exportSite() { const { out, hash } = await build(); return { files: out.map(f => ({ name: f.name, blob: new Blob([f.text], { type: f.name.endsWith('.css') ? 'text/css' : 'text/html' }) })), hash, pages: out.length - 1 }; }
