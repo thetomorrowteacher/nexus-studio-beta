@@ -2452,3 +2452,7 @@ textarea.sl-in{resize:vertical;min-height:44px}
 @keyframes cp-in{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
 body.motion-off .cp-scene{animation:none}@media (prefers-reduced-motion:reduce){.cp-scene{animation:none}}
 .cp-time{display:flex;align-items:center;gap:10px;margin:0 0 10px}.cp-slider{flex:1;accent-color:var(--ac)}.cp-clock{min-width:74px;font-weight:700;font-variant-numeric:tabular-nums}
+/* 3D graphics settings row */
+.md-gfx{justify-content:space-between}
+.md-gfx .md-select{min-height:36px;padding:0 var(--sp2);border-radius:var(--r1);background:color-mix(in srgb,var(--void) 70%,var(--tx) 8%);color:var(--tx);border:1px solid color-mix(in srgb,var(--tx) 22%,transparent);font:var(--t-sm)/1 var(--f-body)}
+.md-gfx .md-select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}

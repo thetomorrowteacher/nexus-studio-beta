@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { gfx, pipeline } from './gfx.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { ASSETS } from './assets.js';
 import { createRuntime } from './runtime.js';
@@ -114,7 +115,7 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color('#0a1024');
 const rig = new THREE.Group(); scene.add(rig);
 const camera = new THREE.PerspectiveCamera(55, 1, .05, 600); camera.position.set(9, 7, 11); rig.add(camera);
 const controls = new OrbitControls(camera, canvas); controls.enableDamping = true; controls.dampingFactor = .12; controls.target.set(0, 1, 0); controls.maxPolarAngle = Math.PI * .97;
-const pmrem = new THREE.PMREMGenerator(renderer); scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+const pmrem = new THREE.PMREMGenerator(renderer), roomEnv = pmrem.fromScene(new RoomEnvironment(), .04).texture; scene.environment = roomEnv;
 const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x1b2236, .7); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.radius = 5; sun.shadow.blurSamples = 16; sun.shadow.normalBias = .03;
 Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 120 }); scene.add(sun, sun.target);
@@ -125,8 +126,11 @@ const starGeo = new THREE.BufferGeometry(); { const p = new Float32Array(2400 * 
 const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.3, sizeAttenuation: false, fog: false })); stars.visible = false; scene.add(stars);
 const world = new THREE.Group(); world.name = 'World'; scene.add(world);
 Object.assign(ctx, { renderer, scene, camera, controls, world, rig, ground, grid });
+// graphics tiers (gfx.js): post effects draw only while the 3D page is in front, so 2D studios are never slowed
+const fx = pipeline(renderer, scene, camera, { look: 'games', sun, watch: true, exclude: () => [tc && tc.getHelper()], active: () => (document.body.dataset.page || 'world') === 'world' });
+ctx.gfx = gfx; ctx.gfxView = fx; gfx.notify = m => ctx.toast && ctx.toast(m);
 
-function resize() { const v = $('viewport'), w = v.clientWidth, h = v.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const v = $('viewport'), w = v.clientWidth, h = v.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); fx.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe($('viewport')); resize();
 
 /* ---------- world settings ---------- */
@@ -149,13 +153,17 @@ const S = ctx.settings = { sky: 'lab', ...SKY.lab, sunAngle: 45, exposure: 1, sh
 ctx.SKY = SKY;
 ctx.applySettings = (preset) => {
   if (preset) { Object.assign(S, SKY[preset], { sky: preset }); }
-  scene.background = new THREE.Color(S.bg); scene.fog = S.fog > 0 ? new THREE.FogExp2(S.bg, S.fog) : null;
+  // Nexus skies get the studio light in Nexus colours and a little depth fog; day and sunset get a daylight dome (Classic keeps the room light)
+  const envKind = S.sky === 'day' ? 'day' : S.sky === 'sunset' ? 'dusk' : 'nexus', fxEnv = fx.env(envKind), fxFog = fx.fog();
+  scene.environment = fxEnv || roomEnv;
+  scene.background = new THREE.Color(S.bg); scene.fog = S.fog > 0 ? new THREE.FogExp2(S.bg, S.fog) : fxFog > 0 && !S.mode2d ? new THREE.FogExp2(S.bg, fxFog) : null;
   hemi.intensity = S.hemi; sun.intensity = S.sun; sun.color.set(S.sunColor); scene.environmentIntensity = S.env; renderer.toneMappingExposure = S.exposure;
   const a = S.sunAngle * Math.PI / 180; sun.position.set(Math.cos(a) * 22, 26, Math.sin(a) * 22);
   sun.castShadow = S.shadows; world.traverse(c => { if (c.isMesh) c.receiveShadow = S.shadows; });
   stars.visible = S.stars; grid.visible = S.grid && !ctx.playing && !S.mode2d; grid2.visible = S.grid && !ctx.playing && !!S.mode2d; apply2d(); tc.setTranslationSnap(S.snapOn ? S.snap : null); tc.setRotationSnap(S.snapOn ? Math.PI / 12 : null); tc.setScaleSnap(S.snapOn ? .1 : null);
   bus.emit('settings');
 };
+gfx.on(() => ctx.applySettings());   // tier, Classic 3D look or a skin change: re-light and re-fog the world
 
 /* ---------- names, things, ids ---------- */
 const things = ctx.things = () => world.children.filter(c => c.userData.nid);
@@ -365,7 +373,7 @@ renderer.setAnimationLoop(() => {
   if (controls.enabled) controls.update();
   if (selected && selBox.visible) { box.setFromObject(selected); selBox.box.copy(box); }
   bus.emit('frame', dt);
-  renderer.render(scene, camera);
+  fx.render(raw);
 });
 
 /* ---------- boot ---------- */

@@ -6,6 +6,7 @@
 // Saved in project.lore.city = { title, hour, places: { [entryId]: { time, kind } } }.
 import * as THREE from 'three';
 import { h } from './ui.js';
+import { gfx, pipeline } from './gfx.js';
 
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
 export const KINDS = {
@@ -32,7 +33,7 @@ function skyAt(hr) { for (let i = 1; i < SKY.length; i++) if (hr <= SKY[i][0]) {
 const dayness = hr => clamp(Math.sin((hr - 6) / 12 * Math.PI) * 1.4, 0, 1);
 
 export function initCityPage(ctx) {
-  let renderer = null, hour = null, focus = null, yaw = 0, playing = false;
+  let renderer = null, fx = null, hour = null, focus = null, yaw = 0, playing = false;
   const reduced = () => (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) || document.body.classList.contains('motion-off');
   const store = L => { if (!L.city || typeof L.city !== 'object') L.city = {}; if (!L.city.places || typeof L.city.places !== 'object') L.city.places = {}; return L.city; };
   function placesOf(L) { const C = store(L), own = L.entries.filter(e => e.type === 'place').slice(0, 8);
@@ -48,7 +49,7 @@ export function initCityPage(ctx) {
   function windows(cols, rows) { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) { if (Math.random() < .22) continue; g.fillStyle = Math.random() < .5 ? '#ffd58a' : '#ffe9b8'; g.fillRect(8 + i * (112 / cols), 10 + j * (108 / rows), 112 / cols - 12, 108 / rows - 14); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
-  function build(places) { const scene = new THREE.Scene(), night = [], lamps = [], cars = [];
+  function build(places) { const scene = new THREE.Scene(), night = [], lamps = [], cars = [], detail = !gfx.classic() && gfx.tier() !== 'light';
     const sun = new THREE.DirectionalLight(0xfff2d6, 2.2); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 12, bottom: -12, near: 1, far: 60 }); scene.add(sun, sun.target);
     const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x3a2c22, .9); scene.add(hemi); const moon = new THREE.DirectionalLight(0x7f9cff, .25); moon.position.set(-8, 14, 6); scene.add(moon);
     // the block, cut open at the front and the right so the ground shows its layers and pipes
@@ -73,7 +74,11 @@ export function initCityPage(ctx) {
     const groups = [], make = (p, i) => { const K = KINDS[p.kind] || KINDS.house, s = slots[i], w = s.tall ? 4.2 : 4.4, d = s.tall ? 3.6 : 3.4, hh = s.tall ? 4.4 + (i % 3) * .7 : 2.5, g = new THREE.Group(), wall = mat(K.c), inner = mat(new THREE.Color(K.c).multiplyScalar(.75), { emissive: new THREE.Color('#ffb86b'), emissiveIntensity: 0 });
       const box = (bw, bh, bd, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; g.add(o); return o; };
       box(w, .14, d, mat('#8a7560'), 0, .07, 0); box(w, hh, .14, inner, 0, hh / 2, -d / 2); box(.14, hh, d, wall, -w / 2, hh / 2, 0); box(.14, hh, d, wall, w / 2, hh / 2, 0);
-      if (s.tall) { box(w, .14, d, mat('#8a7560'), 0, hh * .5, 0); const win = windows(4, 3), face = new THREE.Mesh(new THREE.PlaneGeometry(w * .9, hh * .42), new THREE.MeshStandardMaterial({ color: '#2a3550', emissive: new THREE.Color('#ffd58a'), emissiveMap: win, emissiveIntensity: 0, roughness: .3 })); face.position.set(0, hh * .74, d / 2 + .01); g.add(face); night.push(face.material); }
+      if (s.tall) { box(w, .14, d, mat('#8a7560'), 0, hh * .5, 0); const win = windows(4, 3), face = new THREE.Mesh(new THREE.PlaneGeometry(w * .9, hh * .42), new THREE.MeshStandardMaterial({ color: '#2a3550', emissive: new THREE.Color('#ffd58a'), emissiveMap: win, emissiveIntensity: 0, roughness: .3 })); face.position.set(0, hh * .74, d / 2 + .01); g.add(face); night.push(face.material);
+        if (detail) { const trim = mat('#5d5a66', { roughness: .6 }); box(w + .1, .22, .16, trim, 0, hh + .11, d / 2 - .08); box(w + .1, .22, .16, trim, 0, hh + .11, -d / 2 + .08); box(.16, .22, d, trim, -w / 2, hh + .11, 0); box(.16, .22, d, trim, w / 2, hh + .11, 0);
+          const metal = mat('#9aa3b5', { metalness: .6, roughness: .35 }); box(.7, .4, .5, metal, -w * .22, hh + .2, -d * .15); box(.5, .3, .5, metal, w * .18, hh + .15, d * .1);
+          const tank = new THREE.Mesh(new THREE.CylinderGeometry(.32, .32, .7, 14), mat('#7a5a3c')); tank.position.set(w * .28, hh + .55, -d * .25); tank.castShadow = true; g.add(tank);
+          for (let k = 0; k < 3; k++) box(w * .92, .05, .12, trim, 0, hh * (.55 + k * .14), d / 2 + .05); } }
       if (p.kind === 'tower') { const dome = new THREE.Mesh(new THREE.SphereGeometry(w * .36, 20, 12, 0, TAU, 0, Math.PI / 2), mat('#d5dcef', { metalness: .4, roughness: .35 })); dome.position.y = hh; dome.castShadow = true; g.add(dome); }
       else if (p.kind === 'park') { g.children.forEach(o => { o.visible = false; }); g.children[0].visible = true; g.children[0].material = mat('#6fae58'); for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(new THREE.IcosahedronGeometry(.6 + k * .1, 0), mat('#4c8a3a', { flatShading: true })); c.position.set(-1.2 + k * 1.2, 1 + (k % 2) * .3, -.4 + (k % 2) * .6); c.castShadow = true; g.add(c); } const f = new THREE.Mesh(new THREE.CylinderGeometry(.5, .6, .3, 16), mat('#9fb3c8')); f.position.set(0, .2, 1); g.add(f); }
       else { const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(w, d) / 2 * 1.02, 1.1, 4, 1), mat(K.roof, { flatShading: true })); roof.rotation.y = Math.PI / 4; roof.scale.set(1, 1, d / w); roof.position.y = hh + .55; roof.castShadow = true; g.add(roof); }
@@ -89,17 +94,21 @@ export function initCityPage(ctx) {
       scene.background = skyAt(((hr % 24) + 24) % 24); moon.intensity = .35 * (1 - d); const n = clamp(1 - d * 1.6, 0, 1); night.forEach(m => { m.emissiveIntensity = n * 1.1; }); lamps.forEach(m => { m.material.emissiveIntensity = n * 2.2; }); lampLight.intensity = n * 14; stars.material.opacity = clamp(1 - d * 3, 0, .9); }
     // a scene shows one place on its own: the other buildings step aside
     const only = id => groups.forEach(g => { g.visible = !id || g.userData.id === id; });
-    return { scene, bld, light, cars, dispose, only }; }
+    return { scene, bld, light, cars, dispose, only, sun }; }
 
   /* ---------- the view ---------- */
   let S = null, raf = 0;
   function view(api) { const L = api.L(), C = store(L), { list, demo } = placesOf(L);
     if (hour == null) hour = isFinite(C.hour) ? +C.hour : 9; if (focus && !list.some(p => p.id === focus)) focus = null;
-    if (!renderer) { try { renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.domElement.className = 'cp-cv'; } catch (e) { renderer = null; } }
+    if (!renderer) { try { renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.domElement.className = 'cp-cv'; fx = pipeline(renderer, new THREE.Scene(), new THREE.PerspectiveCamera(), { look: 'city', toneMap: true }); } catch (e) { renderer = null; } }
     const title = h('input', { class: 'cp-title', value: C.title || ((ctx.$('proj-name') && ctx.$('proj-name').value) || 'Our city'), maxlength: 60, 'aria-label': 'Page title', onchange: ev => { C.title = ev.target.value.trim().slice(0, 60); api.save(); } });
     if (!renderer) return h('div', { class: 'sy-main wide cp-main' }, h('section', { class: 'sd-card' }, title, h('p', { class: 'hint' }, 'This device cannot draw 3D here, so the city block cannot be shown. The rest of Story & World still works.')));
     if (S) S.dispose(); S = build(list); cancelAnimationFrame(raf);
-    const cam = new THREE.PerspectiveCamera(34, 16 / 9, .5, 200), stage = h('div', { class: 'cp-stage' }), labels = h('div', { class: 'cp-labels' }); stage.append(renderer.domElement, labels);
+    const cam = new THREE.PerspectiveCamera(34, 16 / 9, .5, 200);
+    // graphics tier: daylight reflections that fade at night, a haze on the far side of the block, glow and depth of field
+    fx.setScene(S.scene, cam, S.sun); { const lit = S.light; S.light = hr => { lit(hr); const d = dayness(((hr % 24) + 24) % 24), env = fx.env('day'); S.scene.environment = env; S.scene.environmentIntensity = .12 + .5 * d;
+      S.scene.fog = fx.effects() ? (S.scene.fog || new THREE.Fog(0, 34, 92)) : null; if (S.scene.fog) S.scene.fog.color.copy(S.scene.background); }; }
+    const stage = h('div', { class: 'cp-stage' }), labels = h('div', { class: 'cp-labels' }); stage.append(renderer.domElement, labels);
     const home = { pos: new THREE.Vector3(0, 15, 31), look: new THREE.Vector3(0, .6, -1.5) }, camPos = home.pos.clone(), camLook = home.look.clone(); let want = null;
     const target = () => { if (!focus) { const r = 32.5; return { pos: new THREE.Vector3(Math.sin(yaw) * r, 15, Math.cos(yaw) * r - 1.5), look: home.look.clone() }; } const b = S.bld.find(x => x.p.id === focus); return { pos: b.front.clone().add(new THREE.Vector3(0, 1.8, 6.2)), look: b.front.clone() }; };
     const clock = h('output', { class: 'cp-clock' }, fmtHour(hour)), slider = h('input', { type: 'range', min: 0, max: 24, step: .25, value: hour, class: 'cp-slider', 'aria-label': 'Time of day', 'aria-valuetext': fmtHour(hour), oninput: ev => { setHour(+ev.target.value); }, onchange: () => { C.hour = hour; api.save(); } });
@@ -128,8 +137,8 @@ export function initCityPage(ctx) {
     renderer.domElement.tabIndex = 0; renderer.domElement.setAttribute('role', 'img'); renderer.domElement.setAttribute('aria-label', 'A 3D city block at ' + fmtHour(hour) + '. Drag or use the arrow keys to turn it. The labels open each place.');
     renderer.domElement.onkeydown = k => { if (focus) return; if (k.key === 'ArrowLeft' || k.key === 'ArrowRight') { k.preventDefault(); yaw = clamp(yaw + (k.key === 'ArrowLeft' ? .1 : -.1), -.7, .7); want = target(); if (reduced()) { camPos.copy(want.pos); camLook.copy(want.look); want = null; frame(); } } };
     const v3 = new THREE.Vector3();
-    function size() { const w = Math.max(320, stage.clientWidth || 900), hh = Math.round(Math.min(w * .5, Math.max(280, innerHeight - 350))); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.setSize(w, hh, true); cam.aspect = w / hh; cam.updateProjectionMatrix(); }
-    function frame() { cam.position.copy(camPos); cam.lookAt(camLook); renderer.render(S.scene, cam); const W = renderer.domElement.clientWidth, H = renderer.domElement.clientHeight;
+    function size() { const w = Math.max(320, stage.clientWidth || 900), hh = Math.round(Math.min(w * .5, Math.max(280, innerHeight - 350))); renderer.setPixelRatio(gfx.pixelRatio()); renderer.setSize(w, hh, true); fx.setSize(w, hh); cam.aspect = w / hh; cam.updateProjectionMatrix(); }
+    function frame() { cam.position.copy(camPos); cam.lookAt(camLook); const fb = focus && S.bld.find(x => x.p.id === focus); fx.setFocus(fb && !want ? camPos.distanceTo(fb.front) : null); fx.render(1 / 60); const W = renderer.domElement.clientWidth, H = renderer.domElement.clientHeight;
       if (!labels.hidden) S.bld.forEach((b, i) => { v3.copy(b.top).project(cam); const el = chips[i]; el.style.transform = 'translate(-50%,-100%) translate(' + ((v3.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - v3.y) / 2 * H).toFixed(1) + 'px)'; el.style.zIndex = String(1000 - Math.round(v3.z * 500)); }); }
     let last = performance.now();
     function tick(now) { if (!stage.isConnected && started) { playing = false; ro.disconnect(); return; } const dt = Math.min(.05, (now - last) / 1000); last = now; started = true;
@@ -148,13 +157,13 @@ export function initCityPage(ctx) {
 
     /* ---------- one HTML file: six times of day and a scene per place ---------- */
     async function exportPage(C, list, ttl) { ctx.toast('Drawing the page… this takes a moment.'); const was = { hour, focus, pr: renderer.getPixelRatio(), w: renderer.domElement.width, h: renderer.domElement.height, yaw, playing }; playing = false;
-      const W = 1280, H = 720; renderer.setPixelRatio(1); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); yaw = 0;
+      const W = 1280, H = 720; renderer.setPixelRatio(1); renderer.setSize(W, H, false); fx.setSize(W, H); fx.setFocus(null); cam.aspect = W / H; cam.updateProjectionMatrix(); yaw = 0;
       const snap = () => renderer.domElement.toDataURL('image/jpeg', .82), times = [6, 9, 12, 16, 19, 22], shots = [];
       focus = null; S.only(null); const t0 = target(); cam.position.copy(t0.pos); cam.lookAt(t0.look);
-      for (const t of times) { S.light(t); renderer.render(S.scene, cam); shots.push({ t, src: snap() }); await new Promise(r => setTimeout(r, 0)); }
+      for (const t of times) { S.light(t); fx.render(1 / 60); shots.push({ t, src: snap() }); await new Promise(r => setTimeout(r, 0)); }
       const pins = S.bld.map(b => { v3.copy(b.top).project(cam); return { x: (v3.x + 1) / 2 * 100, y: (1 - v3.y) / 2 * 100 }; });
-      const scenes = []; for (const b of S.bld) { focus = b.p.id; S.only(focus); const t = target(); cam.position.copy(t.pos); cam.lookAt(t.look); S.light(b.p.time); renderer.render(S.scene, cam); scenes.push(snap()); await new Promise(r => setTimeout(r, 0)); }
-      focus = was.focus; S.only(focus); yaw = was.yaw; hour = was.hour; S.light(hour); renderer.setPixelRatio(was.pr); size(); frame();
+      const scenes = []; for (const b of S.bld) { focus = b.p.id; S.only(focus); const t = target(); cam.position.copy(t.pos); cam.lookAt(t.look); S.light(b.p.time); fx.setFocus(t.pos.distanceTo(b.front)); fx.render(1 / 60); scenes.push(snap()); await new Promise(r => setTimeout(r, 0)); }
+      fx.setFocus(null); focus = was.focus; S.only(focus); yaw = was.yaw; hour = was.hour; S.light(hour); renderer.setPixelRatio(was.pr); size(); frame();
       const sum = p => (p.entry ? String(ctx.rich ? ctx.rich.plain(p.entry.body || '') : p.entry.body || '').replace(/\[\[([^\]\n]+)\]\]/g, '$1').trim().slice(0, 400) : '');
       const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(ttl)}</title><style>
 body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#0b1020;color:#eef2ff}main{max-width:1280px;margin:0 auto;padding:24px}h1{font-size:clamp(32px,6vw,64px);margin:.2em 0 .4em;letter-spacing:-.02em;text-align:center}

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { h } from './ui.js';
+import { gfx, pipeline } from './gfx.js';
 
 const GX = 160, GY = 102, SIZE = 10;   // grid cells and world width; height is SIZE * 768/1200
 const inPoly = (x, y, pts) => { let o = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) o = !o; } return o; };
@@ -51,11 +52,12 @@ export function initTerrain(ctx) {
       h('header', { class: 't3-bar' }, h('b', null, (L.worldName || 'My world') + ' in 3D'), h('label', { class: 't3-f' }, 'Height', relief), h('label', { class: 't3-f' }, spin, 'Slow turn'),
         h('span', { class: 'st-spacer' }), routes.length ? null : h('span', { class: 'hint' }, 'Add a route with two or more pins to take a journey.'), h('label', { class: 't3-f' }, 'Journey', routeSel), prevB, playB, nextB, shotB, closeB), cv, card);
     document.body.append(wrap); open = wrap;
-    const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(gfx.pixelRatio()); renderer.outputColorSpace = THREE.SRGBColorSpace;
     const scene = new THREE.Scene(), sky = m.style === 'painted' ? 0x9fd0ea : 0xd9c9a3; scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, 14, 30);
     const cam = new THREE.PerspectiveCamera(45, 1, .05, 100); cam.position.set(0, 7, 8.5); const ctl = new OrbitControls(cam, cv); ctl.enableDamping = true; ctl.target.set(0, 0, 0); ctl.maxPolarAngle = 1.45; ctl.minDistance = 1.5; ctl.maxDistance = 22;
     scene.add(new THREE.HemisphereLight(0xffffff, 0x445533, 1.4)); const sun = new THREE.DirectionalLight(0xfff2d8, 2.2); sun.position.set(-5, 8, 4); scene.add(sun);
-    const tex = await texture(L); if (open !== wrap) { renderer.dispose(); return; }
+    const fx = pipeline(renderer, scene, cam, { look: 'world', toneMap: true }); { const e = fx.env('day'); if (e) { scene.environment = e; scene.environmentIntensity = .6; } }   // graphics tier (gfx.js)
+    const tex = await texture(L); if (open !== wrap) { fx.dispose(); renderer.dispose(); return; }
     const world = new THREE.Group(); scene.add(world); let H = null;
     const P = (x, y, lift = 0) => new THREE.Vector3((x - .5) * SIZE, sample(H.hgt, x, y) * 3 + lift, (y - .5) * D);
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 3, D * 3), new THREE.MeshStandardMaterial({ color: m.style === 'painted' ? 0x2d6a8a : 0x7fa3a8, transparent: true, opacity: .82, roughness: .25, metalness: .1 })); sea.rotation.x = -Math.PI / 2; sea.position.y = 0.005; scene.add(sea);
@@ -94,16 +96,16 @@ export function initTerrain(ctx) {
     relief.oninput = () => { m.relief = +relief.value; build(); }; relief.onchange = () => ctx.bus && ctx.bus.emit('changed');
     shotB.onclick = () => cv.toBlob(b => b && ctx.download(((L.worldName || 'world') + '-3d.png').replace(/[^\w.-]+/g, '-').toLowerCase(), b), 'image/png');
     build();
-    const fit = () => { const w = wrap.clientWidth, hh = wrap.clientHeight - wrap.querySelector('.t3-bar').offsetHeight; renderer.setSize(w, hh, false); cv.style.width = w + 'px'; cv.style.height = hh + 'px'; cam.aspect = w / Math.max(1, hh); cam.updateProjectionMatrix(); };
+    const fit = () => { const w = wrap.clientWidth, hh = wrap.clientHeight - wrap.querySelector('.t3-bar').offsetHeight; renderer.setSize(w, hh, false); fx.setSize(w, hh); cv.style.width = w + 'px'; cv.style.height = hh + 'px'; cam.aspect = w / Math.max(1, hh); cam.updateProjectionMatrix(); };
     fit(); const ro = new ResizeObserver(fit); ro.observe(wrap);
     let last = performance.now(), raf = 0;
     const loop = now => { raf = requestAnimationFrame(loop); const dt = Math.min(.05, (now - last) / 1000); last = now; ctl.autoRotate = spin.checked && !playing; ctl.autoRotateSpeed = .6;
       if (playing && curve) { if (wait > 0) wait -= dt; else { const len = curve.getLength(), nt = Math.min(1, t + dt * 1.6 / len); const ns = stops.findIndex(s => s > t + 1e-6 && s <= nt + 1e-6); t = ns >= 0 ? stops[ns] : nt; if (ns >= 0) { arrive(ns); wait = 2.2; } if (t >= 1) { playing = false; playB.textContent = '▶ Play again'; } }
         const p = curve.getPointAt(t), ahead = curve.getPointAt(Math.min(1, t + .02)); light.position.copy(p); const dir = ahead.clone().sub(p).setY(0); if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1); dir.normalize();
         ctl.target.lerp(p, .08); cam.position.lerp(new THREE.Vector3(p.x - dir.x * 1.8, p.y + 1.3, p.z - dir.z * 1.8), .04); }
-      if (light) light.children[0].scale.setScalar(1 + Math.sin(now / 300) * .15); ctl.update(); renderer.render(scene, cam); };
+      if (light) light.children[0].scale.setScalar(1 + Math.sin(now / 300) * .15); ctl.update(); fx.render(dt); };
     raf = requestAnimationFrame(loop);
-    function close() { cancelAnimationFrame(raf); ro.disconnect(); ctl.dispose(); scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(mt => { if (mt.map) mt.map.dispose(); mt.dispose(); }); } }); tex.dispose(); renderer.dispose(); wrap.remove(); open = null; document.removeEventListener('keydown', key, true); }
+    function close() { cancelAnimationFrame(raf); ro.disconnect(); fx.dispose(); ctl.dispose(); scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(mt => { if (mt.map) mt.map.dispose(); mt.dispose(); }); } }); tex.dispose(); renderer.dispose(); wrap.remove(); open = null; document.removeEventListener('keydown', key, true); }
     const key = e => { if (!open) return; if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (e.key === 'ArrowRight' && e.target.tagName !== 'INPUT') { e.preventDefault(); nextB.click(); } else if (e.key === 'ArrowLeft' && e.target.tagName !== 'INPUT') { e.preventDefault(); prevB.click(); } else if (e.key === ' ' && e.target === cv) { e.preventDefault(); playB.click(); } };
     document.addEventListener('keydown', key, true); closeB.onclick = close; cv.focus();
     return { close, jump, state: () => ({ stops: stops.length, stop, playing, t }) }; }

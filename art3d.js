@@ -6,6 +6,7 @@
 // Saved on the layer as d3 = { src, uuid?, name, color, own, style, ink, yaw, pitch, light, shadow, x, y, size }.
 import * as THREE from 'three';
 import { h } from './ui.js';
+import { gfx, envMap } from './gfx.js';
 
 const D = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const SHAPES = [['cube', 'Cube'], ['sphere', 'Ball'], ['cyl', 'Cylinder'], ['cone', 'Cone'], ['torus', 'Ring'], ['knot', 'Knot'], ['gem', 'Gem']];
@@ -50,11 +51,15 @@ function build(ctx, sp, style) {
   return { scene, root, r, made, dispose: () => { made.forEach(m => m.dispose()); if (sp.src !== 'world') root.traverse(x => x.geometry && x.geometry.dispose()); } };
 }
 function shoot(ctx, sp, w, hh, style) {
-  const b = build(ctx, sp, style); if (!b) return null; const rr = renderer(); rr.setPixelRatio(1); rr.setSize(w, hh, false);
+  const b = build(ctx, sp, style); if (!b) return null; const rr = renderer();
+  // graphics tier: soft layers get the Nexus studio light and filmic tone; high draws at twice the size and shrinks, for cleaner edges
+  const rich = !gfx.classic() && gfx.tier() !== 'light' && style !== 'mask', ss = rich && gfx.tier() === 'high' ? 2 : 1;
+  rr.toneMapping = rich && style === 'soft' ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping; if (rich && style === 'soft') { b.scene.environment = envMap(rr, 'nexus'); b.scene.environmentIntensity = .55; }
+  rr.setPixelRatio(ss); rr.setSize(w, hh, false);
   const cam = new THREE.PerspectiveCamera(30, w / hh, .01, 1000), dist = b.r / Math.sin(15 * D) * 1.08, yaw = sp.yaw * D, pit = clamp(sp.pitch, -85, 85) * D;
   if (w < hh) cam.zoom = w / hh;
   cam.position.set(Math.sin(yaw) * Math.cos(pit) * dist, Math.sin(pit) * dist, Math.cos(yaw) * Math.cos(pit) * dist); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix();
-  rr.clear(); rr.render(b.scene, cam); const out = document.createElement('canvas'); out.width = w; out.height = hh; out.getContext('2d').drawImage(rr.domElement, 0, 0); b.dispose(); return out;
+  rr.clear(); rr.render(b.scene, cam); const out = document.createElement('canvas'); out.width = w; out.height = hh; const og = out.getContext('2d'); og.imageSmoothingQuality = 'high'; og.drawImage(rr.domElement, 0, 0, w, hh); b.dispose(); return out;
 }
 // the silhouette grown by r pixels, in one colour: the ink line and the shadow are both made from it
 function grow(mask, r, color) { const w = mask.width, hh = mask.height, c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d');
