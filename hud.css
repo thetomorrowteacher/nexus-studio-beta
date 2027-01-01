@@ -2704,3 +2704,14 @@ body.gm-open #nx-layer{visibility:hidden}
 .tr-line.tr-remove{border-left-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
 .tr-undo{flex:none;font-size:var(--t-xs);padding:5px 10px}
 .tr-undo:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+
+/* ===== 9h. Studio grids fit the window (Video, Design): the inspector column shrinks, nothing hangs off the right edge ===== */
+:is(.vd-main,.dz-body)>*{min-width:0}
+:is(.vd-main,.dz-body)>:is(.nx-inspector,.vd-props,.dz-inspect){width:auto;max-width:100%;overflow-x:hidden}
+:is(.vd-props,.dz-inspect,.nx-inspector) :is(p,label,span,small,.hint,.vd-hint,h4,li,div){overflow-wrap:anywhere}
+:is(.vd-props,.dz-inspect,.nx-inspector) :is(.vd-tabs,[role=tablist]){flex-wrap:wrap;min-width:0}
+:is(.vd-props,.dz-inspect,.nx-inspector) :is(input,select,textarea){max-width:100%;min-width:0}
+body:not(.phone) .vd-main{grid-template-columns:minmax(150px,230px) minmax(0,1fr) minmax(200px,270px)}
+body.tablet .vd-main{grid-template-columns:minmax(140px,190px) minmax(0,1fr) minmax(190px,240px)}
+/* the fixed Scratchpad tab sits on the window's right edge: keep inspector controls clear of it so none is covered */
+body:has(#ws-pad-tab) .studio :is(.vd-main,.dz-body)>:is(.vd-props,.dz-inspect){padding-right:calc(var(--sp3) + 30px)}

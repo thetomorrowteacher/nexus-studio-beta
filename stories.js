@@ -22,7 +22,7 @@ export const SCENES = [
     A('floathouse', -7, 0, 6); A('floathouse', 7, 0, 6, { rot: [0, -.4, 0] }); A('floathouse', -7, 0, -9); A('boat', 6, 0, -7, { rot: [0, .5, 0] }); A('boat', -5, 0, 2, { rot: [0, 1.4, 0] });
     [-6, -2, 2, 6].forEach(x => A('seawall', x, 0, -13)); A('siren', -2.6, 0, 11); } },
   { id: 'canal', name: 'Canal Town', sky: 'day', swatch: ['#8fd0ff', '#b5523b'], make({ ground, A, T }) {
-    ground(0xb9b2a6, 10); [-12, -4, 4, 12].forEach(x => A('water', x, .02, -3, { scale: [1, 1, .45] })); A('bridge', 0, 0, -3, { rot: [0, Math.PI / 2, 0] });
+    ground(0xb9b2a6, 10); [-12, -4, 4, 12].forEach(x => A('water', x, .17, -3, { scale: [1, 1, .45] }));   // water top (.25) sits clearly above the ground's top (.21) so the canal shows A('bridge', 0, 0, -3, { rot: [0, Math.PI / 2, 0] });
     for (let i = 0; i < 9; i++) A('canalhouse', -10.4 + i * 2.6, 0, -9); A('bicycle', 4, 0, 4); A('bicycle', -5, 0, 5, { rot: [0, 1, 0] }); A('cafe', -3, 0, 3); A('cafe', 7, 0, 2);
     T(A('hoload', -11, 0, 2, { rot: [0, Math.PI / 2, 0] }), 'EARN YOUR\nPLACE'); each([[9, 5], [10, 6], [-8, 7]], (x, z) => A('flower', x, 0, z)); } },
   { id: 'rainforest', name: 'Rainforest', sky: 'day', swatch: ['#8fd0ff', '#237a3c'], make({ ground, A, T }) {
